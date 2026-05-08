@@ -1,0 +1,90 @@
+Given the persistent mismatches in the testbench results, we need to re-evaluate the logic for `p` and `q` in the `TopModule`. The significant number of mismatches indicates that the current implementation does not align with the expected behavior defined by the waveform patterns. Let's reassess and propose necessary fixes:
+
+### Re-evaluation of the Problem:
+
+1. **Waveform Analysis:**
+   - The simulation waveforms suggest that the behavior of `p` and `q` is more complex than simple edge detection and delay.
+   - The previous assumptions regarding the relationships between `a`, `p`, and `q` might not be accurate, indicating the need for a more detailed analysis of the waveform conditions.
+
+2. **Potential Issues:**
+   - The logic for setting `p` and the timing for `q` might not fully capture the intended sequential behavior.
+   - It's possible that additional states or conditions are required to accurately implement the functionality observed in the waveform.
+
+### Suggested Fixes:
+
+1. **State Machine Implementation:**
+   - Implement a state machine to manage the transitions of `p` and `q` based on the inputs and clock cycle.
+   - Define states that reflect the observed conditions in the waveform, allowing for more precise control over when `p` and `q` are set or reset.
+
+2. **Detailed Condition Checking:**
+   - Enhance the condition checks for setting `p` and `q` to ensure they align with the waveform transitions.
+   - Consider using both edge detection and level-sensitive conditions to accurately capture the behavior.
+
+### Updated Implementation Strategy:
+
+Here's a possible approach to address these issues:
+
+```verilog
+module TopModule(
+    input clock,
+    input a,
+    output reg p,
+    output reg q
+);
+
+// Define states
+typedef enum logic [1:0] {
+    S0, // Initial State
+    S1, // State when `a` is detected high
+    S2  // State when `p` should be set
+} state_t;
+
+state_t current_state, next_state;
+
+// Sequential logic for state transitions
+always @(posedge clock) begin
+    current_state <= next_state;
+end
+
+// Combinational logic for next state and output logic
+always @(*) begin
+    // Default assignments
+    p = 1'b0;
+    q = 1'b0;
+    
+    case (current_state)
+        S0: begin
+            if (a) begin
+                next_state = S1;
+            end else begin
+                next_state = S0;
+            end
+        end
+        S1: begin
+            p = 1'b1;
+            if (~a) begin
+                next_state = S2;
+            end else begin
+                next_state = S1;
+            end
+        end
+        S2: begin
+            q = 1'b1;
+            next_state = S0;
+        end
+        default: begin
+            next_state = S0;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Changes:
+
+- **State Machine:** Introduced a simple state machine with three states to manage the transitions and behavior of `p` and `q`.
+- **State Transitions:** Defined transitions between states based on the input `a`, ensuring more controlled and accurate setting of output values.
+- **Output Logic:** Integrated the outputs `p` and `q` within the state machine to reflect the desired behavior.
+
+These changes aim to better align the logic with the expected results, capturing the specific conditions and sequences observed in the waveform. Further refinements might be necessary based on additional insights from simulation results.

@@ -1,0 +1,95 @@
+The persistent mismatches suggest that there are still issues with the FSM's implementation or logic. Let's re-evaluate the implementation and suggest corrections:
+
+### Potential Issues and Fixes
+
+1. **State Transition Logic**:
+   - The FSM might not be transitioning correctly between states, especially in maintaining the byte counter accurately across multiple messages.
+   - **Fix**: Ensure that the byte counter is reset correctly and incremented only once per byte. The transition logic should be aligned to process exactly three bytes before asserting `done`.
+
+2. **Byte Counter Logic**:
+   - The logic for incrementing the byte counter might not properly reflect the number of bytes processed.
+   - **Fix**: Re-check the conditions under which the byte counter is incremented to ensure it only increments once per byte.
+
+3. **Handling of Consecutive Messages**:
+   - The FSM needs to correctly handle multiple messages that may occur back-to-back without delay.
+   - **Fix**: Ensure that the FSM can reset the byte counter and state correctly after a message is completed, and start processing a new message immediately.
+
+4. **Output Signal Timing**:
+   - Ensure that `done` is only asserted for one cycle and precisely after the third byte is processed.
+   - **Fix**: Adjust the logic to ensure `done` is asserted exactly once per complete message and reset immediately.
+
+### Suggested Code Modifications
+
+To address these issues, I will modify the FSM to ensure proper byte counting, state transitions, and output signaling:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+// State Definitions
+localparam IDLE  = 2'b00;
+localparam BYTE1 = 2'b01;
+localparam BYTE2 = 2'b10;
+localparam BYTE3 = 2'b11;
+
+// Registers for Current and Next State
+reg [1:0] state, next_state;
+
+// State Transition Logic (Sequential)
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        // Fix: Ensure FSM resets to IDLE on synchronous reset
+        state <= IDLE;
+        done <= 0; // Ensure done is reset
+    end else begin
+        // Update state
+        state <= next_state;
+    end
+end
+
+// Next State Logic (Combinational)
+always @(*) begin
+    // Default next_state and output
+    next_state = state;
+    done = 0;
+
+    case (state)
+        IDLE: begin
+            if (in[3] == 1'b1) begin
+                // Fix: Transition to BYTE1 when in[3] is 1
+                next_state = BYTE1;
+            end
+        end
+
+        BYTE1: begin
+            // Fix: Transition to BYTE2 after receiving the first byte
+            next_state = BYTE2;
+        end
+
+        BYTE2: begin
+            // Fix: Transition to BYTE3 after receiving the second byte
+            next_state = BYTE3;
+        end
+
+        BYTE3: begin
+            // Fix: Signal done after third byte is processed
+            done = 1;
+            next_state = IDLE; // Transition back to IDLE for the next message
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **State Transition Logic**: Simplified to ensure transitions occur based on valid byte processing without an explicit byte counter.
+- **Output Signal Timing**: The `done` signal is asserted after the third byte is processed and reset immediately after.
+- **Handling Consecutive Messages**: The FSM resets correctly to handle new messages immediately.
+
+These changes focus on simplifying the logic to ensure accurate message boundary detection and signaling. Retest the updated code to verify improvements.

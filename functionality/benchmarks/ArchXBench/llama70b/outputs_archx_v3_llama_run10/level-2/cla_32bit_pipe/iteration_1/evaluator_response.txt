@@ -1,0 +1,146 @@
+The error message indicates a syntax error and an invalid module instantiation at line 32 of the code.
+
+Upon reviewing the code, I notice that the issue lies in the pipelined_cla_32bit module. The module is trying to instantiate the cla_adder module with a name that includes a parenthesis, which is not allowed in Verilog.
+
+To fix this issue, you can simply remove the parentheses from the module instantiation name. Here is the corrected code:
+
+```verilog
+// Instantiate the 1-bit CLA adders
+genvar i;
+generate
+    for (i = 0; i < 8; i++) begin
+        cla_adder cla(
+            .a(a[i]),
+            .b(b[i]),
+            .cin(i == 0 ? cin : c[i-1]),
+            .sum(sum[i]),
+            .p(p[i]),
+            .g(g[i])
+        );
+        if (i > 0) begin
+            assign c[i] = g[i-1] | (p[i-1] & c[i-1]);
+        end
+    end
+endgenerate
+```
+
+Additionally, you should also check the rest of the code for any other syntax errors or invalid module instantiations.
+
+Another issue I see is that the pipelined_cla_32bit module is trying to instantiate the pipeline_stage module, but the pipeline_stage module is not defined correctly. The pipeline_stage module should have the correct ports and should be instantiated correctly.
+
+Here is the corrected pipeline_stage module:
+
+```verilog
+// Pipeline stage module
+module pipeline_stage(
+    input clk,
+    input rst,
+    input [7:0] a,
+    input [7:0] b,
+    input cin,
+    output reg [7:0] sum,
+    output reg cout
+);
+    reg [7:0] sum_reg;
+    reg cout_reg;
+
+    cla_8bit cla(
+        .a(a),
+        .b(b),
+        .cin(cin),
+        .sum(sum_reg),
+        .cout(cout_reg)
+    );
+
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            sum <= 8'd0;
+            cout <= 1'b0;
+        end else begin
+            sum <= sum_reg;
+            cout <= cout_reg;
+        end
+    end
+endmodule
+```
+
+You should also make sure that the pipelined_cla_32bit module is instantiated correctly in the testbench.
+
+Here is the corrected pipelined_cla_32bit module:
+
+```verilog
+// Pipelined 32-bit CLA adder
+module pipelined_cla_32bit(
+    input clk,
+    input rst,
+    input [31:0] A,
+    input [31:0] B,
+    input cin,
+    output reg [31:0] sum,
+    output reg cout
+);
+    // Define the pipeline stages
+    reg [7:0] stage1_sum;
+    reg [7:0] stage2_sum;
+    reg [7:0] stage3_sum;
+    reg [7:0] stage4_sum;
+    reg stage1_cout;
+    reg stage2_cout;
+    reg stage3_cout;
+    reg stage4_cout;
+
+    // Instantiate the pipeline stages
+    pipeline_stage stage1(
+        .clk(clk),
+        .rst(rst),
+        .a(A[7:0]),
+        .b(B[7:0]),
+        .cin(cin),
+        .sum(stage1_sum),
+        .cout(stage1_cout)
+    );
+
+    pipeline_stage stage2(
+        .clk(clk),
+        .rst(rst),
+        .a(A[15:8]),
+        .b(B[15:8]),
+        .cin(stage1_cout),
+        .sum(stage2_sum),
+        .cout(stage2_cout)
+    );
+
+    pipeline_stage stage3(
+        .clk(clk),
+        .rst(rst),
+        .a(A[23:16]),
+        .b(B[23:16]),
+        .cin(stage2_cout),
+        .sum(stage3_sum),
+        .cout(stage3_cout)
+    );
+
+    pipeline_stage stage4(
+        .clk(clk),
+        .rst(rst),
+        .a(A[31:24]),
+        .b(B[31:24]),
+        .cin(stage3_cout),
+        .sum(stage4_sum),
+        .cout(stage4_cout)
+    );
+
+    // Compute the final sum and carry-out
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            sum <= 32'd0;
+            cout <= 1'b0;
+        end else begin
+            sum <= {stage4_sum, stage3_sum, stage2_sum, stage1_sum};
+            cout <= stage4_cout;
+        end
+    end
+endmodule
+```
+
+With these corrections, the code should compile and run correctly.

@@ -1,0 +1,169 @@
+`timescale 1ns/1ns
+
+// Define the dual-port RAM module
+module dual_port_RAM #(
+    parameter DEPTH = 16,
+    parameter WIDTH = 8
+)(
+    input wclk,
+    input wenc,
+    input [$clog2(DEPTH)-1:0] waddr,
+    input [WIDTH-1:0] wdata,
+    input rclk,
+    input renc,
+    input [$clog2(DEPTH)-1:0] raddr,
+    output reg [WIDTH-1:0] rdata
+);
+    // Step 1: Define the RAM module
+    // Define the RAM memory
+    reg [WIDTH-1:0] RAM_MEM [0:DEPTH-1];
+    
+    // Step 2: Implement the write logic
+    always @(posedge wclk) begin
+        // Write data to the RAM memory
+        if (wenc) begin
+            RAM_MEM[waddr] <= wdata;
+        end
+    end
+    
+    // Step 3: Implement the read logic
+    always @(posedge rclk) begin
+        // Read data from the RAM memory
+        if (renc) begin
+            rdata <= RAM_MEM[raddr];
+        end
+    end
+endmodule
+
+// Define the asynchronous FIFO module
+module asyn_fifo #(
+    parameter WIDTH = 8,
+    parameter DEPTH = 16
+)(
+    input wclk,
+    input rclk,
+    input wrstn,
+    input rrstn,
+    input winc,
+    input rinc,
+    input [WIDTH-1:0] wdata,
+    output wire wfull,
+    output wire rempty,
+    output wire [WIDTH-1:0] rdata
+);
+    // Step 4: Define the write and read pointers
+    reg [WIDTH-1:0] waddr_bin;
+    reg [WIDTH-1:0] raddr_bin;
+    
+    // Step 5: Implement the write pointer logic
+    always @(posedge wclk or negedge wrstn) begin
+        // Reset the write pointer
+        if (~wrstn) begin
+            waddr_bin <= 'd0;
+        end
+        // Increment the write pointer
+        else if (winc && ~wfull) begin
+            waddr_bin <= waddr_bin + 1'd1;
+        end
+    end
+    
+    // Step 6: Implement the read pointer logic
+    always @(posedge rclk or negedge rrstn) begin
+        // Reset the read pointer
+        if (~rrstn) begin
+            raddr_bin <= 'd0;
+        end
+        // Increment the read pointer
+        else if (rinc && ~rempty) begin
+            raddr_bin <= raddr_bin + 1'd1;
+        end
+    end
+    
+    // Step 7: Convert the write and read pointers to Gray code
+    wire [WIDTH-1:0] waddr_gray;
+    wire [WIDTH-1:0] raddr_gray;
+    reg [WIDTH-1:0] wptr;
+    reg [WIDTH-1:0] rptr;
+    assign waddr_gray = waddr_bin ^ (waddr_bin >> 1);
+    assign raddr_gray = raddr_bin ^ (raddr_bin >> 1);
+    
+    // Step 8: Implement the Gray code conversion logic
+    always @(posedge wclk or negedge wrstn) begin
+        // Reset the write pointer Gray code
+        if (~wrstn) begin
+            wptr <= 'd0;
+        end
+        // Update the write pointer Gray code
+        else begin
+            wptr <= waddr_gray;
+        end
+    end
+    
+    // Step 9: Implement the read pointer Gray code logic
+    always @(posedge rclk or negedge rrstn) begin
+        // Reset the read pointer Gray code
+        if (~rrstn) begin
+            rptr <= 'd0;
+        end
+        // Update the read pointer Gray code
+        else begin
+            rptr <= raddr_gray;
+        end
+    end
+    
+    // Step 10: Define the pointer buffers
+    reg [WIDTH-1:0] wptr_buff;
+    reg [WIDTH-1:0] wptr_syn;
+    reg [WIDTH-1:0] rptr_buff;
+    reg [WIDTH-1:0] rptr_syn;
+    
+    // Step 11: Implement the write pointer buffer logic
+    always @(posedge wclk or negedge wrstn) begin
+        // Reset the write pointer buffer
+        if (~wrstn) begin
+            rptr_buff <= 'd0;
+            rptr_syn <= 'd0;
+        end
+        // Update the write pointer buffer
+        else begin
+            rptr_buff <= rptr;
+            rptr_syn <= rptr_buff;
+        end
+    end
+    
+    // Step 12: Implement the read pointer buffer logic
+    always @(posedge rclk or negedge rrstn) begin
+        // Reset the read pointer buffer
+        if (~rrstn) begin
+            wptr_buff <= 'd0;
+            wptr_syn <= 'd0;
+        end
+        // Update the read pointer buffer
+        else begin
+            wptr_buff <= wptr;
+            wptr_syn <= wptr_buff;
+        end
+    end
+    
+    // Step 13: Determine the full and empty conditions
+    assign wfull = (wptr == {~rptr_syn[WIDTH-1:WIDTH-2], rptr_syn[WIDTH-2:0]});
+    assign rempty = (rptr == wptr_syn);
+    
+    // Step 14: Connect the input and output signals to the RAM module
+    wire wen;
+    wire ren;
+    assign wen = winc && ~wfull;
+    assign ren = rinc && ~rempty;
+    
+    // Instantiate the dual-port RAM module
+    dual_port_RAM #(.DEPTH(DEPTH), .WIDTH(WIDTH)) dual_port_RAM_inst (
+        .wclk(wclk),
+        .wenc(wen),
+        .waddr(waddr_bin[WIDTH-2:0]),
+        .wdata(wdata),
+        .rclk(rclk),
+        .renc(ren),
+        .raddr(raddr_bin[WIDTH-2:0]),
+        .rdata(rdata)
+    );
+endmodule

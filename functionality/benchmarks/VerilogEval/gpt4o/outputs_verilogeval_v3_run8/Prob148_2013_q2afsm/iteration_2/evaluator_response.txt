@@ -1,0 +1,99 @@
+Based on the provided error logs and simulation output, here's an evaluation of the issues and suggestions for fixes:
+
+### Issues Identified:
+1. **Output Mismatches:**
+   - The error "Hint: Output 'g' has 100 mismatches." indicates that the FSM's output logic does not match the expected behavior. The first mismatch occurred at time 180 ps, suggesting an issue with either the state transitions or the output logic based on state and input conditions.
+
+2. **Priority Handling:**
+   - The FSM specification mentions a priority system, where device 0 has a higher priority than device 1, and device 2 has the lowest priority. The current implementation might not be handling this priority correctly, leading to mismatches.
+
+### Suggested Fixes:
+
+1. **Review and Correct the FSM Logic for Priority Handling:**
+   - Double-check the transition conditions in `STATE_A` to ensure that the FSM gives priority to `r[0]` first, then `r[1]`, and finally `r[2]`. The current logic might need adjustment to ensure this priority is respected.
+
+2. **Check Output Logic for Correct State Mapping:**
+   - Ensure that the output `g` is set correctly for each state based on the specification. Each state should set the correct output bit according to the state diagram.
+
+3. **Code Corrections:**
+   - Update the code to reflect these changes. Below is the corrected code with the suggested adjustments.
+
+```verilog
+module TopModule (
+    input clk,
+    input resetn,
+    input [2:0] r,
+    output reg [2:0] g
+);
+
+    // State Encoding
+    parameter STATE_A = 2'b00;
+    parameter STATE_B = 2'b01;
+    parameter STATE_C = 2'b10;
+    parameter STATE_D = 2'b11;
+
+    // Registers for current and next state
+    reg [1:0] current_state, next_state;
+
+    // State Register (Flip-Flops) with Synchronous Reset
+    always @(posedge clk) begin
+        if (!resetn)
+            current_state <= STATE_A; // Reset to state A
+        else
+            current_state <= next_state; // Update to next state
+    end
+
+    // Next State Logic (State Table)
+    // Corrected to ensure priority handling
+    always @(*) begin
+        case (current_state)
+            STATE_A: begin
+                if (r[0])
+                    next_state = STATE_B; // Highest priority, transition to state B
+                else if (r[1])
+                    next_state = STATE_C; // Medium priority, transition to state C
+                else if (r[2])
+                    next_state = STATE_D; // Lowest priority, transition to state D
+                else
+                    next_state = STATE_A; // Remain in state A
+            end
+            STATE_B: begin
+                if (r[0])
+                    next_state = STATE_B; // Remain in state B
+                else
+                    next_state = STATE_A; // Transition to state A
+            end
+            STATE_C: begin
+                if (r[1])
+                    next_state = STATE_C; // Remain in state C
+                else
+                    next_state = STATE_A; // Transition to state A
+            end
+            STATE_D: begin
+                if (r[2])
+                    next_state = STATE_D; // Remain in state D
+                else
+                    next_state = STATE_A; // Transition to state A
+            end
+            default: next_state = STATE_A; // Default to state A
+        endcase
+    end
+
+    // Output Logic
+    // Sets the outputs g[2:0] based on the current_state
+    always @(*) begin
+        g = 3'b000; // Default all outputs to 0
+        case (current_state)
+            STATE_B: g[0] = 1; // Set g0 in state B
+            STATE_C: g[1] = 1; // Set g1 in state C
+            STATE_D: g[2] = 1; // Set g2 in state D
+            // In STATE_A, all g outputs are 0
+        endcase
+    end
+
+endmodule
+```
+
+### Additional Notes:
+- Ensure that the FSM logic is thoroughly tested to capture any other potential edge cases or logic errors.
+- If the issue persists after these changes, further investigation into the testbench and the specific conditions causing mismatches might be necessary.

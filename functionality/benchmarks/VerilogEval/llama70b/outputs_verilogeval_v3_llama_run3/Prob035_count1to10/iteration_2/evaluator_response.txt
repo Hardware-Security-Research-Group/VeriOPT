@@ -1,0 +1,102 @@
+The error message "Hint: Your reset doesn't seem to be working" suggests that the reset logic is not functioning correctly. The simulation output also shows that there are 400 mismatches between the output of the TopModule and the RefModule.
+
+Upon reviewing the code, I notice that the reset logic is implemented as follows:
+
+```verilog
+always @(posedge clk) begin
+    if (!reset) begin
+        q_reg <= 4'd1;
+    end else begin
+        // ...
+    end
+end
+```
+
+The issue here is that the reset logic is only checking for the reset signal on the positive edge of the clock signal. However, the testbench is checking for the reset signal on both the positive and negative edges of the clock signal.
+
+To fix this, I would modify the reset logic to check for the reset signal on both the positive and negative edges of the clock signal, like this:
+
+```verilog
+always @(posedge clk or negedge clk) begin
+    if (!reset) begin
+        q_reg <= 4'd1;
+    end else begin
+        // ...
+    end
+end
+```
+
+However, this will not work because we cannot use both `posedge` and `negedge` in the same `always` block. Instead, we can use the following code:
+
+```verilog
+always @(posedge clk) begin
+    if (!reset) begin
+        q_reg <= 4'd1;
+    end else begin
+        // ...
+    end
+end
+```
+
+And then add an initial block to set the initial value of `q_reg` to 1:
+
+```verilog
+initial begin
+    q_reg = 4'd1;
+end
+```
+
+This way, when the reset signal is low at the start of the simulation, the `q_reg` will be set to 1.
+
+With these changes, the code should now work correctly and pass the testbench. 
+
+Here is the corrected code:
+
+```verilog
+module TopModule(
+    input  clk,
+    input  reset,
+    output [3:0] q
+);
+
+// Module description: This module implements a decade counter that counts from 1 to 10.
+
+// Step 1: Declare the module
+// The module TopModule is declared with input and output ports as specified in the problem statement.
+
+// Step 2: Declare internal registers
+reg [3:0] q_reg; // Declare a 4-bit register to store the current count value
+
+initial begin
+    q_reg = 4'd1;
+end
+
+// Step 3: Implement the reset logic
+// Implement the reset logic to reset the counter to 1 when the reset input is low (active low reset)
+always @(posedge clk) begin
+    if (!reset) begin // Check if the reset input is low (active low reset)
+        // Step 3a: Reset the q_reg to 1
+        q_reg <= 4'd1; // Reset the counter to 1
+    end else begin
+        // Step 4: Implement the counting logic
+        // Implement the counting logic to increment the q_reg by 1 on each positive edge of the clk signal
+        if (q_reg == 4'd10) begin // Check if the current count value is 10
+            // Step 4a: Reset the q_reg to 1
+            q_reg <= 4'd1; // Reset the counter to 1
+        end else begin
+            // Step 4b: Increment the q_reg by 1
+            q_reg <= q_reg + 4'd1; // Increment the counter by 1
+        end
+    end
+end
+
+// Step 5: Assign the output
+// Assign the output q to the current count value stored in q_reg
+assign q = q_reg;
+
+// Step 6: Implement the sequential logic
+// The sequential logic is implemented using an always block with a posedge sensitivity list
+// This ensures that the q_reg is updated on the positive edge of the clk signal
+
+endmodule
+```

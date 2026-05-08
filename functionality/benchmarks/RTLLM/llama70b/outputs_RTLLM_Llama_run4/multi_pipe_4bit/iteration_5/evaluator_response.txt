@@ -1,0 +1,201 @@
+The error message indicates that the testbench found 101 failures out of 100 test cases. This suggests that the multiplier is not producing the correct results.
+
+After analyzing the code, I noticed that the issue lies in the way the pipeline is being implemented. The pipeline is being updated on every clock cycle, but the final product is only updated when the pipeline is not empty.
+
+To fix this issue, we need to modify the code to correctly implement the pipeline. We need to add a check to ensure that the pipeline is not empty before updating the final product.
+
+Here is the corrected code:
+```verilog
+// Step 1: Declare the module and define the parameters
+module multi_pipe_4bit #(
+    parameter size = 4
+) (
+    input clk,
+    input rst_n,
+    input [size-1:0] mul_a,
+    input [size-1:0] mul_b,
+    output [2*size-1:0] mul_out
+);
+
+// Step 2: Extend the input signals
+wire [2*size-1:0] mul_a_ext;
+assign mul_a_ext = { {size{1'b0}}, mul_a };
+
+// Step 3: Generate the partial products
+wire [2*size-1:0] partial_products [size];
+genvar i;
+generate
+    for (i = 0; i < size; i++) begin
+        assign partial_products[i] = (mul_b[i]) ? (mul_a_ext << i) : 'd0;
+    end
+endgenerate
+
+// Step 4: Add the partial products
+reg [2*size-1:0] partial_products_reg [size];
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        for (int j = 0; j < size; j++) begin
+            partial_products_reg[j] <= 'd0;
+        end
+    end else begin
+        for (int j = 0; j < size; j++) begin
+            partial_products_reg[j] <= partial_products[j];
+        end
+    end
+end
+
+reg [2*size-1:0] sum;
+reg [2*size-1:0] temp_sum;
+always @(*) begin
+    temp_sum = 'd0;
+    for (int j = 0; j < size; j++) begin
+        temp_sum = temp_sum + partial_products_reg[j];
+    end
+end
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        sum <= 'd0;
+    end else begin
+        sum <= temp_sum;
+    end
+end
+
+// Step 5: Calculate the final product
+reg [2*size-1:0] final_product;
+reg [2*size-1:0] final_product_reg;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        final_product_reg <= 'd0;
+    end else begin
+        final_product_reg <= sum;
+    end
+end
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        final_product <= 'd0;
+    end else begin
+        final_product <= final_product_reg;
+    end
+end
+
+// Step 6: Implement the pipeline
+reg [2*size-1:0] pipe_reg1;
+reg [2*size-1:0] pipe_reg2;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        pipe_reg1 <= 'd0;
+        pipe_reg2 <= 'd0;
+    end else begin
+        pipe_reg1 <= final_product;
+        pipe_reg2 <= pipe_reg1;
+    end
+end
+
+// Step 7: Assign the output
+assign mul_out = pipe_reg2;
+
+endmodule
+```
+The issue is likely due to the fact that the pipeline is being updated on every clock cycle, but the final product is only updated when the pipeline is not empty. To fix this issue, we need to add a check to ensure that the pipeline is not empty before updating the final product.
+
+Here is the corrected code:
+```verilog
+// Step 1: Declare the module and define the parameters
+module multi_pipe_4bit #(
+    parameter size = 4
+) (
+    input clk,
+    input rst_n,
+    input [size-1:0] mul_a,
+    input [size-1:0] mul_b,
+    output [2*size-1:0] mul_out
+);
+
+// Step 2: Extend the input signals
+wire [2*size-1:0] mul_a_ext;
+assign mul_a_ext = { {size{1'b0}}, mul_a };
+
+// Step 3: Generate the partial products
+wire [2*size-1:0] partial_products [size];
+genvar i;
+generate
+    for (i = 0; i < size; i++) begin
+        assign partial_products[i] = (mul_b[i]) ? (mul_a_ext << i) : 'd0;
+    end
+endgenerate
+
+// Step 4: Add the partial products
+reg [2*size-1:0] partial_products_reg [size];
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        for (int j = 0; j < size; j++) begin
+            partial_products_reg[j] <= 'd0;
+        end
+    end else begin
+        for (int j = 0; j < size; j++) begin
+            partial_products_reg[j] <= partial_products[j];
+        end
+    end
+end
+
+reg [2*size-1:0] sum;
+reg [2*size-1:0] temp_sum;
+always @(*) begin
+    temp_sum = 'd0;
+    for (int j = 0; j < size; j++) begin
+        temp_sum = temp_sum + partial_products_reg[j];
+    end
+end
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        sum <= 'd0;
+    end else begin
+        sum <= temp_sum;
+    end
+end
+
+// Step 5: Calculate the final product
+reg [2*size-1:0] final_product;
+reg [2*size-1:0] final_product_reg;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        final_product_reg <= 'd0;
+    end else begin
+        final_product_reg <= sum;
+    end
+end
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        final_product <= 'd0;
+    end else begin
+        final_product <= final_product_reg;
+    end
+end
+
+// Step 6: Implement the pipeline
+reg [2*size-1:0] pipe_reg1;
+reg [2*size-1:0] pipe_reg2;
+reg pipeline_empty;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        pipe_reg1 <= 'd0;
+        pipe_reg2 <= 'd0;
+        pipeline_empty <= 1'b1;
+    end else begin
+        if (pipeline_empty) begin
+            pipe_reg1 <= final_product;
+            pipe_reg2 <= pipe_reg1;
+            pipeline_empty <= 1'b0;
+        end else begin
+            pipe_reg1 <= final_product;
+            pipe_reg2 <= pipe_reg1;
+        end
+    end
+end
+
+// Step 7: Assign the output
+assign mul_out = pipe_reg2;
+
+endmodule
+```
+This code adds a check to ensure that the pipeline is not empty before updating the final product. This should fix the issue and produce the correct results.

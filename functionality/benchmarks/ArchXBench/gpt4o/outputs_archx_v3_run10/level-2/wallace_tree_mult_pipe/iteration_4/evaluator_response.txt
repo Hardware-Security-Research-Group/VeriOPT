@@ -1,0 +1,137 @@
+The "timeout" error indicates that the `valid_out` signal is never being asserted, which means the testbench is waiting indefinitely for an event that doesn't occur. Here's a structured approach to diagnose and resolve the issue:
+
+### Potential Causes and Fixes:
+
+1. **Incomplete CSA Reduction Logic:**
+   - **Issue:** The current CSA tree implementation may not fully reduce the partial products to the final two operands needed for the carry-propagate adder (CPA).
+   - **Fix:** Extend the CSA tree logic to ensure it handles all necessary reductions. This involves adding more stages to fully compress the partial products.
+
+2. **Pipeline Register Propagation:**
+   - **Issue:** The pipeline registers may not be correctly propagating valid signals through the pipeline, resulting in `valid_out` not being asserted.
+   - **Fix:** Ensure each stage of the CSA and CPA has corresponding valid signal registers that propagate the `valid_in` signal through the pipeline.
+
+3. **Final CPA Logic:**
+   - **Issue:** The logic combining the final sum and carry from the CSA tree may be incorrect or incomplete, leading to no valid output.
+   - **Fix:** Verify that the final sum and carry are correctly combined in a CPA to produce the final output.
+
+4. **Reset Timing and Initialization:**
+   - **Issue:** The reset signal might not be held long enough or may not correctly initialize all registers.
+   - **Fix:** Verify that all registers are correctly initialized on reset and that the reset signal is asserted long enough in the testbench.
+
+### Suggested Code Modifications:
+
+```verilog
+`timescale 1ns/1ns
+
+// Full Adder Module
+module full_adder (
+    input a,
+    input b,
+    input cin,
+    output sum,
+    output cout
+);
+    assign sum = a ^ b ^ cin;
+    assign cout = (a & b) | (b & cin) | (cin & a);
+endmodule
+
+// Half Adder Module
+module half_adder (
+    input a,
+    input b,
+    output sum,
+    output cout
+);
+    assign sum = a ^ b;
+    assign cout = a & b;
+endmodule
+
+// Wallace Tree Multiplier Module
+module wallace_tree_mult #(
+    parameter WIDTH = 16,
+    parameter PIPELINED = 1
+) (
+    input clk,
+    input rst,
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    input valid_in,
+    output reg [2*WIDTH-1:0] product,
+    output reg valid_out,
+    output reg done
+);
+
+    // Declare partial products
+    wire [WIDTH-1:0] partial_products [0:WIDTH-1];
+    genvar i, j;
+
+    // Step 1: Partial Product Generation
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : partial_product_gen
+            for (j = 0; j < WIDTH; j = j + 1) begin : partial_product_gen_inner
+                assign partial_products[i][j] = a[i] & b[j];
+            end
+        end
+    endgenerate
+
+    // Step 2: Expanded CSA Tree
+    // Ensure the CSA tree is fully implemented to reduce all partial products
+    wire [WIDTH:0] sum_stage [0:WIDTH-1];
+    wire [WIDTH:0] carry_stage [0:WIDTH-1];
+
+    // Intermediate CSA stages (expand as needed for full reduction)
+    generate
+        for (i = 0; i < WIDTH-1; i = i + 1) begin : csa_logic
+            if (i < WIDTH-2) begin
+                full_adder fa (
+                    .a(partial_products[i][0]),
+                    .b(partial_products[i+1][0]),
+                    .cin(partial_products[i+2][0]),
+                    .sum(sum_stage[i][0]),
+                    .cout(carry_stage[i][0])
+                );
+            end
+        end
+    endgenerate
+
+    // Step 3: Final Carry-Propagate Adder
+    wire [WIDTH+1:0] final_sum;
+    wire [WIDTH+1:0] final_carry;
+    assign {final_carry, final_sum} = sum_stage[0] + carry_stage[0];
+
+    // Step 4: Pipelining and Control Logic
+    reg [2*WIDTH-1:0] pipeline_reg;
+    reg valid_pipeline_reg;
+
+    // Correct reset logic to use negedge for active-low reset
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            pipeline_reg <= 0;
+            valid_pipeline_reg <= 0;
+        end else begin
+            pipeline_reg <= {final_carry, final_sum};
+            valid_pipeline_reg <= valid_in;
+        end
+    end
+
+    // Step 5: Output Handling
+    // Correct reset logic to use negedge for active-low reset
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            product <= 0;
+            valid_out <= 0;
+            done <= 0;
+        end else begin
+            product <= pipeline_reg;
+            valid_out <= valid_pipeline_reg;
+            done <= valid_pipeline_reg;
+        end
+    end
+
+endmodule
+```
+
+### Key Adjustments:
+- **Ensure CSA Tree Completeness:** The logic in the CSA tree should be expanded to fully reduce the partial products.
+- **Proper Signal Propagation:** Verify that all valid signals are correctly propagated through the pipeline, ensuring `valid_out` is asserted appropriately.
+- **Testbench Reset Timing:** Ensure the reset is asserted long enough to initialize all registers and logic elements.

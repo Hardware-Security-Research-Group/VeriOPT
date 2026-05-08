@@ -1,0 +1,65 @@
+The testbench error message indicates that the encoder does not propagate `X` values correctly. Specifically, when the input contains `X` (`xxxxxxx1`), the output should be `3'bxxx` to reflect the undefined nature of the input; however, the output is `3'b000`.
+
+### Error Analysis
+
+1. **Current Behavior**:
+   - The current implementation defaults to `3'b000` for any invalid input, which includes inputs with `X` states.
+
+2. **Testbench Expectation**:
+   - The testbench expects the output to be `3'bxxx` when the input contains `X` values, propagating the `X` through to the output.
+
+### Suggested Fixes
+
+To handle inputs with `X` values correctly, we need to add logic that checks for any `X` states in the input and sets the output to `3'bxxx` if any are detected.
+
+### Updated Verilog Code
+
+Here's how you can modify the code to address this issue:
+
+```verilog
+module binary_encoder_8to3 (
+    input  [7:0] in,   // One-hot 8-bit input
+    output reg [2:0] out // 3-bit binary output
+);
+
+// Step 1: Module Declaration
+// Already declared above with input and output
+
+// Step 2: Input Validation and Combinational Logic
+always @(*) begin
+    // Step 3: Check for X states in the input
+    if (^in === 1'bx) begin
+        out = 3'bxxx; // Propagate X if any input bit is X
+    end else begin
+        // Default output to zero for unspecified or invalid inputs
+        out = 3'b000; 
+
+        // Step 4: Combinational Logic for Encoding using conditional assignments
+        case (in)
+            8'b00000001: out = 3'b000; // in[0]
+            8'b00000010: out = 3'b001; // in[1]
+            8'b00000100: out = 3'b010; // in[2]
+            8'b00001000: out = 3'b011; // in[3]
+            8'b00010000: out = 3'b100; // in[4]
+            8'b00100000: out = 3'b101; // in[5]
+            8'b01000000: out = 3'b110; // in[6]
+            8'b10000000: out = 3'b111; // in[7]
+            default:     out = 3'b000; // Handle invalid cases - more than one bit is high or all bits are low
+        endcase
+    end
+
+    // Step 5: Output Assignment
+    // The assignment is done within the case statement and if-else block
+
+    // Step 6: Handle Edge Cases
+    // Edge cases and X propagation are handled in the if-else structure
+end
+
+endmodule
+```
+
+### Explanation
+- **Check for X States**: Before evaluating the `case` statement, the code now checks if any input bit is `X` using the bitwise XOR reduction operator `^`. If any bit is `X`, the result is `1'bx`, and the output is set to `3'bxxx`.
+- **Default and Case Logic**: The default and case logic now only execute if no `X` states are detected in the input, maintaining the previous behavior for valid and invalid inputs without `X` states.
+
+This change ensures that the encoder correctly propagates `X` states through to the output, addressing the testbench's requirements.

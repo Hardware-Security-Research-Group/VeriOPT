@@ -1,0 +1,86 @@
+As a planner, let's outline the implementation steps for the module `width_8to16`. This will help in organizing the code efficiently and ensuring that all required functionalities are implemented correctly.
+
+### Parameters, Registers, and Wires:
+
+1. **Registers:**
+   - `data_lock`: An 8-bit register to temporarily store the first incoming valid data.
+   - `flag`: A 1-bit register to indicate whether the first valid data has been received.
+
+2. **Output Registers:**
+   - `valid_out`: A 1-bit register to indicate the validity of the output data.
+   - `data_out`: A 16-bit register to hold the final output data.
+
+### Implementation Steps:
+
+1. **Module Declaration:**
+   - Declare the module `width_8to16` with the specified input and output ports.
+
+2. **Register Declarations:**
+   - Declare the internal registers `data_lock`, `flag`, `valid_out`, and `data_out` as described.
+
+3. **Sequential Logic:**
+   - Create an `always` block sensitive to the positive edge of the clock (`posedge clk`) and the negative edge of the reset (`negedge rst_n`).
+
+4. **Reset Logic:**
+   - In the reset condition (`!rst_n`):
+     - Clear `data_out` to 0.
+     - Set `valid_out` to 0.
+     - Reset `flag` to 0 to indicate that no data has been locked yet.
+
+5. **Data Handling Logic:**
+   - If `valid_in` is asserted and `flag` is 0:
+     - Store `data_in` into `data_lock`.
+     - Set `flag` to 1 to indicate the first data has been locked.
+
+   - If `valid_in` is asserted and `flag` is 1:
+     - Concatenate `data_lock` and `data_in` to form `data_out`.
+     - Set `valid_out` to 1 to indicate the output data is valid.
+     - Reset `flag` to 0 to prepare for the next set of data.
+
+6. **Finalization:**
+   - Ensure that `valid_out` is deasserted when not in a valid data state.
+
+### Implementation:
+
+```verilog
+module width_8to16 (
+    input wire clk,
+    input wire rst_n,
+    input wire valid_in,
+    input wire [7:0] data_in,
+    output reg valid_out,
+    output reg [15:0] data_out
+);
+
+// Internal registers
+reg [7:0] data_lock;
+reg flag;
+
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        // Reset condition
+        data_out <= 16'd0;
+        valid_out <= 1'b0;
+        flag <= 1'b0;
+    end else begin
+        if (valid_in) begin
+            if (!flag) begin
+                // First valid data received
+                data_lock <= data_in;
+                flag <= 1'b1;
+            end else begin
+                // Second valid data received, complete conversion
+                data_out <= {data_lock, data_in};
+                valid_out <= 1'b1;
+                flag <= 1'b0; // Reset flag for next data pair
+            end
+        end else begin
+            valid_out <= 1'b0; // Ensure valid_out is low when no valid data is output
+        end
+    end
+end
+
+endmodule
+```
+
+This code implements a data width conversion module that converts 8-bit data inputs into a single 16-bit data output after receiving two valid inputs, as specified in the problem statement.

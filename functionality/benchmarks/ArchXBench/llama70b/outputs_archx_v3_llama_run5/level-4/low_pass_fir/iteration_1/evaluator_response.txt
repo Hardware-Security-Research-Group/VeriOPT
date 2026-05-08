@@ -1,0 +1,117 @@
+The errors are due to the fact that the `data_out` and `data_in` signals are declared as wires in the testbench, but they are being assigned values using the non-blocking assignment operator (`<=`).
+
+In Verilog, wires cannot be assigned values using the non-blocking assignment operator. Instead, you should use the blocking assignment operator (`=`) to assign values to wires.
+
+However, in this case, it seems that the issue is not with the assignment operator, but with the fact that the `data_out` and `data_in` signals are being assigned values in the testbench, which is not allowed.
+
+The `data_out` signal is an output of the DUT (Device Under Test), and it should not be assigned a value in the testbench. Instead, the testbench should only observe the value of `data_out` and use it for verification purposes.
+
+The `data_in` signal is an input to the DUT, and it should be assigned a value in the testbench. However, the assignment should be done using a reg signal, not a wire.
+
+To fix the errors, you should change the declarations of `data_in` and `data_out` in the testbench to reg signals, like this:
+```verilog
+reg [DATA_W-1:0] data_in;
+wire [DATA_W+GAIN_W-1:0] data_out;
+```
+You should also remove any assignments to `data_out` in the testbench, as it is an output of the DUT and should not be assigned a value in the testbench.
+
+Here is the corrected testbench:
+```verilog
+`timescale 1ns/1ps
+
+module tb_lowpass_fir;
+  parameter DATA_W  = 16;
+  parameter TAP_CNT = 31;
+  parameter GAIN_W  = 4;
+
+  integer N;  // number of samples
+
+  reg                    clk = 0;
+  reg                    rst;
+  reg                    valid_in;
+  reg  [DATA_W-1:0]      data_in;
+  wire                   valid_out;
+  wire [DATA_W+GAIN_W-1:0] data_out;
+
+  // DUT instantiation
+  lowpass_fir #(
+    .DATA_W(DATA_W),
+    .TAP_CNT(TAP_CNT),
+    .GAIN_W(GAIN_W)
+  ) dut (
+    .clk(clk), .rst(rst),
+    .valid_in(valid_in), .data_in(data_in),
+    .valid_out(valid_out), .data_out(data_out)
+  );
+
+  // Clock generation
+  always #5 clk = ~clk;
+
+  // I/O variables
+  integer infile, outfile, code, idx, flush_cnt;
+  reg [DATA_W-1:0] samples [0:65535];
+
+  initial begin
+    // Reset
+    rst       = 1;
+    valid_in  = 0;
+    data_in   = 0;
+    #20 rst   = 0;
+
+    // Read input stimuli
+    infile = $fopen("inputs/stimuli.json", "r");
+    if (infile == 0) begin
+      $display("[FAIL] Cannot open inputs/stimuli.json");
+      $finish;
+    end
+    idx = 0;
+    while (!$feof(infile)) begin
+      code = $fscanf(infile, "%d", samples[idx]);
+      if (code == 1)
+        idx = idx + 1;
+      else
+        code = $fgetc(infile);
+    end
+    $fclose(infile);
+    N = idx;
+
+    // Open DUT output file
+    outfile = $fopen("outputs/dut_output.json", "w");
+    $fwrite(outfile, "[\n");
+
+    // Stream input samples and capture valid outputs
+    for (idx = 0; idx < N; idx = idx + 1) begin
+      @(posedge clk);
+      valid_in = 1;
+      data_in  = samples[idx];
+      if (valid_out) begin
+        $fwrite(outfile, "  %0d", data_out);
+        $fwrite(outfile, (idx < N-1) ? ",\n" : "\n");
+      end
+    end
+
+    // Stop feeding new samples
+    @(posedge clk);
+    valid_in = 0;
+
+    // Flush pipeline outputs
+    for (flush_cnt = 0; flush_cnt < TAP_CNT; flush_cnt = flush_cnt + 1) begin
+      @(posedge clk);
+      if (valid_out) begin
+        $fwrite(outfile, "  %0d", data_out);
+        if (flush_cnt < TAP_CNT-1)
+          $fwrite(outfile, ",\n");
+        else
+          $fwrite(outfile, "\n");
+      end
+    end
+
+    // Close JSON array and file
+    $fwrite(outfile, "]\n");
+    $fclose(outfile);
+    $display("[PASS] lowpass_fir test completed (flushed outputs)");
+    $finish;
+  end
+endmodule
+```
+This should fix the errors and allow the testbench to run correctly.

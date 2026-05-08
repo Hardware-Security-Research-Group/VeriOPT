@@ -1,0 +1,107 @@
+The error message indicates a syntax error at line 49 in the `code.v` file. This typically means there's an issue with the way the code is written on that line, possibly due to missing semicolons, incorrect logic, or misplaced constructs.
+
+### Reviewing the Code
+
+Let's focus on line 49 and surrounding code to identify possible issues. Here’s a snippet of code around line 49 in the `harris_corner` module:
+
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset line buffers
+        integer i, j;
+        for (i = 0; i < 3; i = i + 1) begin
+            for (j = 0; j < IMG_WIDTH; j = j + 1) begin
+                line_buffer[i][j] <= 0;
+            end
+        end
+    end else if (valid_in) begin
+        // Shift line buffers and load new pixel
+        integer col;
+        for (col = 0; col < IMG_WIDTH; col = col + 1) begin
+            if (col == 0) begin
+                line_buffer[0][col] <= pixel_in;
+            end else begin
+                line_buffer[0][col] <= line_buffer[0][col - 1];
+            end
+        end
+
+        // Update 3x3 window from line buffers
+        integer r, c;
+        for (r = 0; r < 3; r = r + 1) begin
+            for (c = 0; c < 3; c = c + 1) begin
+                if (c < 2) begin
+                    window[r][c] <= window[r][c+1];
+                end else begin
+                    window[r][c] <= line_buffer[r][col];
+                end
+            end
+        end
+
+        // Compute I_x and I_y using Sobel operators
+        ix <= (window[0][2] - window[0][0]) + 2*(window[1][2] - window[1][0]) + (window[2][2] - window[2][0]);
+        iy <= (window[2][0] - window[0][0]) + 2*(window[2][1] - window[0][1]) + (window[2][2] - window[0][2]);
+    end
+end
+```
+
+### Issues and Suggested Fixes
+
+1. **Scope of Integer Declaration**:
+   - The `integer` declarations inside procedural blocks (`always` block) should be moved outside of these blocks. In Verilog, declaring variables like `integer` inside procedural blocks is not standard and can cause syntax errors.
+   - **Fix**: Declare `integer i, j, col, r, c;` at the module level or just outside the `always` block.
+
+2. **Loop Index and Buffer Assignment**:
+   - Ensure that all assignments in loops are correctly indexed and not causing any out-of-bound access.
+   - Verify that the loops and assignments are correctly updating the intended buffer positions.
+
+3. **Initialization of Buffers**:
+   - Double-check initialization logic, especially the use of `integer` within a block. The initialization of `line_buffer` and `window` should be correctly scoped.
+
+### Corrected Code Snippet
+
+Here is an example of how you might correct the section:
+
+```verilog
+// Declare loop variables outside the procedural block
+integer i, j, col, r, c;
+
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset line buffers
+        for (i = 0; i < 3; i = i + 1) begin
+            for (j = 0; j < IMG_WIDTH; j = j + 1) begin
+                line_buffer[i][j] <= 0;
+            end
+        end
+    end else if (valid_in) begin
+        // Shift line buffers and load new pixel
+        for (col = 0; col < IMG_WIDTH; col = col + 1) begin
+            if (col == 0) begin
+                line_buffer[0][col] <= pixel_in;
+            end else begin
+                line_buffer[0][col] <= line_buffer[0][col - 1];
+            end
+        end
+
+        // Update 3x3 window from line buffers
+        for (r = 0; r < 3; r = r + 1) begin
+            for (c = 0; c < 3; c = c + 1) begin
+                if (c < 2) begin
+                    window[r][c] <= window[r][c+1];
+                end else begin
+                    window[r][c] <= line_buffer[r][col];
+                end
+            end
+        end
+
+        // Compute I_x and I_y using Sobel operators
+        ix <= (window[0][2] - window[0][0]) + 2*(window[1][2] - window[1][0]) + (window[2][2] - window[2][0]);
+        iy <= (window[2][0] - window[0][0]) + 2*(window[2][1] - window[0][1]) + (window[2][2] - window[0][2]);
+    end
+end
+```
+
+### Next Steps
+
+- Apply these corrections and re-run your synthesis/simulation to check for any additional issues.
+- Ensure that all procedural blocks are correctly closed and syntax conforms to Verilog standards.

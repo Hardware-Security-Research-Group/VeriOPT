@@ -1,0 +1,59 @@
+The error message persists because the testbench is still attempting to directly access an internal array `coeffs` in the DUT using `dut.coeffs[j]`. This approach is incorrect because internal arrays in a module cannot be accessed directly from outside the module. Instead, the testbench must use the provided coefficient loading interface (`coeffs_in` and `coeff_load`) to load coefficients into the DUT.
+
+### Necessary Fixes:
+
+1. **Remove Direct Access to Internal Arrays:**
+   - The testbench should not attempt to access `dut.coeffs[j]`. Instead, it should use the input ports `coeffs_in` and `coeff_load` to load coefficients.
+
+2. **Use Provided Interface for Coefficient Loading:**
+   - Drive the `coeffs_in` input with the appropriate coefficient values from the `coeffs` array.
+   - Use a control signal, such as `coeff_load`, to indicate when coefficients should be loaded into the DUT.
+
+### Suggested Modifications to the Testbench:
+
+Modify the testbench to use `coeffs_in` and `coeff_load` to load coefficients into the DUT:
+
+#### Corrected Testbench Code to Load Coefficients:
+
+```verilog
+// Instantiate DUT
+fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .coeffs_in (coeffs[j]),     // Drive coefficient input
+    .coeff_load(valid_in),      // Use valid_in as coeff_load for simplicity
+    .valid_out (valid_out),
+    .data_out  (data_out)
+);
+
+// Load taps into DUT using the coefficient loading mechanism
+initial begin
+    rst      = 1;
+    valid_in = 0;
+    data_in  = 0;
+    #20 rst  = 0;
+
+    // Load coefficients
+    for (j = 0; j < TAP_CNT; j = j + 1) begin
+      @(posedge clk);
+      valid_in = 1;             // Assert valid_in to load coefficients
+      data_in  = 0;             // data_in is not used during coefficient loading
+      #10;                      // Wait to ensure coefficients are loaded
+    end
+    valid_in = 0;
+
+    // Remaining testbench code...
+end
+```
+
+### Explanation:
+
+- **Driving `coeffs_in`**: The testbench uses `coeffs[j]` to drive the `coeffs_in` input on the DUT. This input is where each coefficient value is loaded into the DUT's internal coefficient memory.
+- **Using `valid_in` as `coeff_load`**: For simplicity, `valid_in` can be used to trigger the loading of coefficients. This assumes that the `valid_in` signal can be asserted during coefficient loading without affecting the normal data processing.
+- **Timing**: Ensure there is enough time for each coefficient to be loaded into the DUT by holding `coeff_load` high for at least one clock cycle per coefficient.
+
+By implementing these changes, the testbench will correctly load coefficients into the DUT using the designed interface, avoiding direct access to internal DUT arrays.

@@ -1,0 +1,102 @@
+The errors in the code are due to the fact that the inputs `c` and `d` are declared as wires, but they are being used as l-values (i.e., they are being assigned a value) in the `initial` block and in the `always` block.
+
+To fix these errors, we need to declare `c` and `d` as `logic` instead of `wire`. This is because `logic` can be used as both an input and an output, whereas `wire` can only be used as an output.
+
+Additionally, the `always` block that is driving `c` and `d` should be modified to use non-blocking assignments (`<=`) instead of blocking assignments (`=`).
+
+Here is the corrected code:
+
+```verilog
+logic c;
+logic d;
+logic [3:0] mux_in_ref;
+logic [3:0] mux_in_dut;
+
+initial begin 
+    $dumpfile("wave.vcd");
+    $dumpvars(1, stim1.clk, tb_mismatch,c,d,mux_in_ref,mux_in_dut );
+end
+
+
+stimulus_gen stim1 (
+   .clk,
+   .c(c),
+   .d(d)
+);
+
+RefModule good1 (
+   .c,
+   .d,
+   .mux_in(mux_in_ref) );
+    
+TopModule top_module1 (
+   .c,
+   .d,
+   .mux_in(mux_in_dut) );
+
+always @(posedge clk) begin
+    {c, d} <= 2'h0;
+end
+
+always @(posedge clk) begin
+    #10;
+    {c, d} <= 2'h1;
+end
+
+always @(posedge clk) begin
+    #20;
+    {c, d} <= 2'h2;
+end
+
+always @(posedge clk) begin
+    #30;
+    {c, d} <= 2'h3;
+end
+```
+
+However, this code will still cause issues because multiple `always` blocks are trying to drive the same signals `c` and `d`. To fix this, we should combine the `always` blocks into a single block and use a counter to control the values of `c` and `d`.
+
+Here is the corrected code:
+
+```verilog
+logic c;
+logic d;
+logic [3:0] mux_in_ref;
+logic [3:0] mux_in_dut;
+
+initial begin 
+    $dumpfile("wave.vcd");
+    $dumpvars(1, stim1.clk, tb_mismatch,c,d,mux_in_ref,mux_in_dut );
+end
+
+
+stimulus_gen stim1 (
+   .clk,
+   .c(c),
+   .d(d)
+);
+
+RefModule good1 (
+   .c,
+   .d,
+   .mux_in(mux_in_ref) );
+    
+TopModule top_module1 (
+   .c,
+   .d,
+   .mux_in(mux_in_dut) );
+
+logic [1:0] count = 0;
+always @(posedge clk) begin
+    case (count)
+        2'd0: {c, d} <= 2'h0;
+        2'd1: {c, d} <= 2'h1;
+        2'd2: {c, d} <= 2'h2;
+        2'd3: {c, d} <= 2'h3;
+        default: {c, d} <= $random;
+    endcase
+    count <= count + 1'b1;
+end
+```
+
+This code will drive the signals `c` and `d` with the desired values and will not cause any conflicts.

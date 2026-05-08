@@ -1,0 +1,52 @@
+To design the `fp_lowpass_fir_streaming` Verilog module, we need to carefully consider the implementation of the FIR filter, especially given the parameters and specifications outlined in the problem statement. Below are the implementation steps and considerations for this streaming DSP pipeline:
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+- Declare the module `fp_lowpass_fir_streaming` with the specified parameters: `TAP_CNT` and `PIPE_DEPTH`.
+- Define the input and output ports as specified, ensuring that each port has the correct bit-width and data type.
+
+#### Step 2: Internal Registers and Wires
+- Declare an array to act as a shift register for storing the latest `TAP_CNT` input samples.
+- Declare an array to store the preloaded coefficients (`coeffs_mem`).
+- Define wires for partial products from the multiply operations and for partial sums from the accumulation process.
+- Declare registers or wires for managing the pipeline stages of the multipliers and adders.
+
+#### Step 3: Coefficient Memory Initialization
+- If coefficients are not preloaded in ROM, implement logic to initialize or load `coeffs_mem` with the filter coefficients.
+
+#### Step 4: Shift Register Implementation
+- Implement logic to shift incoming samples into the shift register array on each clock cycle while `valid_in` is asserted.
+- Ensure zero-padding by treating missing samples as `+0.0` for the initial cycles after reset.
+
+#### Step 5: Multiplier Pipeline
+- Instantiate pipelined IEEE-754 floating-point multipliers for each tap.
+- Multiply each sample in the shift register with the corresponding coefficient from `coeffs_mem`.
+- Ensure that the pipeline depth for each multiplier matches `PIPE_DEPTH`.
+
+#### Step 6: Accumulator Pipeline
+- Implement a pipelined tree of IEEE-754 floating-point adders to accumulate the products from step 5.
+- The accumulation should be pipelined to match the throughput requirements.
+- Ensure that the latency of the adder tree matches the pipeline depth specified.
+
+#### Step 7: Valid Signal Handling
+- Implement logic to assert `valid_out` only after the pipeline is initially filled, i.e., after `(TAP_CNT - 1) + PIPE_DEPTH` cycles.
+- Ensure that `valid_out` follows the data through the pipeline stages.
+
+#### Step 8: Output Data Handling
+- Assign the final accumulated sum to `data_out` when `valid_out` is asserted.
+- Format the output as a 32-bit IEEE-754 floating-point number.
+
+#### Step 9: Reset Logic
+- Implement synchronous reset logic to initialize the shift register, accumulators, and pipeline stages to a known state when `rst` is asserted.
+
+#### Step 10: Optional Features Implementation
+- Implement a port for loading new coefficients at runtime if required.
+- Add a clock-enable port to pause filtering when no new data arrives, if specified in the optional features.
+
+### Considerations
+- Ensure that the module adheres to the IEEE-754 single-precision floating-point standard for all arithmetic operations.
+- Design the multiplier and adder pipelines to prevent data hazards and ensure continuous data throughput after the initial delay.
+- Test the module thoroughly using a testbench that converts between hex and float representations to verify functional correctness.
+
+With these implementation steps, the `fp_lowpass_fir_streaming` module should meet the specified requirements, providing a high-performance, parameterizable FIR filter for streaming DSP applications.

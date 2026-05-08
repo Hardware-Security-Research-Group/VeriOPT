@@ -1,0 +1,70 @@
+The simulation output indicates that there are still mismatches in the pm, mm, and ss outputs. The errors are occurring at different times, which suggests that the issue is not just a simple offset or initialization problem.
+
+After analyzing the code and the simulation output, it appears that the problem lies in the way the reset signal is being handled. The current implementation of the reset logic is asynchronous, meaning that it resets the counters as soon as the reset signal is asserted, regardless of the clock cycle. However, the testbench is expecting a synchronous reset, where the counters are reset only on the next clock cycle after the reset signal is asserted.
+
+To fix this issue, the reset logic should be modified to be synchronous. This can be done by removing the negedge reset from the sensitivity list of the always block and instead using a separate if statement to check for the reset signal.
+
+Here's the updated code:
+
+```verilog
+always @(posedge clk) begin
+    if (reset) begin
+        hours <= 4'd12;
+        minutes <= 6'd0;
+        seconds <= 6'd0;
+        pm <= 1'd0;
+    end else if (ena) begin
+        if (seconds < 6'd59) begin
+            seconds <= seconds + 1'd1;
+        end else begin
+            seconds <= 6'd0;
+            if (minutes < 6'd59) begin
+                minutes <= minutes + 1'd1;
+            end else begin
+                minutes <= 6'd0;
+                if (hours < 4'd12) begin
+                    hours <= hours + 1'd1;
+                end else begin
+                    hours <= 4'd1;
+                    pm <= ~pm;
+                end
+            end
+        end
+    end
+end
+```
+
+Additionally, the code should be modified to handle the case where the enable signal is low when the reset signal is high. This can be done by adding an else statement to handle this case.
+
+```verilog
+always @(posedge clk) begin
+    if (reset) begin
+        hours <= 4'd12;
+        minutes <= 6'd0;
+        seconds <= 6'd0;
+        pm <= 1'd0;
+    end else if (ena) begin
+        if (seconds < 6'd59) begin
+            seconds <= seconds + 1'd1;
+        end else begin
+            seconds <= 6'd0;
+            if (minutes < 6'd59) begin
+                minutes <= minutes + 1'd1;
+            end else begin
+                minutes <= 6'd0;
+                if (hours < 4'd12) begin
+                    hours <= hours + 1'd1;
+                end else begin
+                    hours <= 4'd1;
+                    pm <= ~pm;
+                end
+            end
+        end
+    end else begin
+        // Handle the case where ena is low
+        // Do nothing
+    end
+end
+```
+
+With these changes, the code should now correctly handle the reset signal and the enable signal, and the mismatches in the pm, mm, and ss outputs should be resolved.

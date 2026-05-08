@@ -1,0 +1,76 @@
+Based on the provided error messages and simulation output, here are the potential issues and fixes:
+
+1. The main issue seems to be with the `ena` output, which has 13826 mismatches. The first mismatch occurred at time 160.
+
+2. The `q` output has no mismatches, which suggests that the BCD counter logic is correct.
+
+3. The `ena` output is generated based on the BCD counter logic. The enable signal is set to 1 when the corresponding digit should be incremented.
+
+4. The issue might be due to the timing of the enable signal. The enable signal should be set to 1 only when the corresponding digit is about to be incremented, not when it has already been incremented.
+
+5. Another potential issue could be the reset logic. The reset signal should be synchronous, and the enable signal should be reset to 0 when the reset signal is active.
+
+To fix these issues, you can try the following:
+
+1. Modify the `ena` logic to set the enable signal to 1 only when the corresponding digit is about to be incremented, not when it has already been incremented.
+
+2. Add a synchronous reset to the `ena` logic, so that the enable signal is reset to 0 when the reset signal is active.
+
+Here is an updated version of the code:
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    output [2:0] ena,
+    output [15:0] q
+);
+
+// Step 1: Define the internal signals and registers
+reg [3:0] ones; // ones digit
+reg [3:0] tens; // tens digit
+reg [3:0] hundreds; // hundreds digit
+reg [3:0] thousands; // thousands digit
+reg [2:0] ena_int; // internal enable signals
+
+// Step 2: Implement the reset logic
+always @(posedge clk) begin
+    if (reset) begin
+        ones <= 4'd0; // reset ones digit to 0
+        tens <= 4'd0; // reset tens digit to 0
+        hundreds <= 4'd0; // reset hundreds digit to 0
+        thousands <= 4'd0; // reset thousands digit to 0
+        ena_int <= 3'b000; // reset enable signals to 0
+    end else begin
+        // Step 3: Increment the ones digit
+        if (ones == 4'd9) begin
+            ones <= 4'd0; // reset ones digit to 0
+            if (tens == 4'd9) begin
+                tens <= 4'd0; // reset tens digit to 0
+                if (hundreds == 4'd9) begin
+                    hundreds <= 4'd0; // reset hundreds digit to 0
+                    thousands <= thousands + 1; // increment thousands digit
+                    ena_int[2] <= 1'b1; // set enable signal for thousands digit
+                end else begin
+                    hundreds <= hundreds + 1; // increment hundreds digit
+                    ena_int[1] <= 1'b1; // set enable signal for hundreds digit
+                end
+            end else begin
+                tens <= tens + 1; // increment tens digit
+                ena_int[0] <= 1'b1; // set enable signal for tens digit
+            end
+        end else begin
+            ones <= ones + 1; // increment ones digit
+            ena_int[0] <= 1'b0; // reset enable signal for tens digit
+            ena_int[1] <= 1'b0; // reset enable signal for hundreds digit
+            ena_int[2] <= 1'b0; // reset enable signal for thousands digit
+        end
+    end
+end
+
+// Step 4: Assign the output signals
+assign ena = ena_int; // assign internal enable signals to output port
+assign q = {thousands, hundreds, tens, ones}; // assign BCD digits to output port
+
+endmodule
+```
+Note that this is just one possible solution, and you may need to modify the code further to fix the issues.

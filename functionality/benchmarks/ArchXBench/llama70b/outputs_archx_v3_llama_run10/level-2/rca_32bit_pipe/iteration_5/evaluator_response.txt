@@ -1,0 +1,49 @@
+The error message indicates that the testbench is failing for all test cases except for the first one. The expected sum and carry-out values do not match the actual values produced by the pipelined RCA.
+
+Upon reviewing the code, I notice that the issue is likely due to the fact that the registers `stage1_sum`, `stage2_sum`, `stage3_sum`, and `stage4_sum` are not being initialized correctly.
+
+The problem lies in the way the always blocks are written. The always blocks that update the registers `stage1_sum`, `stage2_sum`, `stage3_sum`, and `stage4_sum` are only updating these registers on the positive edge of the clock, but they are not being initialized correctly on reset.
+
+To fix this issue, we need to modify the always blocks to initialize the registers `stage1_sum`, `stage2_sum`, `stage3_sum`, and `stage4_sum` correctly on reset.
+
+Here is the modified code:
+
+```verilog
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        stage1_sum <= 8'd0;
+        stage1_cout <= 1'd0;
+        stage2_sum <= 8'd0;
+        stage2_cout <= 1'd0;
+        stage3_sum <= 8'd0;
+        stage3_cout <= 1'd0;
+        stage4_sum <= 8'd0;
+        stage4_cout <= 1'd0;
+    end else begin
+        // Compute the partial sum and carry-out for the first stage
+        {stage1_cout, stage1_sum} <= A[7:0] + B[7:0] + cin;
+        // Compute the partial sum and carry-out for the second stage
+        {stage2_cout, stage2_sum} <= A[15:8] + B[15:8] + stage1_cout;
+        // Compute the partial sum and carry-out for the third stage
+        {stage3_cout, stage3_sum} <= A[23:16] + B[23:16] + stage2_cout;
+        // Compute the final sum and carry-out for the fourth stage
+        {stage4_cout, stage4_sum} <= A[31:24] + B[31:24] + stage3_cout;
+    end
+end
+```
+
+Additionally, we should also modify the always block that updates the output sum and carry-out to only update on the positive edge of the clock:
+
+```verilog
+always @(posedge clk) begin
+    if (rst) begin
+        sum <= 32'd0;
+        cout <= 1'd0;
+    end else begin
+        sum <= {stage4_sum, stage3_sum, stage2_sum, stage1_sum};
+        cout <= stage4_cout;
+    end
+end
+```
+
+With these changes, the testbench should pass all test cases.

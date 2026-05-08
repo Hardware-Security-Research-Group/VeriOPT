@@ -1,0 +1,82 @@
+The simulation output indicates significant mismatches between the expected and actual outputs for `pm`, `hh`, `mm`, and `ss`. Here are the specific observations and suggestions for fixes:
+
+1. **`pm` Mismatches:**
+   - **Issue:** The PM signal is not being toggled correctly. This might be due to incorrect logic handling for the transition between AM and PM.
+   - **Fix:** Ensure the PM signal only toggles after the hour transitions from 11:59:59 to 12:00:00. Double-check the logic that handles the hour increment and toggles the PM signal.
+
+2. **`hh` Mismatches:**
+   - **Issue:** The hour counter is not incrementing correctly, particularly during the transition between 12-hour cycles.
+   - **Fix:** Make sure the logic resets the hour to 01 after 12 and handles the transition from 11 to 12 correctly. The logic for toggling `pm` should also account for this transition.
+
+3. **`mm` Mismatches:**
+   - **Issue:** The minute counter is not rolling over properly after reaching 59.
+   - **Fix:** Double-check the condition that resets minutes to 00 after reaching 59 and ensure it increments the hour correctly.
+
+4. **`ss` Mismatches:**
+   - **Issue:** The seconds counter is not functioning as expected, with mismatches occurring early in the simulation.
+   - **Fix:** Verify that the seconds increment correctly within the range of 00 to 59 and reset to 00 after reaching 59, triggering a minute increment.
+
+5. **General Logic Review:**
+   - **Issue:** The counters might not be correctly implementing the BCD logic.
+   - **Fix:** Ensure that all counters (`hh`, `mm`, `ss`) are using proper BCD logic and remain within the BCD range. Each digit should be between 0 and 9 (in BCD, this means `0000` to `1001`).
+
+6. **Synchronous Reset:**
+   - **Issue:** The reset logic may not be handling the initial state correctly.
+   - **Fix:** Ensure that on reset, the clock initializes to 12:00:00 AM as expected.
+
+### Suggested Code Fixes
+
+Below are the suggested changes based on the evaluation:
+
+- Adjust the toggling logic for `pm` to ensure it only toggles at the correct transition.
+- Verify that all counters reset and increment correctly, using BCD logic.
+- Ensure the reset logic sets the clock to the correct initial state.
+
+Here is an updated code snippet with these considerations:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input ena,
+    output reg pm,
+    output reg [7:0] hh,
+    output reg [7:0] mm,
+    output reg [7:0] ss
+);
+
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset logic: 12:00:00 AM
+            hh <= 8'b00010010;  // 12 in BCD
+            mm <= 8'b00000000;  // 00 in BCD
+            ss <= 8'b00000000;  // 00 in BCD
+            pm <= 1'b0;         // AM
+        end else if (ena) begin
+            // Seconds counter
+            if (ss == 8'b01011001) begin  // 59 in BCD
+                ss <= 8'b00000000;        // Reset seconds to 00
+                // Minutes counter
+                if (mm == 8'b01011001) begin  // 59 in BCD
+                    mm <= 8'b00000000;        // Reset minutes to 00
+                    // Hours counter
+                    if (hh == 8'b00010010) begin  // 12 in BCD
+                        hh <= 8'b00000001;        // Reset hours to 01
+                        pm <= ~pm;                // Toggle AM/PM
+                    end else if (hh == 8'b00010001) begin  // 11 in BCD
+                        hh <= hh + 1;             // Increment hours to 12
+                    end else begin
+                        hh <= hh + 1;             // Increment hour
+                    end
+                end else begin
+                    mm <= mm + 1;                 // Increment minute
+                end
+            end else begin
+                ss <= ss + 1;                     // Increment second
+            end
+        end
+    end
+endmodule
+```
+
+This code should address the major issues by correctly handling the rollover and toggle logic for the counters and PM signal. Re-run the simulation with these adjustments to verify correctness.

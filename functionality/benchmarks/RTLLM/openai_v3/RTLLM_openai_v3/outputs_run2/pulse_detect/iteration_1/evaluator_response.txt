@@ -1,0 +1,81 @@
+The error message indicates that the testbench completed its execution but encountered errors during the verification of the `data_out` signal against expected values. Let's evaluate the potential issues and suggest necessary fixes:
+
+### Observations:
+1. **Testbench Timing:**
+   - The testbench provides a sequence of `data_in` changes, and it checks if `data_out` matches the expected pattern.
+   - The sequence expects `data_out` to be `1` at specific times based on the detected pulse pattern (0 -> 1 -> 0).
+
+2. **Possible Issues:**
+   - The state transitions in the design may not be correctly handling the pulse pattern due to incorrect state logic or timing.
+   - `data_out` should only be `1` for one cycle when a complete pulse is detected. It should be `0` otherwise.
+
+### Suggestions for Fixes:
+1. **Review State Transition Logic:**
+   - Ensure that the transition from `s1` to `s2` is properly triggered only when the sequence `0 -> 1 -> 0` is detected.
+   - Ensure that `data_out` is set to `1` only in state `s2` and reset to `0` immediately after.
+
+2. **Refine Output Logic:**
+   - The output logic should ensure `data_out` is `1` only for a single clock cycle when a pulse is detected.
+
+### Suggested Fix in the Code:
+We need to ensure that `data_out` is correctly set and reset according to the pulse detection logic. Let's refine the state machine:
+
+```verilog
+`timescale 1ns/1ns
+
+module pulse_detect (
+    input clk,           // Clock signal
+    input rst_n,         // Active low reset signal
+    input data_in,       // One-bit input signal
+    output reg data_out  // Output signal indicating the presence of pulses
+);
+
+    // State parameters for state machine
+    parameter s0 = 2'b00; // Initial state, waiting for rising edge
+    parameter s1 = 2'b01; // State when rising edge (0->1) is detected
+    parameter s2 = 2'b10; // State when falling edge (1->0) is detected, pulse complete
+
+    // State register to track current state
+    reg [1:0] state;
+
+    // State transition and output logic
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            // Reset condition: set state to initial and data_out to 0
+            state <= s0;
+            data_out <= 0;
+        end else begin
+            case (state)
+                s0: begin
+                    // State s0: Waiting for rising edge (0->1)
+                    data_out <= 0;
+                    if (data_in == 1)
+                        state <= s1; // Transition to next state on rising edge
+                end
+                s1: begin
+                    // State s1: Rising edge detected, wait for falling edge (1->0)
+                    data_out <= 0;
+                    if (data_in == 0)
+                        state <= s2; // Transition to next state on falling edge
+                end
+                s2: begin
+                    // State s2: Falling edge detected, pulse complete
+                    data_out <= 1; // Set data_out to 1 to indicate pulse
+                    state <= s0;   // Return to initial state for next detection
+                end
+                default: begin
+                    // Default case to handle unexpected states
+                    state <= s0;
+                    data_out <= 0;
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fix:
+- In the state `s2`, `data_out` is set to `1`, indicating the detection of a complete pulse.
+- The state machine transitions back to `s0` immediately after setting `data_out`, ensuring it is only `1` for a single cycle.
+- This modification should align the module's behavior with the expected output in the testbench.

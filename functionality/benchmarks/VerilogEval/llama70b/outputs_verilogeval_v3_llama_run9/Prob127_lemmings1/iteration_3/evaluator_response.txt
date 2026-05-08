@@ -1,0 +1,38 @@
+The error/simulation output indicates that there are 55 mismatches between the `walk_left` and `walk_right` outputs of the `TopModule` and the `RefModule`. The first mismatch occurs at time 30.
+
+After reviewing the code, I notice that the `next_state` variable is being updated in the `always @(*)` block, which is sensitive to all inputs. However, the `current_state` variable is being updated in the `always @(posedge clk or posedge areset)` block, which is only sensitive to the positive edge of the clock and the reset signal.
+
+This could cause a problem because the `next_state` variable is being updated immediately when the inputs change, but the `current_state` variable is only updated on the next clock cycle. This could cause the `current_state` variable to be out of sync with the `next_state` variable, leading to incorrect behavior.
+
+To fix this issue, I would suggest moving the logic that updates the `next_state` variable to the `always @(posedge clk or posedge areset)` block, so that it is updated on the same clock cycle as the `current_state` variable.
+
+Here is the modified code:
+
+```verilog
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        current_state <= STATE_LEFT;
+        next_state <= STATE_LEFT;
+    end else begin
+        current_state <= next_state;
+        case (current_state)
+            STATE_LEFT: begin
+                if (bump_left || bump_right) begin
+                    next_state <= STATE_RIGHT;
+                end else begin
+                    next_state <= STATE_LEFT;
+                end
+            end
+            STATE_RIGHT: begin
+                if (bump_left || bump_right) begin
+                    next_state <= STATE_LEFT;
+                end else begin
+                    next_state <= STATE_RIGHT;
+                end
+            end
+        endcase
+    end
+end
+```
+
+By moving the logic that updates the `next_state` variable to the `always @(posedge clk or posedge areset)` block, we can ensure that the `current_state` and `next_state` variables are updated on the same clock cycle, which should fix the mismatches between the `walk_left` and `walk_right` outputs of the `TopModule` and the `RefModule`.

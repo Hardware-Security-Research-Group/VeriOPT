@@ -1,0 +1,34 @@
+// 1-to-2 Demultiplexer
+module demux_1to2 (
+    input  in,    // 1-bit data input
+    input  sel,   // 1-bit select input
+    output out0,  // 1-bit output: active when sel = 0
+    output out1   // 1-bit output: active when sel = 1
+);
+
+    // Step 2: Intermediate Signals
+    wire sel_not;
+
+    // Step 3: Implement the NOT Gate
+    // Inverts the select signal
+    not u_not (
+        .a(sel), 
+        .y(sel_not)
+    );
+
+    // Step 4: Implement the AND Gates
+    // AND gate for out0: out0 = in AND NOT(sel)
+    and u_and0 (
+        .a(in), 
+        .b(sel_not), 
+        .y(out0)
+    );
+
+    // AND gate for out1: out1 = in AND sel
+    and u_and1 (
+        .a(in), 
+        .b(sel), 
+        .y(out1)
+    );
+
+endmodule

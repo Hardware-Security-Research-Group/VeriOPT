@@ -1,0 +1,167 @@
+Let's evaluate the reported errors and suggest necessary fixes based on the provided testbench and simulation output:
+
+### Error Analysis
+
+1. **Reset Logic Issue:**
+   - The error descriptions suggest there might be an issue with the reset logic. The testbench expects `areset` to be an asynchronous active-high reset, but the existing code treats it as a synchronous reset. This can cause unexpected states right after reset.
+
+2. **State Transition Mistakes:**
+   - The mismatches in `walk_left` and `walk_right` indicate that the state transitions between walking directions may not be correctly implemented, especially when handling bumps.
+   - The mismatches in `aaah` suggest potential issues in detecting the falling state or incorrect handling of the `ground` signal.
+   - The mismatches in `digging` imply that digging logic might not be correctly prioritized over bump logic.
+
+### Suggested Fixes
+
+1. **Fix Reset Logic:**
+   - Modify the reset handling to be asynchronous with respect to `areset`.
+
+2. **Review State Transitions:**
+   - Revisit the logic for transitioning between `WALK_LEFT` and `WALK_RIGHT`, ensuring bumps are handled correctly.
+   - Ensure that falling (`aaah`) is prioritized correctly when `ground` goes low.
+   - Verify that dig requests are only honored when the Lemming is on the ground and not falling.
+
+3. **Revisit Output Logic:**
+   - Ensure that output signals accurately reflect the current state and that transitions are occurring as expected. Check that the `digging` output only asserts when the Lemming is actively in a digging state on the ground.
+
+Let's implement these fixes in the code.
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    input dig,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah,
+    output reg digging
+);
+
+    // Define state parameters
+    parameter WALK_LEFT = 3'd0;
+    parameter WALK_RIGHT = 3'd1;
+    parameter FALL_LEFT = 3'd2;
+    parameter FALL_RIGHT = 3'd3;
+    parameter DIG_LEFT = 3'd4;
+    parameter DIG_RIGHT = 3'd5;
+    parameter SPLATTERED = 3'd6;
+
+    // Declare state and counter registers
+    reg [2:0] state;
+    reg [4:0] fall_counter;
+
+    // Fix the asynchronous reset logic
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // On reset, initialize to WALK_LEFT and reset fall_counter
+            state <= WALK_LEFT;
+            fall_counter <= 5'd0;
+        end else begin
+            case (state)
+                WALK_LEFT: begin
+                    if (!ground) begin
+                        // Transition to FALL_LEFT if ground is 0
+                        state <= FALL_LEFT;
+                        fall_counter <= 5'd0;
+                    end else if (dig) begin
+                        // Transition to DIG_LEFT if dig signal is 1
+                        state <= DIG_LEFT;
+                    end else if (bump_left) begin
+                        // Transition to WALK_RIGHT if bump_left is 1
+                        state <= WALK_RIGHT;
+                    end
+                end
+                WALK_RIGHT: begin
+                    if (!ground) begin
+                        // Transition to FALL_RIGHT if ground is 0
+                        state <= FALL_RIGHT;
+                        fall_counter <= 5'd0;
+                    end else if (dig) begin
+                        // Transition to DIG_RIGHT if dig signal is 1
+                        state <= DIG_RIGHT;
+                    end else if (bump_right) begin
+                        // Transition to WALK_LEFT if bump_right is 1
+                        state <= WALK_LEFT;
+                    end
+                end
+                FALL_LEFT: begin
+                    if (ground) begin
+                        if (fall_counter > 5'd20) begin
+                            // Transition to SPLATTERED if fall_counter exceeds 20
+                            state <= SPLATTERED;
+                        end else begin
+                            // Resume walking left when ground returns
+                            state <= WALK_LEFT;
+                        end
+                    end else begin
+                        // Increment fall_counter while falling
+                        fall_counter <= fall_counter + 1;
+                    end
+                end
+                FALL_RIGHT: begin
+                    if (ground) begin
+                        if (fall_counter > 5'd20) begin
+                            // Transition to SPLATTERED if fall_counter exceeds 20
+                            state <= SPLATTERED;
+                        end else begin
+                            // Resume walking right when ground returns
+                            state <= WALK_RIGHT;
+                        end
+                    end else begin
+                        // Increment fall_counter while falling
+                        fall_counter <= fall_counter + 1;
+                    end
+                end
+                DIG_LEFT: begin
+                    if (!ground) begin
+                        // Transition to FALL_LEFT if ground disappears
+                        state <= FALL_LEFT;
+                        fall_counter <= 5'd0;
+                    end
+                end
+                DIG_RIGHT: begin
+                    if (!ground) begin
+                        // Transition to FALL_RIGHT if ground disappears
+                        state <= FALL_RIGHT;
+                        fall_counter <= 5'd0;
+                    end
+                end
+                SPLATTERED: begin
+                    // Remain in SPLATTERED state indefinitely
+                    state <= SPLATTERED;
+                end
+            endcase
+        end
+    end
+
+    // Output logic based on the state
+    always @(*) begin
+        // Default outputs
+        walk_left = 1'b0;
+        walk_right = 1'b0;
+        aaah = 1'b0;
+        digging = 1'b0;
+
+        case (state)
+            WALK_LEFT: walk_left = 1'b1;
+            WALK_RIGHT: walk_right = 1'b1;
+            FALL_LEFT, FALL_RIGHT: aaah = 1'b1;
+            DIG_LEFT: digging = 1'b1;
+            DIG_RIGHT: digging = 1'b1;
+            SPLATTERED: begin
+                // All outputs remain 0 in SPLATTERED state
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Changes Made:
+- Fixed the reset logic to be asynchronous based on `areset`.
+- Verified and corrected state transitions for walking, bumping, falling, and digging.
+- Ensured `walk_left`, `walk_right`, `aaah`, and `digging` outputs are aligned with the current state.
+
+Re-test this modified code to verify if it resolves the mismatches and meets the expected behavior.

@@ -1,0 +1,67 @@
+The testbench results indicate a significant number of mismatches between the output of `TopModule` and the reference module (`RefModule`). The issue likely resides in the way the dual-edge behavior is implemented. Let's evaluate possible reasons for the mismatches and suggest necessary fixes:
+
+### Analysis of the Problem
+
+1. **Simultaneous Edge Capturing:** The current implementation attempts to capture data on both edges and update the output `q` in the same always block. This can cause race conditions or misalignment between captured values and the expected output.
+
+2. **Sequential Logic Requirements:** A dual-edge triggered flip-flop should capture changes in the input `d` on both edges of the clock, but updating the output `q` should reflect a consistent state based on both captures.
+
+### Suggested Fixes
+
+To resolve these issues, we'll employ a strategy that effectively uses existing FPGA resources to simulate dual-edge behavior:
+
+1. **Use Dual-Process Approach:** Split the logic into two separate processes for capturing and updating, ensuring that each process only updates on a specific edge and uses intermediate storage to manage state transitions correctly.
+
+2. **Intermediate Storage Register:** Maintain an intermediate register that tracks the last known state of `d` from the last clock edge, and update `q` based on changes to this state.
+
+3. **Proper Synchronization:** Ensure that updates to `q` are properly synchronized to avoid any race conditions or mismatches.
+
+Here is the revised implementation:
+
+```verilog
+module TopModule (
+    input clk,  // Clock signal
+    input d,    // Data input
+    output reg q // Output
+);
+
+    reg q_pos;  // Register to store data on positive edge of clk
+    reg q_neg;  // Register to store data on negative edge of clk
+
+    // Capture data on the positive edge of the clock
+    always @(posedge clk) begin
+        q_pos <= d;
+    end
+
+    // Capture data on the negative edge of the clock
+    always @(negedge clk) begin
+        q_neg <= d;
+    end
+
+    // Use a buffer register to determine the next state
+    reg next_state;
+    
+    // Determine the next state based on captured data
+    always @(*) begin
+        // Logic to determine the next state
+        if (clk) 
+            next_state = q_pos;
+        else 
+            next_state = q_neg;
+    end
+
+    // Update the output q on both edges, based on the next state
+    always @(posedge clk or negedge clk) begin
+        q <= next_state;
+    end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Intermediate State Handling:** The `next_state` register is used to manage the transition between the captured states and the output `q`. This helps in maintaining a consistent and synchronized state across both edges of the clock.
+
+- **Separation of Capture and Update:** By separating the capture of input `d` and the update of `q`, we ensure that the system is not prone to race conditions.
+
+Implementing these fixes should address the mismatches observed in the testbench evaluation. Let me know if further adjustments are needed!

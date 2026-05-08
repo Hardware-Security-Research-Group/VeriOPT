@@ -1,0 +1,75 @@
+The persistent mismatches in the outputs `Y0` and `z` suggest that there are still issues with the FSM implementation. Let's reevaluate the design and suggest further improvements:
+
+### Potential Issues and Fixes
+
+1. **State Initialization**:
+   - The state is initialized using the `initial` block, which is only effective at the start of the simulation and doesn't handle reset conditions. Consider adding a reset mechanism to ensure the FSM starts in a known state.
+
+2. **Handling of `y` Input**:
+   - Currently, the input `y` is used only at initialization. The design should continuously update the state with `y` at each clock cycle to reflect the current state of the FSM.
+
+3. **FSM State Logic**:
+   - Ensure that transitions between states are correctly implemented. Double-check each state transition and associated conditions to ensure they match the specification.
+
+4. **Synchronization of Outputs**:
+   - Ensure that the outputs `Y0` and `z` are synchronized with the state transitions and correctly reflect the FSM outputs as per the table.
+
+### Suggested Code Fixes
+
+Here is a revised version of the code with additional fixes:
+
+```verilog
+module TopModule (
+    input clk,
+    input x,
+    input [2:0] y,
+    output reg Y0,
+    output reg z
+);
+
+    // State Register
+    reg [2:0] state;
+    reg [2:0] next_state;
+
+    // Fix: Update the state with input y on each clock cycle
+    always @(posedge clk) begin
+        state <= y; // Ensure FSM reflects the current state provided by y
+    end
+
+    // Determine the next state based on the current state and input x
+    always @(*) begin
+        case (state)
+            3'b000: next_state = (x == 0) ? 3'b000 : 3'b001;
+            3'b001: next_state = (x == 0) ? 3'b001 : 3'b100;
+            3'b010: next_state = (x == 0) ? 3'b010 : 3'b001;
+            3'b011: next_state = (x == 0) ? 3'b001 : 3'b010;
+            3'b100: next_state = (x == 0) ? 3'b011 : 3'b100;
+            default: next_state = 3'b000; // Default case to handle all other states
+        endcase
+    end
+
+    // Fix: Update the state on the positive edge of clk with next_state
+    always @(posedge clk) begin
+        state <= next_state; // Properly synchronize state updates
+    end
+
+    // Fix: Output Logic
+    always @(*) begin
+        case (state)
+            3'b011: z = 1;
+            3'b100: z = 1;
+            default: z = 0;
+        endcase
+        // Assign Y0 to the least significant bit of the next_state
+        Y0 = next_state[0]; // Ensure Y0 is derived from next_state
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **State Initialization**: Updated to ensure the state reflects the input `y` on each clock cycle.
+- **State Update**: Continuously update the state with `next_state` to maintain synchronization with the FSM logic.
+- **Output Logic**: Verified the logic for both `Y0` and `z` to ensure they are consistent with the state transitions.
+
+Re-test this updated module to confirm if the mismatches are resolved.

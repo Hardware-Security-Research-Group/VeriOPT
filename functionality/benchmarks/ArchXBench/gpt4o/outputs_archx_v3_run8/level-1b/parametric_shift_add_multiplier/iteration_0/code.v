@@ -1,0 +1,126 @@
+`timescale 1ns / 1ps
+
+// Module for the parallel shift-and-add integer multiplier
+module shift_add_mult #(
+    parameter WIDTH = 16,          // Bit width of input operands
+    parameter PARALLEL_OPS = 1,    // Number of shift-add operations per cycle
+    parameter SIGNED = 1           // Enable signed operation by default
+) (
+    input clk,                     // Clock signal
+    input rst,                     // Synchronous reset
+    input start,                   // Start multiplication
+    input valid_in,                // Input valid
+    input [WIDTH-1:0] A,           // Operand A (multiplicand)
+    input [WIDTH-1:0] B,           // Operand B (multiplier)
+    input signed_mode,             // 0: unsigned, 1: signed multiplication
+    output reg [2*WIDTH-1:0] result, // Output product
+    output reg valid_out,          // Output valid
+    output reg done,               // Multiplication complete
+    output reg busy                // FSM busy indicator
+);
+
+    // State Machine Definition
+    typedef enum reg [1:0] {
+        IDLE = 2'b00,
+        LOAD = 2'b01,
+        CALCULATE = 2'b10,
+        DONE = 2'b11
+    } state_t;
+
+    reg [WIDTH-1:0] multiplicand, multiplier;
+    reg [2*WIDTH-1:0] accumulator;
+    reg [WIDTH/PARALLEL_OPS-1:0] cycle_count;
+    state_t state, next_state;
+    reg [PARALLEL_OPS-1:0] multiplier_bits;
+    reg [2*WIDTH-1:0] shifted_multiplicand;
+    reg [WIDTH:0] carry; // For carry handling across parallel operations
+
+    // Module Declaration
+    initial begin
+        state = IDLE;
+        result = 0;
+        valid_out = 0;
+        done = 0;
+        busy = 0;
+        accumulator = 0;
+        multiplicand = 0;
+        multiplier = 0;
+        carry = 0;
+    end
+
+    // FSM Logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            state <= IDLE;
+            accumulator <= 0;
+        end else begin
+            state <= next_state;
+        end
+    end
+
+    // Next State Logic and Output Logic
+    always @(*) begin
+        // Default values
+        next_state = state;
+        valid_out = 0;
+        done = 0;
+        busy = 0;
+
+        case (state)
+            IDLE: begin
+                busy = 0;
+                if (start) begin
+                    next_state = LOAD;
+                end
+            end
+
+            LOAD: begin
+                busy = 1;
+                multiplicand = A;
+                multiplier = B;
+                accumulator = 0;
+                carry = 0;
+                cycle_count = WIDTH / PARALLEL_OPS;
+
+                // Check for signed mode
+                if (signed_mode && SIGNED) begin
+                    if (A[WIDTH-1]) multiplicand = ~A + 1;
+                    if (B[WIDTH-1]) multiplier = ~B + 1;
+                end
+
+                next_state = CALCULATE;
+            end
+
+            CALCULATE: begin
+                busy = 1;
+                
+                // Extract PARALLEL_OPS bits from the multiplier
+                multiplier_bits = multiplier[PARALLEL_OPS-1:0];
+                
+                // Shift the multiplicand for the current cycle
+                shifted_multiplicand = multiplicand << ((WIDTH / PARALLEL_OPS - cycle_count) * PARALLEL_OPS);
+                
+                // Calculate the partial sum for the extracted bits
+                {carry, shifted_multiplicand} = multiplier_bits * shifted_multiplicand;
+                
+                // Update the accumulator with the partial sum and carry
+                accumulator = accumulator + shifted_multiplicand + carry;
+
+                // Decrement cycle count
+                cycle_count = cycle_count - 1;
+                if (cycle_count == 0) begin
+                    next_state = DONE;
+                end
+            end
+
+            DONE: begin
+                busy = 0;
+                valid_out = 1;
+                result = accumulator;
+                done = 1;
+                next_state = IDLE;
+            end
+        endcase
+    end
+
+endmodule

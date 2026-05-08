@@ -1,0 +1,144 @@
+To evaluate and fix the mismatches between the `TopModule` and the reference module, we should focus on the logic related to the walking direction, as those are the outputs with errors. Given the error messages, let's examine the potential issues in the state transition and output logic, particularly concerning the `walk_left` and `walk_right` signals.
+
+### Evaluation of the Current Logic:
+
+1. **State Transition Logic:**
+   - Currently, the `next_state` logic for `AAAH` incorrectly assumes resuming walking direction based on the `current_state`. However, we need to store the direction before falling to ensure correct resumption.
+   - There isn't a mechanism to retain the last walking direction before transitioning to `AAAH` or `DIGGING`. This can cause incorrect behavior when resuming.
+
+2. **Output Logic:**
+   - The `walk_left` and `walk_right` outputs depend on the state. However, if the transition logic doesn't correctly maintain the last walking direction, the outputs won't reflect the correct state.
+
+### Suggested Fixes:
+
+1. **Introduce a Direction Register:**
+   - Add a register to store the last walking direction before falling (`AAAH`) or digging (`DIGGING`).
+
+2. **State Transition Logic Update:**
+   - Update the transition from `AAAH` to use the direction register to determine the next walking state.
+   - Ensure the direction register is updated when transitioning from `WALK_LEFT` or `WALK_RIGHT` to `DIGGING`.
+
+3. **Update Output Logic:**
+   - Use the direction register to determine the `walk_left` and `walk_right` outputs when resuming from a fall.
+
+### Modified Verilog Code:
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    input dig,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah,
+    output reg digging
+);
+
+    // Step 2: Define State Encoding
+    parameter WALK_LEFT = 2'b00;
+    parameter WALK_RIGHT = 2'b01;
+    parameter AAAH = 2'b10;
+    parameter DIGGING = 2'b11;
+
+    // Step 3: Declare Registers for State Management
+    reg [1:0] current_state, next_state;
+    reg last_direction; // 0 for left, 1 for right
+
+    // Step 4: Implement the State Transition Logic
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Reset logic: Initial state is WALK_LEFT
+            current_state <= WALK_LEFT;
+            last_direction <= 0; // Default to walking left
+        end else begin
+            // State transition based on the next state logic
+            current_state <= next_state;
+        end
+    end
+
+    // Next state logic
+    always @(*) begin
+        case (current_state)
+            WALK_LEFT: begin
+                if (!ground) begin
+                    // Transition to falling if no ground
+                    next_state = AAAH;
+                    last_direction = 0; // Remember last walking direction
+                end else if (dig) begin
+                    // Transition to digging if dig is asserted and on ground
+                    next_state = DIGGING;
+                    last_direction = 0; // Remember last walking direction
+                end else if (bump_left) begin
+                    // Transition to walking right if bumped left
+                    next_state = WALK_RIGHT;
+                end else begin
+                    // Remain walking left
+                    next_state = WALK_LEFT;
+                end
+            end
+            WALK_RIGHT: begin
+                if (!ground) begin
+                    // Transition to falling if no ground
+                    next_state = AAAH;
+                    last_direction = 1; // Remember last walking direction
+                end else if (dig) begin
+                    // Transition to digging if dig is asserted and on ground
+                    next_state = DIGGING;
+                    last_direction = 1; // Remember last walking direction
+                end else if (bump_right) begin
+                    // Transition to walking left if bumped right
+                    next_state = WALK_LEFT;
+                end else begin
+                    // Remain walking right
+                    next_state = WALK_RIGHT;
+                end
+            end
+            AAAH: begin
+                if (ground) begin
+                    // Resume walking in original direction if ground reappears
+                    next_state = (last_direction == 0) ? WALK_LEFT : WALK_RIGHT;
+                end else begin
+                    // Remain falling
+                    next_state = AAAH;
+                end
+            end
+            DIGGING: begin
+                if (!ground) begin
+                    // Transition to falling if no ground
+                    next_state = AAAH;
+                end else begin
+                    // Remain digging
+                    next_state = DIGGING;
+                end
+            end
+            default: next_state = WALK_LEFT; // Default case
+        endcase
+    end
+
+    // Step 5: Implement the Output Logic
+    always @(*) begin
+        // Default all outputs to 0
+        walk_left = 0;
+        walk_right = 0;
+        aaah = 0;
+        digging = 0;
+        
+        case (current_state)
+            WALK_LEFT: walk_left = 1;
+            WALK_RIGHT: walk_right = 1;
+            AAAH: aaah = 1;
+            DIGGING: digging = 1;
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Direction Register**: The `last_direction` register maintains the last walking direction before falling or digging. This ensures that when the Lemming resumes walking, it goes in the correct direction.
+- **State Transition Logic**: Updated to set the `last_direction` before transitioning to `AAAH` or `DIGGING`.
+- **Output Logic**: Adjusted to ensure outputs reflect the current state.
+
+These changes should address the mismatches and ensure the Lemming's behavior aligns with the reference module.

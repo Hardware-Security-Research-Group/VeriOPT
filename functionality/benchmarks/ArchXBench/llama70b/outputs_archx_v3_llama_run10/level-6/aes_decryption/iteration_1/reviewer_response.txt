@@ -1,0 +1,70 @@
+As a reviewer, I have checked the code and found that the programmer has implemented most of the fixes suggested by the evaluator. The fixes implemented include:
+
+1. Using a for loop to assign the correct values to `inv_shiftrows_out` in the InvShiftRows stage.
+2. Using a for loop to assign the correct values to `inv_mixcolumns_out` in the InvMixColumns stage.
+3. Using a for loop to assign the correct values to `addroundkey_out` in the AddRoundKey stage.
+
+However, I have found a few issues that still need to be addressed:
+
+1. The `round` variable is not being updated correctly. It should be updated based on the `start` signal and the current round number.
+2. The `expanded_key` array is not being updated correctly. It should be updated based on the `start` signal and the current round number.
+3. The `pipeline_out` and `pipeline_round` arrays are not being updated correctly. They should be updated based on the `start` signal and the current round number.
+
+To fix these issues, the programmer should update the code as follows:
+
+1. Update the `round` variable:
+```verilog
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        round <= 'd0;
+    end else if (start) begin
+        round <= round + 1;
+    end else begin
+        round <= round;
+    end
+end
+```
+2. Update the `expanded_key` array:
+```verilog
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        for (int i = 0; i < 12; i++) begin
+            expanded_key[i] <= 'd0;
+        end
+    end else if (start) begin
+        for (int i = 0; i < 12; i++) begin
+            expanded_key[i] <= expanded_key[i-1];
+        end
+    end else begin
+        for (int i = 0; i < 12; i++) begin
+            expanded_key[i] <= expanded_key[i];
+        end
+    end
+end
+```
+3. Update the `pipeline_out` and `pipeline_round` arrays:
+```verilog
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        for (int i = 0; i < 11; i++) begin
+            pipeline_out[i] <= 'd0;
+            pipeline_round[i] <= 'd0;
+        end
+    end else if (start) begin
+        for (int i = 0; i < 10; i++) begin
+            pipeline_out[i] <= inv_shiftrows_out;
+            pipeline_round[i] <= round;
+        end
+        pipeline_out[10] <= addroundkey_out;
+        pipeline_round[10] <= round;
+    end else begin
+        for (int i = 0; i < 10; i++) begin
+            pipeline_out[i] <= pipeline_out[i+1];
+            pipeline_round[i] <= pipeline_round[i+1];
+        end
+        pipeline_out[10] <= addroundkey_out;
+        pipeline_round[10] <= round;
+    end
+end
+```
+With these fixes, the code should now be correct and functional.

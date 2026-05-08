@@ -1,0 +1,72 @@
+The error message "Timeout" suggests that the testbench is potentially stuck in a situation where the expected conditions are not being met, causing the simulation to run indefinitely or for too long. This typically happens when the `ready` signal is not being asserted as expected, indicating that the FSM is not transitioning to the `DONE` state, or the calculation itself is incorrect, leading to non-convergence.
+
+Here are some potential causes and fixes to address the timeout issue:
+
+1. **Check FSM Transitions:**
+   - Ensure that the FSM transitions correctly from the `CALC` state to the `DONE` state after reaching the maximum iteration count (`MAX_ITER`). Verify that the `iter_count` is incrementing correctly.
+
+2. **Debug Iteration Logic:**
+   - Ensure that `iter_count` increments correctly and the condition `if (iter_count >= MAX_ITER)` in the `CALC` state is met, allowing the FSM to transition to the `DONE` state.
+   - Add debugging statements or signals to monitor the value of `iter_count` during simulation.
+
+3. **Verify Calculation Logic:**
+   - Verify that the fixed-point arithmetic for calculating `f_prime` and `update_term` is implemented correctly. Ensure that the scaling and shifting operations are performed in the correct order and bit-width adjustments are properly handled.
+
+4. **Ensure Correct Signal Initialization:**
+   - Ensure that all signals and registers are properly initialized on reset. Double-check that the reset condition (`rst`) correctly initializes all relevant signals, including `iter_count`, `x_next`, and `state`.
+
+5. **Add Timeout Handling in Testbench:**
+   - Consider adding a timeout mechanism in the testbench to forcefully terminate the simulation if `ready` is not asserted within a reasonable time frame. This will help isolate the issue and prevent indefinite simulation runs.
+
+6. **Test with Simplified Cases:**
+   - Start with a simplified test case to verify basic functionality. For example, use a single iteration and known inputs to verify that `x_next` is updated correctly and the FSM transitions to `DONE`.
+
+Here is a modified version of the FSM logic to include debugging statements:
+
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset logic
+        state <= IDLE;
+        x_next <= 0;
+        ready <= 0;
+        iter_count <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                // Transition to CALC state on start signal
+                if (start) begin
+                    x_next <= x;  // Latch initial x value
+                    state <= CALC;
+                    iter_count <= 0;
+                    ready <= 0;
+                end
+            end
+
+            CALC: begin
+                // Calculate the derivative f'(x) = (2 * a * x) + b
+                f_prime <= ((2 * a * x_next) >>> M) + b;
+
+                // Update x_next using gradient descent: x_next = x - alpha * f'(x)
+                update_term <= (alpha * f_prime) >>> M;
+                x_next <= x_next - update_term;
+
+                // Iteration control
+                iter_count <= iter_count + 1;
+                if (iter_count >= MAX_ITER) begin
+                    state <= DONE;
+                end
+            end
+
+            DONE: begin
+                ready <= 1;
+            end
+        endcase
+
+        // Debugging: Monitor iteration count and state
+        $display("State: %b, iter_count: %d, x_next: %d, ready: %b", state, iter_count, x_next, ready);
+    end
+end
+```
+
+This modified code includes a `$display` statement to output the state, `iter_count`, `x_next`, and `ready` signals. This can help trace the execution flow in the waveform viewer or console log, allowing you to pinpoint where the issue occurs.

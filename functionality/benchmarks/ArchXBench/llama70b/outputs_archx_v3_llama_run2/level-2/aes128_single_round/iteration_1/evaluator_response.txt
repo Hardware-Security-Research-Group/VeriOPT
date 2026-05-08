@@ -1,0 +1,72 @@
+Based on the provided testbench and the error message "Timeout", it seems that the testbench is not completing within the expected time frame. This could be due to the testbench not finishing its execution or the DUT (Design Under Test) not producing the expected output.
+
+After reviewing the provided code, I noticed the following issues:
+
+1.  The `done` signal is not being reset properly. In the `initial` block of the testbench, the `done` signal is not being reset to 0 after each test. This could cause the testbench to wait indefinitely for the `done` signal to be asserted.
+
+2.  The `start` signal is not being reset properly. In the `initial` block of the testbench, the `start` signal is not being reset to 0 after each test. This could cause the DUT to start multiple tests simultaneously.
+
+3.  The `state_out` signal is not being checked for correctness. In the `initial` block of the testbench, the `state_out` signal is not being checked for correctness after each test. This could cause the testbench to pass tests that produce incorrect results.
+
+4.  The `rst` signal is not being used correctly. In the `initial` block of the testbench, the `rst` signal is being set to 1, but it is not being used to reset the DUT.
+
+Here are the suggested fixes:
+
+1.  Reset the `done` signal to 0 after each test.
+
+2.  Reset the `start` signal to 0 after each test.
+
+3.  Check the `state_out` signal for correctness after each test.
+
+4.  Use the `rst` signal to reset the DUT.
+
+Here is the updated code with the suggested fixes:
+
+```verilog
+initial begin
+    rst = 1; start = 0;
+    state_in = 128'd0; round_key = 128'd0;
+    #15;
+    rst = 0;
+    for(testnum = 0; testnum < 50; testnum = testnum + 1) begin
+        // For first few tests use fixed values; then randomize
+        if(testnum < 5) begin
+            in_state_tb = 128'h00112233445566778899aabbccddeeff;
+            key_tb      = 128'h0f0e0d0c0b0a09080706050403020100;
+        end else begin
+            in_state_tb = {$random, $random, $random, $random};
+            key_tb      = {$random, $random, $random, $random};
+        end
+
+        // Compute expected result using the software model
+        compute_expected(in_state_tb, key_tb, expected);
+        // Reset the DUT
+        rst = 1;
+        #1;
+        rst = 0;
+        // Start the DUT round
+        state_in   = in_state_tb;
+        round_key  = key_tb;
+        start      = 1;
+        @(posedge clk);
+        start = 0;
+        // Wait for done signal to be asserted
+        wait(done == 1);
+        @(posedge clk);
+        // Reset the done signal
+        done = 0;
+        if(state_out === expected) begin
+            $display("[PASS] Test %0d: state_in=%h, key=%h, state_out=%h", testnum, in_state_tb, key_tb, state_out);
+            pass_count = pass_count + 1;
+        end else begin
+            $display("[FAIL] Test %0d: state_in=%h, key=%h, Expected=%h, Got=%h", testnum, in_state_tb, key_tb, expected, state_out);
+            fail_count = fail_count + 1;
+        end
+        @(posedge clk);
+    end
+    $display("Testbench Summary: %0d Passed, %0d Failed", pass_count, fail_count);
+    $finish;
+end
+```
+
+With these fixes, the testbench should now complete within the expected time frame and produce the correct results.

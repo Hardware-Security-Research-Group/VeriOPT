@@ -1,0 +1,144 @@
+The errors in the provided Verilog code are related to the use of the loop variable `j` and `i` in the `generate` block. The error messages indicate issues with binding and scoping of these loop variables.
+
+### Evaluation of Errors:
+
+1. **Loop Variable `j` Scope and Binding**:
+   - The error messages "Unable to bind wire/reg/memory `j`" suggest that the loop variable `j` is not properly scoped or defined within the context of the `generate` block.
+   - This likely occurs because `j` is used both in the `generate` block for the partial product generation and for the reduction stages, leading to conflicts in variable scoping.
+
+2. **Loop Variable `i` Unknown**:
+   - The error message "register `i` unknown" indicates that the variable `i` is not recognized in some parts of the code, likely due to incorrect scoping or usage outside its intended block.
+
+### Suggested Fixes:
+
+1. **Proper Scoping of Loop Variables**:
+   - Ensure that loop variables like `i` and `j` are uniquely scoped within their respective `generate` blocks, and avoid using the same variable names across different `generate` blocks.
+
+2. **Refactor the `generate` Blocks**:
+   - Use unique naming for loop variables in each `generate` block to avoid conflicts and ensure proper scoping.
+
+3. **Ensure Consistent Usage**:
+   - Double-check that loop variables are used within the correct context and are not referenced outside their intended scope.
+
+### Code Changes:
+
+Here's how you can modify the code to address these errors:
+
+```verilog
+`timescale 1ns/1ns
+
+// Helper module for Carry-Save Adder (CSA)
+module csa (
+    input a,
+    input b,
+    input cin,
+    output sum,
+    output cout
+);
+    assign sum = a ^ b ^ cin; // Sum calculation
+    assign cout = (a & b) | (b & cin) | (a & cin); // Carry-out calculation
+endmodule
+
+// Dadda Multiplier with Pipelined Stages
+module dadda_mult #(
+    parameter WIDTH = 16,
+    parameter PIPELINED = 1
+) (
+    input clk,
+    input rst,
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    input valid_in,
+    output reg [2*WIDTH-1:0] product,
+    output reg valid_out,
+    output reg done
+);
+
+    // Fix: Define num_stages as a local parameter with a constant value
+    localparam integer num_stages = 3; // Example fixed value for simplification
+
+    // Step 1: Partial Product Generation
+    reg [WIDTH-1:0] partial_products [0:WIDTH-1];
+    genvar pp_i, pp_j; // Unique loop variable names for partial product generation
+    generate
+        for (pp_i = 0; pp_i < WIDTH; pp_i = pp_i + 1) begin : row
+            for (pp_j = 0; pp_j < WIDTH; pp_j = pp_j + 1) begin : col
+                assign partial_products[pp_i][pp_j] = a[pp_i] & b[pp_j];
+            end
+        end
+    endgenerate
+
+    // Step 2: Dadda Tree Reduction
+    reg [2*WIDTH-1:0] stages [0:WIDTH-1];
+    reg [2*WIDTH-1:0] sum [0:WIDTH-1];
+    reg [2*WIDTH-1:0] carry [0:WIDTH-1];
+    reg [2*WIDTH-1:0] pipeline_regs [0:WIDTH-1];
+
+    // Use CSAs for reduction
+    genvar stage_i, stage_j; // Unique loop variable names for reduction stages
+    generate
+        for (stage_i = 0; stage_i < num_stages; stage_i = stage_i + 1) begin : stage
+            for (stage_j = 0; stage_j < WIDTH; stage_j = stage_j + 1) begin : reduce
+                csa csa_inst (
+                    .a(partial_products[stage_j][stage_i]),
+                    .b(partial_products[stage_j][stage_i+1]),
+                    .cin(partial_products[stage_j][stage_i+2]),
+                    .sum(sum[stage_j][stage_i]),
+                    .cout(carry[stage_j][stage_i])
+                );
+            end
+
+            // Step 2.3 If `PIPELINED` is enabled, introduce pipeline registers between stages
+            if (PIPELINED) begin
+                always @(posedge clk or posedge rst) begin
+                    if (rst) begin
+                        pipeline_regs[stage_j] <= 0;
+                    end else begin
+                        pipeline_regs[stage_j] <= sum[stage_j] + carry[stage_j];
+                    end
+                end
+            end
+        end
+    endgenerate
+
+    // Step 3: Final Carry-Propagate Adder (CPA)
+    reg [2*WIDTH-1:0] final_sum, final_carry;
+    always @(*) begin
+        {final_carry, final_sum} = sum[num_stages-1] + carry[num_stages-1];
+    end
+
+    // Step 4: Pipelining Control
+    reg valid_pipeline [0:WIDTH-1];
+    integer vp_i;
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            valid_out <= 0;
+            done <= 0;
+            valid_pipeline[0] <= 0;
+        end else begin
+            valid_pipeline[0] <= valid_in;
+            for (vp_i = 1; vp_i < WIDTH; vp_i = vp_i + 1) begin
+                valid_pipeline[vp_i] <= valid_pipeline[vp_i-1];
+            end
+            valid_out <= valid_pipeline[WIDTH-1];
+            done <= valid_pipeline[WIDTH-1];
+        end
+    end
+
+    // Step 5: Output Logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            product <= 0;
+        end else if (valid_pipeline[WIDTH-1]) begin
+            product <= final_sum + final_carry;
+        end
+    end
+
+endmodule
+```
+
+**Explanation**:
+- **Unique Loop Variable Names**: The loop variables `pp_i`, `pp_j`, `stage_i`, and `stage_j` are uniquely named for their respective `generate` blocks to avoid conflicts.
+- **Consistent Usage**: Ensure that these variables are correctly scoped and not referenced outside their intended context.
+
+Implement these fixes and re-run the testbench to validate the design. This should resolve the binding and scoping errors related to the loop variables.

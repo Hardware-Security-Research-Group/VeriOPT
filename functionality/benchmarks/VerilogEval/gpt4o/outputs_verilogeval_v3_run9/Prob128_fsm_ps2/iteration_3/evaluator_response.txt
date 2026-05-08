@@ -1,0 +1,105 @@
+Given the error logs and testbench results, we have regressed to a point where the `done` signal has 149 mismatches out of 400 samples, which indicates that there may have been a misunderstanding in the implementation of the timing and state transition logic. Let's evaluate the potential causes and suggest necessary fixes:
+
+### Evaluation of Errors:
+
+1. **Mismatch in 'done' Signal:**
+   - 149 mismatches out of 400 samples.
+   - First mismatch occurred at time 210 ps.
+
+### Potential Sources of Error:
+
+- **State Transition Logic:** The state transition might not be correctly aligned with the input stream.
+- **Done Signal Timing:** The `done` signal might still not be asserted at the correct cycle after processing the third byte.
+- **Handling of Sequential Logic:** The `done` flag might not be correctly aligned with the state transitions.
+
+### Suggested Fixes:
+
+1. **Review State Transition Timing:**
+   - Ensure that each state transition aligns with the clock cycle after receiving the correct byte in the stream.
+   - The `done` signal should be set in the cycle immediately following the third byte.
+
+2. **Ensure Proper Use of Non-blocking Assignments:**
+   - Ensure that non-blocking assignments (`<=`) are consistently used in sequential logic to avoid race conditions.
+
+3. **Simplify Done Signal Logic:**
+   - Simplify the logic for `done` to ensure it is set only for one clock cycle after `BYTE3`.
+
+### Updated Implementation:
+Below is an updated version of the code addressing the suggested fixes:
+
+```verilog
+`timescale 1ns/1ns
+
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+    // Parameters for state encoding
+    parameter IDLE = 2'b00;
+    parameter BYTE1 = 2'b01;
+    parameter BYTE2 = 2'b10;
+    parameter BYTE3 = 2'b11;
+
+    // Registers to hold the current state
+    reg [1:0] state, next_state;
+
+    // State Transition Logic
+    // Always block triggered on positive edge of clock and active high reset
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset condition - Initialize state to IDLE and done to 0
+            state <= IDLE;
+            done <= 0;
+        end else begin
+            // Transition to the next state
+            state <= next_state;
+            // Simplified logic: Done is set in the cycle after BYTE3
+            if (state == BYTE3) 
+                done <= 1;
+            else 
+                done <= 0;
+        end
+    end
+
+    // Next state logic based on current state and input
+    always @(*) begin
+        case (state)
+            // IDLE State Logic
+            IDLE: begin
+                if (in[3] == 1)
+                    next_state = BYTE1; // Transition to BYTE1 if in[3] is 1
+                else
+                    next_state = IDLE;  // Remain in IDLE
+            end
+
+            // BYTE1 State Logic
+            BYTE1: begin
+                next_state = BYTE2; // Transition to BYTE2
+            end
+
+            // BYTE2 State Logic
+            BYTE2: begin
+                next_state = BYTE3; // Transition to BYTE3
+            end
+
+            // BYTE3 State Logic
+            BYTE3: begin
+                next_state = IDLE; // Transition back to IDLE
+            end
+
+            default: begin
+                next_state = IDLE; // Default case for safety
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Summary:
+- The suggested fixes introduce a simplified approach to ensure the `done` signal is correctly asserted after the third byte.
+- The use of non-blocking assignments aligns with proper sequential logic practices.
+- These changes should help in reducing mismatches by aligning the `done` signal assertion with the expected cycles.

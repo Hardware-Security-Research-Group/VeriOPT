@@ -1,0 +1,111 @@
+Based on the error outputs and the given testbench, the following issues need to be addressed in the `TopModule` implementation:
+
+### Identified Issues
+
+1. **Asynchronous Reset Issue**:
+   - The hint suggests that the asynchronous reset (`areset`) is not functioning correctly. The reset logic might not be setting the registers to their initial states properly.
+
+2. **Mismatch in `predict_taken` Output**:
+   - There are 396 mismatches for `predict_taken`. This could be due to incorrect logic in determining branch prediction based on the PHT values.
+
+3. **Mismatch in `predict_history` Output**:
+   - There are 591 mismatches for `predict_history`. This could be due to improper updating or initialization of the `global_history` register.
+
+### Suggested Fixes
+
+1. **Fix Asynchronous Reset**:
+   - Ensure the asynchronous reset is active-high (`areset`) and properly resets all necessary registers, including `global_history` and the `PHT` array. Make sure that the reset condition is correctly applied in the code.
+
+2. **Correct `predict_taken` Logic**:
+   - Review the conditions under which `predict_taken` is set. Ensure the saturating counter logic is correctly implemented. The prediction logic should accurately reflect the state of the counter in the PHT.
+
+3. **Correct `predict_history` Logic**:
+   - Check the update mechanism of the `global_history`. Ensure it correctly reflects the branch history register used during prediction and is appropriately updated during training, especially when a misprediction occurs.
+
+### Revised Code
+
+Here is a revised version of the `TopModule` with the suggested fixes:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input predict_valid,
+    input [6:0] predict_pc,
+    output reg predict_taken,
+    output reg [6:0] predict_history,
+    input train_valid,
+    input train_taken,
+    input train_mispredicted,
+    input [6:0] train_history,
+    input [6:0] train_pc
+);
+
+    // Parameters for PHT size and global history/register size
+    parameter PHT_SIZE = 128;
+    parameter HISTORY_SIZE = 7;
+
+    // Registers for global history and pattern history table (PHT)
+    reg [HISTORY_SIZE-1:0] global_history;
+    reg [1:0] PHT [0:PHT_SIZE-1];
+
+    // Temporary registers for internal logic
+    reg [HISTORY_SIZE-1:0] predict_index;
+    reg [HISTORY_SIZE-1:0] train_index;
+    reg [1:0] train_counter;
+
+    integer i;
+
+    // Step 2: Initialize Registers with Asynchronous Reset
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            global_history <= 0;  // Reset global history
+            // Initialize PHT to a specific state (e.g., weakly taken '2'b10')
+            for (i = 0; i < PHT_SIZE; i = i + 1) begin
+                PHT[i] <= 2'b10;
+            end
+        end else begin
+            // Step 3: Prediction Logic
+            if (predict_valid) begin
+                predict_index = predict_pc ^ global_history;  // Compute index
+                predict_taken = (PHT[predict_index] >= 2'b10);  // Check prediction
+                predict_history = global_history;  // Store history used for prediction
+                if (!train_valid || !train_mispredicted) begin
+                    global_history = {global_history[HISTORY_SIZE-2:0], predict_taken};  // Update global history
+                end
+            end
+
+            // Step 4: Training Logic
+            if (train_valid) begin
+                train_index = train_pc ^ train_history;  // Compute index
+                train_counter = PHT[train_index];  // Access the counter
+
+                // Update the counter based on actual branch outcome
+                if (train_taken) begin
+                    if (train_counter < 2'b11) begin
+                        PHT[train_index] = train_counter + 1;
+                    end
+                end else begin
+                    if (train_counter > 2'b00) begin
+                        PHT[train_index] = train_counter - 1;
+                    end
+                end
+
+                // On misprediction, update global history to the trained history
+                if (train_mispredicted) begin
+                    global_history = train_history;
+                end
+            end
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Asynchronous Reset**: Ensure the reset logic is correctly applied to set all necessary registers to their initial states.
+- **Prediction Logic**: The prediction logic now avoids updating the `global_history` if training with a misprediction occurs, which ensures training takes precedence in such scenarios.
+- **Training and Global History Update**: Adjustments ensure the global history is updated correctly during training, particularly in the case of a misprediction.
+
+These changes should help resolve the issues observed in the testbench output.

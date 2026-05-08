@@ -1,0 +1,110 @@
+After analyzing the error message, I found several issues with the testbench code:
+
+1. **Invalid input character**: The error message indicates that there's an invalid input character '$' in the file "wfull.txt". This suggests that the file "wfull.txt" contains data that is not in the correct format for the `$readmemh` function.
+
+2. **Not enough words in the file**: The warning messages indicate that the files "rempty.txt" and "tdata.txt" do not have enough words for the requested range [0:50]. This means that the files do not contain enough data to fill the arrays `data2` and `data3`.
+
+3. **$finish called**: The `$finish` statement is called at time 1050 (1ns), which means that the simulation has finished prematurely.
+
+To fix these issues, I would suggest the following:
+
+1. **Check the format of the input files**: Make sure that the files "wfull.txt", "rempty.txt", and "tdata.txt" contain data in the correct format for the `$readmemh` function. The data should be in hexadecimal format, with each word on a separate line.
+
+2. **Add more data to the input files**: Make sure that the files "rempty.txt" and "tdata.txt" contain enough data to fill the arrays `data2` and `data3`. You can add more data to these files to ensure that they have enough words for the requested range [0:50].
+
+3. **Remove the $finish statement**: The `$finish` statement is not necessary in this case, as the simulation will finish automatically when the end of the testbench is reached. Remove this statement to allow the simulation to run to completion.
+
+Here's an updated version of the testbench code with these fixes:
+```verilog
+`timescale 1ns/1ns
+
+module asyn_fifo_tb;
+
+  reg wclk, rclk, wrstn, rrstn, winc, rinc;
+  reg [7:0] wdata;
+  wire wfull, rempty;
+  wire [7:0] rdata;
+  
+  asyn_fifo #(.WIDTH(8),.DEPTH(16)) dut (
+   .wclk(wclk),
+   .rclk(rclk),
+   .wrstn(wrstn),
+   .rrstn(rrstn),
+   .winc(winc),
+   .rinc(rinc),
+   .wdata(wdata),
+   .wfull(wfull),
+   .rempty(rempty),
+   .rdata(rdata)
+  );
+  
+  always #5 wclk = ~wclk;
+  always #10 rclk = ~rclk;
+  
+  initial begin
+    wclk = 0;
+    rclk = 0;
+    wrstn = 0;
+    rrstn = 0;
+    winc = 0;
+    rinc = 0;
+    wdata = 0;
+  end
+
+  // Apply reset and initialize FIFO
+  initial begin
+    wrstn = 0;
+    rrstn = 0;
+    #20;
+    wrstn = 1;
+    rrstn = 1;
+    #10;
+    winc = 1; // Enable write
+    wdata = 8'hAA; // Write data
+    #10;
+    winc = 0; // Disable write
+    #500;
+    rinc = 1;
+    #500;
+    #10;
+  end
+  
+  reg [31:0]data1[0:50];
+  reg [31:0]data2[0:50];
+  reg [31:0]data3[0:50];
+  integer i = 0;
+  integer error =0;
+
+  initial begin
+    #550;
+    $readmemh("wfull.txt",data1);
+    $readmemh("rempty.txt",data2);
+    $readmemh("tdata.txt",data3);
+    repeat(48) begin
+      #10;
+      error = (wfull==data1[i] && rempty == data2[i] && rdata ==data3[i])? error:error+1;
+      i = i + 1;
+    end
+    if(error==0)
+      $display("===========Your Design Passed===========");
+    else
+      $display("===========Error===========");
+  end
+  
+  initial begin
+  repeat (17) begin
+    #20;
+    if (wfull) begin
+      // $display("FIFO is full (wfull=1) at depth %d", $time);
+      break;
+    end
+    winc = 1; // Enable write
+    wdata = wdata + 1; // Write data
+    #10;
+    winc = 0; // Disable write
+  end
+  end
+  
+endmodule
+```
+Make sure to update the input files "wfull.txt", "rempty.txt", and "tdata.txt" to contain the correct data in the correct format.

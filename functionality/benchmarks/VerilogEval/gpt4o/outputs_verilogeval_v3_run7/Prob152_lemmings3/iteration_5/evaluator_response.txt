@@ -1,0 +1,179 @@
+The persistent mismatches in the `walk_left` and `walk_right` outputs suggest that the state transition logic for walking directions may not be correctly handling all possible scenarios. Let's evaluate the problem and suggest potential fixes:
+
+### Analysis of Errors
+
+1. **Mismatch in `walk_left` Output:**
+   - 200 mismatches, first occurring at time 120.
+   - This indicates potential issues with the logic for entering or exiting the `WALK_LEFT` state.
+
+2. **Mismatch in `walk_right` Output:**
+   - 139 mismatches, first occurring at time 280.
+   - Suggests similar issues with the transition logic related to the `WALK_RIGHT` state.
+
+3. **No Mismatches in `aaah` and `digging`:**
+   - Confirms that the logic for falling and digging is correctly implemented.
+
+### Potential Fixes
+
+1. **Clarify Bump Logic:**
+   - Ensure the module correctly switches direction when both `bump_left` and `bump_right` are active simultaneously. The logic should ensure that any bump results in a direction change unless falling or digging takes precedence.
+
+2. **Revisit State Transition Logic:**
+   - Ensure that the state transition logic properly accounts for all input combinations and correctly prioritizes conditions. Specifically, check how the logic handles transitions between walking states when bumps occur.
+
+3. **Adjust Walk State Transitions:**
+   - Refine the conditions for transitioning between `WALK_LEFT` and `WALK_RIGHT` states, ensuring they accurately reflect the specified behavior.
+
+4. **Simplify and Prioritize Conditions:**
+   - Ensure that the conditions within the `case` statement are mutually exclusive and prioritized correctly, so no conflicting transitions occur.
+
+### Suggested Code Fixes
+
+Here’s a refined version of the Verilog code with these suggestions in mind:
+
+```verilog
+module TopModule (
+    input  clk,
+    input  areset,
+    input  bump_left,
+    input  bump_right,
+    input  ground,
+    input  dig,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah,
+    output reg digging
+);
+
+    // Define state parameters for FSM
+    localparam WALK_LEFT  = 3'b000,
+               WALK_RIGHT = 3'b001,
+               FALL_LEFT  = 3'b010,
+               FALL_RIGHT = 3'b011,
+               DIG_LEFT   = 3'b100,
+               DIG_RIGHT  = 3'b101;
+
+    // State registers
+    reg [2:0] current_state, next_state;
+
+    // Always block for state transitions
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Reset state to WALK_LEFT on areset
+            current_state <= WALK_LEFT;
+        end else begin
+            // Update current state to next state
+            current_state <= next_state;
+        end
+    end
+
+    // Always block for next state logic
+    always @(*) begin
+        // Default next state is the current state
+        next_state = current_state;
+        
+        case (current_state)
+            WALK_LEFT: begin
+                if (!ground) begin
+                    // Transition to FALL_LEFT if ground is 0
+                    next_state = FALL_LEFT;
+                end else if (dig) begin
+                    // Transition to DIG_LEFT if dig is 1 and ground is 1
+                    next_state = DIG_LEFT;
+                end else if (bump_left || bump_right) begin
+                    // Transition to WALK_RIGHT if bumped on the left or right
+                    next_state = WALK_RIGHT;
+                end
+            end
+
+            WALK_RIGHT: begin
+                if (!ground) begin
+                    // Transition to FALL_RIGHT if ground is 0
+                    next_state = FALL_RIGHT;
+                end else if (dig) begin
+                    // Transition to DIG_RIGHT if dig is 1 and ground is 1
+                    next_state = DIG_RIGHT;
+                end else if (bump_right || bump_left) begin
+                    // Transition to WALK_LEFT if bumped on the right or left
+                    next_state = WALK_LEFT;
+                end
+            end
+
+            FALL_LEFT: begin
+                if (ground) begin
+                    // Transition to WALK_LEFT if ground is 1
+                    next_state = WALK_LEFT;
+                end
+            end
+
+            FALL_RIGHT: begin
+                if (ground) begin
+                    // Transition to WALK_RIGHT if ground is 1
+                    next_state = WALK_RIGHT;
+                end
+            end
+
+            DIG_LEFT: begin
+                if (!ground) begin
+                    // Transition to FALL_LEFT if ground is 0
+                    next_state = FALL_LEFT;
+                end
+            end
+
+            DIG_RIGHT: begin
+                if (!ground) begin
+                    // Transition to FALL_RIGHT if ground is 0
+                    next_state = FALL_RIGHT;
+                end
+            end
+        endcase
+    end
+
+    // Always block for output logic
+    always @(*) begin
+        // Default all outputs to 0
+        walk_left = 0;
+        walk_right = 0;
+        aaah = 0;
+        digging = 0;
+
+        case (current_state)
+            WALK_LEFT: begin
+                // Set walk_left high in WALK_LEFT state
+                walk_left = 1;
+            end
+
+            WALK_RIGHT: begin
+                // Set walk_right high in WALK_RIGHT state
+                walk_right = 1;
+            end
+
+            FALL_LEFT, FALL_RIGHT: begin
+                // Set aaah high in FALL_LEFT and FALL_RIGHT states
+                aaah = 1;
+            end
+
+            DIG_LEFT: begin
+                // Set walk_left and digging high in DIG_LEFT state
+                walk_left = 1;
+                digging = 1;
+            end
+
+            DIG_RIGHT: begin
+                // Set walk_right and digging high in DIG_RIGHT state
+                walk_right = 1;
+                digging = 1;
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Bump Logic:** Clarified the conditions for transitioning between `WALK_LEFT` and `WALK_RIGHT` when bumps occur.
+- **State Transition Priority:** Ensured that transitions are prioritized correctly, particularly when multiple conditions are met.
+- **Output Logic:** Confirmed that the outputs reflect the correct state transitions.
+
+After implementing these fixes, re-evaluate with the testbench to confirm the resolution of mismatches. Further debugging may be needed if issues persist.

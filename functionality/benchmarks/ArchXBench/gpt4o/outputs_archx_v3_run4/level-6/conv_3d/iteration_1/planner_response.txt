@@ -1,0 +1,74 @@
+To tackle the 3D convolution streaming accelerator design, we must break down the problem into manageable steps, focusing on each component of the system. Below is a detailed implementation plan as a planner:
+
+### Parameters and Registers
+1. **Parameters:**
+   - `K1`, `K2`, `K3`: Dimensions of the 3D kernel.
+   - `D`, `H`, `W`: Dimensions of the input volume.
+   - `DATA_W`: Bit-width of input/output voxels.
+   - `LOG_KW`: Logarithm (base 2) of the kernel width for output scaling.
+
+2. **Registers and Wires:**
+   - `line_buffer`, `frame_buffer`, `depth_buffer`: To store slices of the input volume.
+   - `window[K1*K2*K3-1:0]`: To hold the current 3D sliding window.
+   - `mac_result`: To accumulate the results of the multiply-accumulate operations.
+   - `voxel_counter`: To track the number of processed voxels.
+   - `valid_pipeline`: To manage valid signal propagation through the pipeline.
+   - `done_flag`: To indicate the end of processing.
+
+### Implementation Steps
+
+#### Step 1: Buffering the Input Data
+- **1.1 Line Buffers:** 
+  - Utilize shift registers or FIFO structures for line buffers, allowing data to shift in with each clock cycle.
+  - Maintain enough line buffers to accommodate the kernel's height `K2`.
+
+- **1.2 Frame Buffers:**
+  - Implement frame buffers to store multiple lines, facilitating the creation of a 3D window across frames.
+  - Ensure synchronization between line and frame buffers.
+
+- **1.3 Depth Buffers:**
+  - Use depth buffers to store data across the depth dimension `K1`.
+  - Implement logic to manage the transition between frames when buffering depth slices.
+
+#### Step 2: Sliding Window Formation
+- **2.1 Window Logic:**
+  - Extract a `K1×K2×K3` sub-volume from the buffered data.
+  - Ensure the window slides correctly across dimensions with each incoming voxel.
+
+#### Step 3: Multiply-Accumulate (MAC) Operations
+- **3.1 MAC Array:**
+  - Implement a pipelined MAC unit or a parallel array to compute the convolution.
+  - Multiply each voxel in the window by the corresponding kernel weight and accumulate the results.
+
+- **3.2 Accumulation:**
+  - Use wide registers to accumulate intermediate MAC results.
+  - Consider pipelining to improve throughput and reduce latency.
+
+#### Step 4: Output Logic
+- **4.1 Valid Signal Propagation:**
+  - Implement a pipeline to propagate the `valid_in` signal through the processing stages.
+  - Ensure `valid_out` is asserted when a valid output voxel is ready.
+
+- **4.2 Done Signal:**
+  - Track the processing of the input volume to assert `done` when the last voxel is processed.
+  - Use `last_in` to help determine when the final voxel in a batch is being processed.
+
+#### Step 5: Control Logic
+- **5.1 Stride and Padding:**
+  - Implement optional logic for stride and padding if necessary.
+  - Ensure the control logic supports different kernel sizes and configurations.
+
+- **5.2 Scaling and Clamping:**
+  - Optionally scale or clamp the output voxel to fit the desired bit-width.
+  - Implement any necessary truncation logic.
+
+### Additional Considerations
+- **Optimization:**
+  - Evaluate the use of DSP blocks for MAC operations to improve performance.
+  - Consider resource sharing techniques if the FPGA resources are limited.
+
+- **Verification:**
+  - Plan for testing strategies, including testbenches to validate functionality.
+  - Ensure the design handles edge cases like boundary conditions effectively.
+
+This plan provides a structured approach to designing the 3D convolution accelerator, ensuring each component is accounted for and integrated into the overall system.

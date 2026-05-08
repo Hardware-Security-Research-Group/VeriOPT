@@ -1,0 +1,96 @@
+After evaluating the errors, I have found that the issue is due to the reuse of the same genvar names in different generate statements.
+
+To fix this issue, you can simply use different genvar names in each generate statement. For example, you can use `x` and `y` in the first generate statement, and `m` and `n` in the second generate statement.
+
+Here is an example of how you can modify your code to fix the issue:
+
+```verilog
+// Step 3: Implement the quantization logic
+reg [FP_W-1:0] A_fp_array [0:VLEN*K-1]; // array to store the elements of A_fp
+reg [FP_W-1:0] B_fp_array [0:K*VLEN-1]; // array to store the elements of B_fp
+reg [VLEN-1:0][K-1:0][QBW-1:0] A_q; // quantized matrix A
+reg [K-1:0][VLEN-1:0][QBW-1:0] B_q; // quantized matrix B
+genvar x, y;
+generate
+    for (x = 0; x < VLEN*K; x++) begin
+        always @(posedge clk or negedge rst) begin
+            if (~rst) begin
+                A_fp_array[x] <= 'd0;
+            end else begin
+                A_fp_array[x] <= A_fp[x*FP_W +: FP_W];
+            end
+        end
+    end
+    for (x = 0; x < K*VLEN; x++) begin
+        always @(posedge clk or negedge rst) begin
+            if (~rst) begin
+                B_fp_array[x] <= 'd0;
+            end else begin
+                B_fp_array[x] <= B_fp[x*FP_W +: FP_W];
+            end
+        end
+    end
+    for (x = 0; x < VLEN; x++) begin
+        for (y = 0; y < K; y++) begin
+            always @(posedge clk or negedge rst) begin
+                if (~rst) begin
+                    A_q[x][y] <= 'd0;
+                end else begin
+                    A_q[x][y] <= $signed(A_fp_array[x*K + y]) / $signed(scale_A) + $signed(zp_A);
+                end
+            end
+        end
+    end
+    for (x = 0; x < K; x++) begin
+        for (y = 0; y < VLEN; y++) begin
+            always @(posedge clk or negedge rst) begin
+                if (~rst) begin
+                    B_q[x][y] <= 'd0;
+                end else begin
+                    B_q[x][y] <= $signed(B_fp_array[x*VLEN + y]) / $signed(scale_B) + $signed(zp_B);
+                end
+            end
+        end
+    end
+endgenerate
+
+// Step 4: Implement the quantized GEMM logic
+reg [VLEN-1:0][VLEN-1:0][ACC_W-1:0] C_acc; // accumulator for C
+genvar m, n, p;
+generate
+    for (m = 0; m < VLEN; m++) begin
+        for (n = 0; n < VLEN; n++) begin
+            always @(posedge clk or negedge rst) begin
+                if (~rst) begin
+                    C_acc[m][n] <= 'd0;
+                end else begin
+                    reg [ACC_W-1:0] temp;
+                    temp = 'd0;
+                    for (p = 0; p < K; p++) begin
+                        temp <= temp + $signed(A_q[m][p] - $signed(zp_A)) * $signed(B_q[p][n] - $signed(zp_B));
+                    end
+                    C_acc[m][n] <= temp;
+                end
+            end
+        end
+    end
+endgenerate
+
+// Step 5: Implement the dequantization logic
+reg [VLEN*VLEN*FP_W-1:0] C_fp_reg; // register to store C_fp
+genvar u, v;
+generate
+    for (u = 0; u < VLEN; u++) begin
+        for (v = 0; v < VLEN; v++) begin
+            always @(posedge clk or negedge rst) begin
+                if (~rst) begin
+                    C_fp_reg[u*VLEN*FP_W + v*FP_W +: FP_W] <= 'd0;
+                end else begin
+                    C_fp_reg[u*VLEN*FP_W + v*FP_W +: FP_W] <= $signed($unsigned(scale_A) * $unsigned(scale_B) * $signed(C_acc[u][v]));
+                end
+            end
+        end
+    end
+endgenerate
+assign C_fp = C_fp_reg;
+```

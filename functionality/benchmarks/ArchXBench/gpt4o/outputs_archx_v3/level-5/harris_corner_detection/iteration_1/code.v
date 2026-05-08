@@ -1,0 +1,128 @@
+`timescale 1ns/1ns
+
+// Module for Line Buffer
+module line_buffer #(
+    parameter IMG_WIDTH = 128,
+    parameter PIXEL_W = 8
+)(
+    input clk,
+    input rst,
+    input [PIXEL_W-1:0] pixel_in,
+    input valid_in,
+    output reg [PIXEL_W-1:0] line_out [2:0][IMG_WIDTH-1:0]
+);
+    reg [PIXEL_W-1:0] buffer_0 [IMG_WIDTH-1:0];
+    reg [PIXEL_W-1:0] buffer_1 [IMG_WIDTH-1:0];
+    integer i;
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Initialize each element to zero
+            for (i = 0; i < IMG_WIDTH; i = i + 1) begin
+                buffer_0[i] <= 0;
+                buffer_1[i] <= 0;
+                line_out[0][i] <= 0;
+                line_out[1][i] <= 0;
+                line_out[2][i] <= 0;
+            end
+        end else if (valid_in) begin
+            // Fix: Iterate over each element to update line buffers
+            for (i = 0; i < IMG_WIDTH; i = i + 1) begin
+                line_out[2][i] <= buffer_1[i];
+                line_out[1][i] <= buffer_0[i];
+                line_out[0][i] <= pixel_in;
+                buffer_1[i] <= buffer_0[i];
+                buffer_0[i] <= pixel_in;
+            end
+        end
+    end
+endmodule
+
+// Module for Harris Corner Detector
+module harris_corner #(
+    parameter IMG_WIDTH = 128,
+    parameter IMG_HEIGHT = 128,
+    parameter PIXEL_W = 8,
+    parameter GRAD_W = 16,
+    parameter RESP_W = 32,
+    parameter K_W = 8
+)(
+    input clk,
+    input rst,
+    input [PIXEL_W-1:0] pixel_in,
+    input valid_in,
+    input [RESP_W-1:0] threshold,
+    input [K_W-1:0] k_param,
+    output reg is_corner,
+    output reg valid_out
+);
+
+    // Stage 1: Compute Image Gradients
+    // Instantiate line buffer
+    reg [PIXEL_W-1:0] line_buffer_out [2:0][IMG_WIDTH-1:0];
+    line_buffer #(IMG_WIDTH, PIXEL_W) lb (
+        .clk(clk),
+        .rst(rst),
+        .pixel_in(pixel_in),
+        .valid_in(valid_in),
+        .line_out(line_buffer_out)
+    );
+
+    // Intermediate variables for gradient calculation
+    reg signed [GRAD_W-1:0] Ix, Iy;
+    reg signed [2*GRAD_W-1:0] Ix2, Iy2, IxIy;
+
+    // Stage 2: Compute Gradient Products and Apply Gaussian Smoothing
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            Ix <= 0;
+            Iy <= 0;
+            Ix2 <= 0;
+            Iy2 <= 0;
+            IxIy <= 0;
+            valid_out <= 0;
+        end else if (valid_in) begin
+            // Compute gradients using Sobel operators
+            Ix <= (-1 * line_buffer_out[0][1] + 1 * line_buffer_out[2][1]) +
+                  (-2 * line_buffer_out[0][0] + 2 * line_buffer_out[2][0]) +
+                  (-1 * line_buffer_out[0][2] + 1 * line_buffer_out[2][2]);
+
+            Iy <= (-1 * line_buffer_out[0][0] + 1 * line_buffer_out[0][2]) +
+                  (-2 * line_buffer_out[1][0] + 2 * line_buffer_out[1][2]) +
+                  (-1 * line_buffer_out[2][0] + 1 * line_buffer_out[2][2]);
+
+            // Compute gradient products
+            Ix2 <= Ix * Ix;
+            Iy2 <= Iy * Iy;
+            IxIy <= Ix * Iy;
+
+            valid_out <= 1;
+        end
+    end
+
+    // Stage 3: Compute Harris Response
+    reg signed [RESP_W-1:0] det, trace, R;
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            det <= 0;
+            trace <= 0;
+            R <= 0;
+            is_corner <= 0;
+        end else if (valid_out) begin
+            // Calculate determinant and trace
+            det <= Ix2 * Iy2 - IxIy * IxIy;
+            trace <= Ix2 + Iy2;
+
+            // Calculate Harris response R
+            R <= det - (k_param * (trace * trace));
+
+            // Stage 4: Apply Threshold to Determine Corners
+            if (R > threshold) begin
+                is_corner <= 1;
+            end else begin
+                is_corner <= 0;
+            end
+        end
+    end
+
+endmodule

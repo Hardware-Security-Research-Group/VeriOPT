@@ -1,0 +1,186 @@
+The test results indicate that there are specific cases where the output does not match the expected result. Let's analyze these failures and consider potential fixes:
+
+### Analysis of Failures
+
+1. **Test 12 & 13**: Expected NaN (`0x7fc00000`) but got negative infinity (`0xff800000`).
+   - **Potential Issue**: The handling of NaN cases might be incorrect. Specifically, when multiplying a NaN with any value, the result should be NaN.
+
+2. **Test 16 & 18**: Expected NaN (`0x7fc00000`) but got positive infinity (`0x7f800000`).
+   - **Potential Issue**: Similar to the above, the special case logic for NaN might be incomplete or incorrect, potentially when dealing with zero and infinity.
+
+3. **Test 21**: Expected zero (`0x00000000`) but got positive infinity (`0x7f800000`).
+   - **Potential Issue**: There might be an issue with how zero is handled, especially when multiplied with subnormal numbers or when rounding affects the exponent.
+
+### Suggested Fixes
+
+1. **Review NaN Handling**:
+   - Ensure that multiplying NaN by any other number results in a NaN.
+   - Check for any missing or incorrect conditions in the special cases logic.
+
+2. **Infinity Handling**:
+   - Ensure that multiplying zero by infinity results in NaN.
+   - Ensure that the result is correctly determined when infinity is involved.
+
+3. **Zero Handling**:
+   - Handle cases where zero multiplied by any finite number should remain zero, unless other special cases dictate otherwise.
+
+4. **Rounding and Overflow**:
+   - Ensure that rounding logic does not inadvertently cause an overflow or incorrectly adjust the result, especially in edge cases.
+
+### Code Modifications
+
+Based on the above analysis, let's refine the handling of special cases in the code:
+
+```verilog
+`timescale 1ns/1ns
+
+// Constants for IEEE-754 single-precision format
+parameter EXP_WIDTH = 8;
+parameter MANT_WIDTH = 23;
+parameter TOTAL_WIDTH = 32;
+parameter BIAS = 127;
+parameter MAX_EXP = 255;
+parameter MIN_EXP = 1;
+
+// Canonical NaN and Zero constants
+parameter CANONICAL_NAN = {1'b0, MAX_EXP, 1'b1, {MANT_WIDTH{1'b0}}};
+parameter ZERO_EXP_MANT = {TOTAL_WIDTH-1{1'b0}};
+
+// Main module for pipelined floating-point multiplier
+module fp_mult_pipeline #(
+    parameter LATENCY = 5
+) (
+    input clk,
+    input rst,
+    input [31:0] a,
+    input [31:0] b,
+    input valid_in,
+    output reg [31:0] result,
+    output reg valid_out
+);
+
+    // Pipeline valid signal registers
+    reg [LATENCY-1:0] valid_pipeline;
+
+    // Stage 1: Input Unpacking
+    reg [MANT_WIDTH:0] mant_a, mant_b;
+    reg [EXP_WIDTH-1:0] exp_a, exp_b;
+    reg sign_a, sign_b, zero_a, zero_b, inf_a, inf_b, nan_a, nan_b;
+
+    always @(*) begin
+        // Unpack sign, exponent, and mantissa
+        sign_a = a[31];
+        exp_a = a[30:23];
+        mant_a = (exp_a == 0) ? {1'b0, a[22:0]} : {1'b1, a[22:0]}; // Handle subnormal
+
+        sign_b = b[31];
+        exp_b = b[30:23];
+        mant_b = (exp_b == 0) ? {1'b0, b[22:0]} : {1'b1, b[22:0]}; // Handle subnormal
+
+        // Detect special cases
+        zero_a = (exp_a == 0 && a[22:0] == 0);
+        zero_b = (exp_b == 0 && b[22:0] == 0);
+        inf_a = (exp_a == MAX_EXP && a[22:0] == 0);
+        inf_b = (exp_b == MAX_EXP && b[22:0] == 0);
+        nan_a = (exp_a == MAX_EXP && a[22:0] != 0);
+        nan_b = (exp_b == MAX_EXP && b[22:0] != 0);
+    end
+
+    // Stage 2: Exponent Calculation
+    reg [EXP_WIDTH:0] exp_sum;
+    always @(*) begin
+        if (zero_a || zero_b) exp_sum = 0;
+        else if (inf_a || inf_b) exp_sum = MAX_EXP;
+        else exp_sum = exp_a + exp_b - BIAS;
+    end
+
+    // Stage 3: Mantissa Multiplication
+    reg [2*MANT_WIDTH+1:0] mant_product;
+    always @(posedge clk or posedge rst) begin
+        if (rst) mant_product <= 0;
+        else mant_product <= mant_a * mant_b;
+    end
+
+    // Stage 4: Normalization and Rounding
+    reg [MANT_WIDTH:0] mantissa_norm;
+    reg [EXP_WIDTH:0] exp_norm;
+    reg round_bit;
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            mantissa_norm <= 0;
+            exp_norm <= 0;
+        end else begin
+            if (mant_product[2*MANT_WIDTH+1]) begin
+                mantissa_norm <= mant_product[2*MANT_WIDTH:MANT_WIDTH+1];
+                round_bit <= mant_product[MANT_WIDTH];
+                exp_norm <= exp_sum + 1;
+            end else begin
+                mantissa_norm <= mant_product[2*MANT_WIDTH-1:MANT_WIDTH];
+                round_bit <= mant_product[MANT_WIDTH-1];
+                exp_norm <= exp_sum;
+            end
+        end
+    end
+
+    // Implementing round-to-nearest-even
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            mantissa_norm <= 0;
+        end else begin
+            if (round_bit && mantissa_norm[0]) begin
+                mantissa_norm <= mantissa_norm + 1;
+            end
+        end
+    end
+
+    // Stage 5: Special Cases and Result Packing
+    reg [31:0] result_next;
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            result <= 0;
+        end else begin
+            // Improved NaN handling
+            if (nan_a || nan_b || (inf_a && zero_b) || (inf_b && zero_a)) begin
+                result_next <= CANONICAL_NAN;
+            end else if (inf_a || inf_b) begin
+                result_next <= {sign_a ^ sign_b, MAX_EXP, {MANT_WIDTH{1'b0}}};
+            end else if (zero_a || zero_b) begin
+                result_next <= {sign_a ^ sign_b, ZERO_EXP_MANT};
+            end else if (exp_norm >= MAX_EXP) begin
+                result_next <= {sign_a ^ sign_b, MAX_EXP, {MANT_WIDTH{1'b0}}}; // Overflow
+            end else if (exp_norm < MIN_EXP) begin
+                result_next <= {sign_a ^ sign_b, ZERO_EXP_MANT}; // Underflow
+            end else begin
+                result_next <= {sign_a ^ sign_b, exp_norm[EXP_WIDTH-1:0], mantissa_norm[MANT_WIDTH-1:0]};
+            end
+
+            result <= result_next;
+        end
+    end
+
+    // Pipeline valid signal management
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            valid_pipeline <= 0;
+        end else begin
+            valid_pipeline <= {valid_pipeline[LATENCY-2:0], valid_in};
+        end
+    end
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            valid_out <= 0;
+        end else begin
+            valid_out <= valid_pipeline[LATENCY-1];
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Enhanced NaN Handling**: Specifically checks for NaN operations and ensures that NaN is returned when expected.
+- **Infinity and Zero Handling**: Improved logic to correctly handle cases where zero and infinity are involved, ensuring correct results like NaN when multiplying zero by infinity.
+
+These changes should address the test failures and ensure that the special cases are handled correctly.

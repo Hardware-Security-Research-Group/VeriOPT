@@ -1,0 +1,135 @@
+The errors indicate persistent failure in producing correct non-zero results, suggesting that the fundamental logic in the Booth multiplier is not being executed as expected. Here are potential issues and fixes:
+
+### Potential Issues
+
+1. **Booth Algorithm Execution:**
+   - The logic for updating the `accumulator` based on Booth's algorithm might not be correctly implemented.
+
+2. **Control Logic for State Transitions:**
+   - The FSM might not be transitioning correctly, causing the multiplication process not to execute or complete as intended.
+
+3. **Shift Operations:**
+   - The shift operation might not be correctly updating the `accumulator` and `multiplier`.
+
+4. **Signal Management:**
+   - Critical signals, especially `start` and `ready`, might not be managing the control flow properly.
+
+### Suggested Fixes
+
+1. **Review Booth Algorithm Logic:**
+   - Examine the logic in the `MULTIPLY` state to ensure that the selection of add, subtract, or no operation is based on the correct bits of the `multiplier`.
+
+2. **Check for Proper Initialization:**
+   - Verify that all registers are initialized correctly at the start of the multiplication process.
+
+3. **Correct Shift Logic:**
+   - Ensure that the arithmetic right shift operation is correctly updating the `accumulator` and `multiplier`.
+
+4. **FSM and Control Logic:**
+   - Ensure the FSM correctly transitions between `IDLE`, `MULTIPLY`, and `DONE` states, and that the `start` and `ready` signals are correctly managed.
+
+5. **Debug and Verify Signal Handling:**
+   - Use simulation tools to step through the logic and ensure all signals are behaving as expected, particularly during transitions and operations.
+
+### Implementation with Fixes
+
+Let's implement these fixes:
+
+- **Initialize the Accumulator Properly:** Ensure it starts with the right value and is updated correctly through each cycle.
+- **Correct FSM Transitions and Signal Management:** Ensure the control logic correctly manages the state transitions and signal assertions.
+- **Ensure Proper Shift and Arithmetic Operations:** Double-check that the arithmetic right shift is correctly implemented and that the `accumulator` is updated accurately during Booth's algorithm execution.
+
+Here is the revised code implementing these suggestions:
+
+```verilog
+module booth_multiplier #(
+    parameter N = 8
+) (
+    input clk,                          // Clock signal
+    input rst,                          // Synchronous reset (active high)
+    input start,                        // Start multiplication (pulse to initiate)
+    input signed [N-1:0] A,             // Operand A (multiplicand) - signed
+    input signed [N-1:0] B,             // Operand B (multiplier) - signed
+    output reg signed [2*N-1:0] product,// Output product - signed
+    output reg ready                    // Multiplication complete (active high when result is valid)
+);
+
+    // Derived Parameters
+    localparam PRODUCT_WIDTH = 2 * N;   // Width of the product result
+    localparam COUNTER_WIDTH = $clog2(N+1); // Width of the iteration counter
+
+    // Internal Registers
+    reg signed [PRODUCT_WIDTH:0] accumulator;  // Extended accumulator (A + Q + Q-1)
+    reg signed [N-1:0] multiplicand;           // Copy of input A
+    reg [N:0] multiplier;                      // Copy of input B, extended by 1 bit
+    reg [COUNTER_WIDTH-1:0] counter;           // Iteration counter
+    reg [1:0] state;                           // FSM state
+
+    // FSM States
+    localparam IDLE = 2'b00;
+    localparam MULTIPLY = 2'b01;
+    localparam DONE = 2'b10;
+
+    // Reset Logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Synchronous reset: Initialize all registers and outputs
+            accumulator <= 0;
+            multiplicand <= 0;
+            multiplier <= 0;
+            counter <= 0;
+            product <= 0;
+            ready <= 0;
+            state <= IDLE;
+        end else begin
+            case (state)
+                IDLE: begin
+                    // Wait for start signal
+                    ready <= 0;
+                    if (start) begin
+                        // Initialize for multiplication
+                        multiplicand <= A;
+                        multiplier <= {B, 1'b0}; // Extend B by 1 bit for Booth's algorithm
+                        accumulator <= 0; // Ensure accumulator starts at zero
+                        counter <= N;
+                        state <= MULTIPLY;
+                    end
+                end
+
+                MULTIPLY: begin
+                    // Booth's Algorithm Execution
+                    case (multiplier[1:0])
+                        2'b01: accumulator <= accumulator + {multiplicand, {N{1'b0}}}; // Add multiplicand
+                        2'b10: accumulator <= accumulator - {multiplicand, {N{1'b0}}}; // Subtract multiplicand
+                        default: ; // No operation
+                    endcase
+                    // Correct arithmetic right shift using '>>>' operator
+                    {accumulator, multiplier} <= {accumulator[PRODUCT_WIDTH], accumulator, multiplier} >>> 1;
+                    
+                    // Decrement counter
+                    counter <= counter - 1;
+                    
+                    if (counter == 0) begin
+                        // If counter reaches zero, multiplication is complete
+                        product <= accumulator[PRODUCT_WIDTH-1:0];
+                        ready <= 1;
+                        state <= DONE;
+                    end
+                end
+
+                DONE: begin
+                    // Assert ready signal and hold the product
+                    ready <= 1;
+                    if (!start) begin
+                        // Wait for start signal to deassert before returning to IDLE
+                        state <= IDLE;
+                    end
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+This revised code implements the suggested fixes to address the issues identified in the test results. If further debugging is required, consider using simulation waveforms to diagnose specific points of failure.

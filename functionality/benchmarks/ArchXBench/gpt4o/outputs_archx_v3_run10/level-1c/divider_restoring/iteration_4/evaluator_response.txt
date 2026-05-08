@@ -1,0 +1,73 @@
+Given the persistent error message regarding explicit casting, let's revisit the code to ensure we've thoroughly checked all potential sources of casting issues. The error suggests a mismatch between the bit-width of the source and destination in an assignment, typically requiring explicit handling.
+
+### Re-evaluation
+
+1. **Subtraction Result Width Handling**:
+   - We've ensured that `subtraction_result` is a `WIDTH+1` bit register to handle the extra bit for the sign, which seems correct.
+
+2. **Assignment Handling**:
+   - The error could be stemming from an implicit casting when assigning `subtraction_result` bits to `partial_remainder`. We need to ensure there's explicit handling wherever there is a width mismatch.
+
+3. **Explicit Casting**:
+   - Re-evaluate all assignments and arithmetic operations to ensure proper casting, particularly focusing on the use of `$unsigned()` and `$signed()` appropriately.
+
+### Suggested Fixes:
+
+To resolve the casting issue, verify and explicitly cast all assignments involving `subtraction_result`. Let's ensure the subtraction operation and assignment are clearly defined:
+
+- Use `$signed()` or `$unsigned()` in operations to clearly define the intent of each arithmetic operation.
+- Ensure that any assignment that involves changing bit-widths is handled with explicit casting.
+
+### Revised Code Snippet
+
+Let's further refine the code by making sure we explicitly handle all assignments:
+
+```verilog
+// Adjustments in SHIFT_AND_SUBTRACT case
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        quotient <= 0;
+        partial_remainder <= 0;
+        remainder <= 0;
+        counter <= 0;
+    end else begin
+        case (state)
+            INIT: begin
+                partial_remainder <= 0;
+                quotient <= 0;
+                counter <= 0;
+            end
+            SHIFT_AND_SUBTRACT: begin
+                // Left shift partial_remainder and bring down next bit of dividend
+                partial_remainder <= {partial_remainder[WIDTH-2:0], dividend[WIDTH-1-counter]};
+                // Perform subtraction and store result with explicit unsigned casting
+                subtraction_result <= $unsigned({partial_remainder[WIDTH-2:0], dividend[WIDTH-1-counter]}) - $unsigned(divisor);
+                
+                // Update quotient
+                if (!subtraction_result[WIDTH]) begin
+                    // Explicitly slice the lower WIDTH bits for partial_remainder
+                    partial_remainder <= $unsigned(subtraction_result[WIDTH-1:0]); // Fix: Use only WIDTH bits with explicit unsigned casting
+                    quotient[WIDTH-1-counter] <= 1'b1;
+                end else begin
+                    quotient[WIDTH-1-counter] <= 1'b0;
+                end
+                counter <= counter + 1;
+            end
+            RESTORE: begin
+                // Restore partial_remainder (no casting needed here as it's already WIDTH bits)
+                partial_remainder <= {partial_remainder[WIDTH-2:0], dividend[WIDTH-1-counter]};
+            end
+            DONE: begin
+                remainder <= partial_remainder;
+            end
+        endcase
+    end
+end
+```
+
+### Summary
+
+- By using `$unsigned()` around the assignment to `partial_remainder`, we ensure the result is correctly cast as unsigned.
+- Retest the design with the testbench to verify this fix.
+
+This adjustment should address the elaboration error related to casting.

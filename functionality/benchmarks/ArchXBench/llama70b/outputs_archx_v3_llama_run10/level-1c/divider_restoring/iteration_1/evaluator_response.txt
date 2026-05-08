@@ -1,0 +1,48 @@
+Based on the error messages, the issue lies in the testbench, specifically in the `run_test` task. 
+
+The error messages indicate that `quotient`, `remainder`, `valid_out`, and `done` are declared as wires in the `restoring_div` module, but are being assigned values in the `run_test` task.
+
+To fix this issue, the `run_test` task should be modified to only read the values of `quotient`, `remainder`, `valid_out`, and `done` from the `restoring_div` module, rather than trying to assign values to them.
+
+Here is the corrected `run_test` task:
+
+```verilog
+task run_test;
+    input  [WIDTH-1:0] dvd;
+    input  [WIDTH-1:0] dvs;
+    input  integer     idx;
+    input  [8*32:1]    label; // up to 32-char description
+    reg    [WIDTH-1:0] exp_q, exp_r;
+    begin
+      exp_q = dvd / dvs;
+      exp_r = dvd % dvs;
+
+      // Apply inputs for exactly one cycle
+      @(posedge clk);
+      valid_in = 1; start = 1;
+      dividend = dvd; divisor = dvs;
+      @(posedge clk);
+      valid_in = 0; start = 0;
+
+      // Wait for done & sample
+      wait (dut.done);
+      @(posedge clk);
+
+      // Check results
+      if (dut.quotient === exp_q && dut.remainder === exp_r) begin
+        pass_count = pass_count + 1;
+        $display("[PASS] %s[%0d]: %0d / %0d = Q=%0d R=%0d",
+                 label, idx, dvd, dvs, dut.quotient, dut.remainder);
+      end else begin
+        fail_count = fail_count + 1;
+        $display("[FAIL] %s[%0d]: %0d / %0d → Expected Q=%0d R=%0d, Got Q=%0d R=%0d",
+                 label, idx, dvd, dvs, exp_q, exp_r, dut.quotient, dut.remainder);
+      end
+
+      // Small gap before next test
+      @(posedge clk);
+    end
+endtask
+```
+
+Note that I have changed `quotient`, `remainder`, `valid_out`, and `done` to `dut.quotient`, `dut.remainder`, and `dut.done` respectively to access the outputs of the `restoring_div` module. I have also changed `wait (done)` to `wait (dut.done)` for the same reason.

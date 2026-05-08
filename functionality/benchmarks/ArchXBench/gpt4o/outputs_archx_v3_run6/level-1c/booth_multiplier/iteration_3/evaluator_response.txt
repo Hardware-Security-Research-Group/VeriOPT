@@ -1,0 +1,120 @@
+The error log indicates that the Booth multiplier is consistently producing an output of `0` for all test cases except the initial reset tests. This suggests a potential issue with the execution of the Booth algorithm or the initiation of the multiplication process. Let's evaluate and suggest fixes:
+
+### Possible Issues and Fixes:
+
+1. **State Transition and Control Logic:**
+   - **Issue:** The FSM may not be transitioning from `IDLE` to `MULTIPLY` correctly, or the `start` signal may not be properly triggering the multiplication process.
+   - **Fix:** Ensure that the FSM transitions correctly when the `start` signal is asserted. Double-check that the `start` signal is properly captured to initiate the multiplication.
+
+2. **Booth Algorithm Execution:**
+   - **Issue:** The Booth algorithm logic might not be correctly implemented, especially concerning the right-shift operation and the addition/subtraction of the multiplicand.
+   - **Fix:** Verify and correct the Booth algorithm logic, ensuring that the operations (add, subtract, no-op) are executed based on the correct bits of the multiplier and accumulator.
+
+3. **Shift Operation:**
+   - **Issue:** The accumulator and multiplier shift operations might not be correctly implemented, leading to incorrect results.
+   - **Fix:** Ensure that the accumulator and multiplier are correctly shifted, and that the arithmetic right shift preserves the sign bit as expected.
+
+4. **Output Logic:**
+   - **Issue:** The final product may not be assigned correctly, or the `ready` signal might not be indicating completion accurately.
+   - **Fix:** Verify that the `product` is correctly assigned from the accumulator and that the `ready` signal is asserted when multiplication is complete.
+
+### Code Fix Suggestions:
+
+Let's apply these fixes to the Verilog code:
+
+```verilog
+module booth_multiplier #(
+    parameter N = 8
+) (
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] A,
+    input signed [N-1:0] B,
+    output reg signed [2*N-1:0] product,
+    output reg ready
+);
+
+    // Derived parameters
+    localparam PRODUCT_WIDTH = 2 * N;
+    localparam COUNTER_WIDTH = $clog2(N + 1);
+
+    // Internal Registers/Signals
+    reg signed [PRODUCT_WIDTH:0] accumulator; // Extended accumulator
+    reg signed [N-1:0] multiplicand;          // Copy of input A
+    reg signed [N-1:0] multiplier;            // Copy of input B
+    reg [COUNTER_WIDTH-1:0] counter;          // Iteration counter
+    reg [1:0] state;                          // FSM state
+
+    // FSM States
+    localparam IDLE = 2'd0,
+               MULTIPLY = 2'd1,
+               DONE = 2'd2;
+
+    // Synchronous Reset and Initialization
+    always @(posedge clk) begin
+        if (rst) begin
+            // Reset all registers and state
+            accumulator <= {PRODUCT_WIDTH{1'b0}};
+            multiplicand <= {N{1'b0}};
+            multiplier <= {N{1'b0}};
+            counter <= 0;
+            product <= {PRODUCT_WIDTH{1'b0}};
+            ready <= 0;
+            state <= IDLE;
+        end else begin
+            case (state)
+                // IDLE State Logic
+                IDLE: begin
+                    ready <= 0;
+                    if (start) begin
+                        // Load operands and initialize for multiplication
+                        multiplicand <= A;
+                        multiplier <= B;
+                        accumulator <= 0;
+                        counter <= N;
+                        state <= MULTIPLY; // Transition to MULTIPLY state
+                    end
+                end
+
+                // MULTIPLY State Logic
+                MULTIPLY: begin
+                    if (counter > 0) begin
+                        // Execute Booth's algorithm operations
+                        case ({multiplier[0], accumulator[0]})
+                            2'b01: accumulator <= accumulator + {multiplicand, {N{1'b0}}}; // Add operation
+                            2'b10: accumulator <= accumulator - {multiplicand, {N{1'b0}}}; // Subtract operation
+                            default: ; // No operation
+                        endcase
+
+                        // Shift operations
+                        accumulator <= {accumulator[PRODUCT_WIDTH], accumulator[PRODUCT_WIDTH:1]}; // Arithmetic right shift
+                        multiplier <= {accumulator[0], multiplier[N-1:1]}; // Shift multiplier and include new LSB
+                        counter <= counter - 1; // Decrement counter
+                    end else begin
+                        state <= DONE; // Transition to DONE state when counter is zero
+                    end
+                end
+
+                // DONE State Logic
+                DONE: begin
+                    // Set product and ready signals
+                    product <= accumulator[PRODUCT_WIDTH-1:0];
+                    ready <= 1; // Assert ready signal
+                    if (!start) // Wait for new start signal
+                        state <= IDLE; // Return to IDLE state
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Key Changes:
+- **State Transition Control:** Ensure that the FSM transitions correctly from `IDLE` to `MULTIPLY` when the `start` signal is asserted.
+- **Booth Algorithm Execution:** Verify that the Booth algorithm logic is correctly executed in the `MULTIPLY` state.
+- **Shift Operation:** Corrected the shift operation to ensure the correct implementation of the arithmetic and logical shifts.
+- **Output Logic:** Ensure the correct assignment of the `product` and `ready` signals.
+
+After implementing these changes, retest the design with the testbench to verify the correctness.

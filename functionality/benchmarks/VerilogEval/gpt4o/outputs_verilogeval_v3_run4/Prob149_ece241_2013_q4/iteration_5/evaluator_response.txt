@@ -1,0 +1,107 @@
+Despite the previous changes, the `dfr` signal still has significant mismatches. This indicates that the logic for setting `dfr` is not fully capturing the expected behavior. Here's how we might address the issue:
+
+### Detailed Analysis and Potential Issues:
+1. **`dfr` Logic:**
+   - The logic for `dfr` may not be considering all the necessary conditions for its activation. The current logic might not fully align with the expected behavior, especially during specific transitions or scenarios not accounted for.
+
+2. **Transition Handling:**
+   - The handling of transitions where `dfr` should activate might not consider conditions where the rise in water level is not gradual or does not follow the assumed pattern.
+
+### Suggested Fixes:
+
+#### Fix 1: Re-evaluate Transition Conditions
+- Revisit the conditions under which `dfr` should be activated. It may be necessary to explicitly define the scenarios where it should be set, ensuring that all potential transitions from lower to higher levels are correctly captured.
+
+#### Fix 2: Consider Edge Cases
+- Ensure edge cases are considered, particularly those where the water level may not change sequentially from one defined state to the next.
+
+### Proposed Code Corrections:
+
+Here is an adjusted version of the logic focusing on ensuring `dfr` captures all necessary state transitions:
+
+```verilog
+module TopModule (
+    input wire clk,
+    input wire reset,
+    input wire [2:0] s,
+    output reg fr2,
+    output reg fr1,
+    output reg fr0,
+    output reg dfr
+);
+
+// State Management
+reg [2:0] prev_sensors;  // Register to store the previous state of sensors
+
+// Sensor Input Handling
+wire [2:0] current_sensors;
+assign current_sensors = s;
+
+// Synchronous Reset Implementation
+always @(posedge clk) begin
+    if (reset) begin
+        // Synchronous Reset Logic: Initialize prev_sensors to zero
+        prev_sensors <= 3'b000;
+    end else begin
+        // Update prev_sensors with current sensor state
+        prev_sensors <= current_sensors;
+    end
+end
+
+// Output Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Synchronous Reset Logic: On reset, set all outputs to 1
+        fr2 <= 1;
+        fr1 <= 1;
+        fr0 <= 1;
+        dfr <= 1;
+    end else begin
+        // Determine flow rates based on current and previous sensor states
+        case (current_sensors)
+            3'b111: begin
+                // Above s[2]: No flow rate
+                fr2 <= 0;
+                fr1 <= 0;
+                fr0 <= 0;
+                dfr <= 0;
+            end
+            3'b011: begin
+                // Between s[2] and s[1]: Nominal flow rate fr0
+                fr2 <= 0;
+                fr1 <= 0;
+                fr0 <= 1;
+                // Fix: Set dfr for any upward transition
+                dfr <= (prev_sensors < 3'b011);
+            end
+            3'b001: begin
+                // Between s[1] and s[0]: Nominal flow rate fr0 and fr1
+                fr2 <= 0;
+                fr1 <= 1;
+                fr0 <= 1;
+                // Fix: Set dfr for any upward transition
+                dfr <= (prev_sensors < 3'b001);
+            end
+            3'b000: begin
+                // Below s[0]: Maximum flow rate
+                fr2 <= 1;
+                fr1 <= 1;
+                fr0 <= 1;
+                dfr <= 1;
+            end
+            default: begin
+                // Default case for safety: Ensure all outputs are zero
+                fr2 <= 0;
+                fr1 <= 0;
+                fr0 <= 0;
+                dfr <= 0;
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **`dfr` Logic**: The logic now checks for any upward transition using a comparison between `prev_sensors` and `current_sensors`, which should ensure that `dfr` is set correctly when the water level rises. This should cover all necessary transitions, including edge cases.

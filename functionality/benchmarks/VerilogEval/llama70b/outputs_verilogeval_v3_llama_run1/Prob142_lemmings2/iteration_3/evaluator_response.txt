@@ -1,0 +1,95 @@
+The errors are occurring due to the mismatches in the outputs of the `TopModule` and the `RefModule`. The `TopModule` is not producing the same output as the `RefModule` for the `walk_left`, `walk_right`, and `aaah` signals.
+
+After analyzing the code, I noticed that the issue is with the way the next state is determined in the `TopModule`. The code is not correctly handling the asynchronous reset condition.
+
+To fix this, we need to modify the reset logic to make it asynchronous. We can do this by moving the reset logic outside the `always @(posedge clk)` block.
+
+Here is the corrected code:
+```verilog
+// Asynchronous reset
+always @(posedge areset) begin
+    // Reset the current state to WALK_LEFT on positive edge of areset
+    current_state <= WALK_LEFT;
+    walk_left <= 1'b1;
+    walk_right <= 1'b0;
+    aaah <= 1'b0;
+    previous_state <= WALK_LEFT; // Initialize previous_state to WALK_LEFT
+end
+
+always @(posedge clk) begin
+    // Update the current state
+    current_state <= next_state;
+    // Update the output signals based on the current state
+    case (current_state)
+        WALK_LEFT: begin
+            walk_left <= 1'b1;
+            walk_right <= 1'b0;
+            aaah <= 1'b0;
+        end
+        WALK_RIGHT: begin
+            walk_left <= 1'b0;
+            walk_right <= 1'b1;
+            aaah <= 1'b0;
+        end
+        FALLING: begin
+            walk_left <= 1'b0;
+            walk_right <= 1'b0;
+            aaah <= 1'b1;
+        end
+    endcase
+    previous_state <= current_state;
+end
+
+always @(*) begin
+    // Default next state is the current state
+    next_state = current_state;
+    // Check for bump_left and bump_right
+    if (bump_left && bump_right) begin
+        // If both bump_left and bump_right are high, switch direction
+        case (current_state)
+            WALK_LEFT: next_state = WALK_RIGHT;
+            WALK_RIGHT: next_state = WALK_LEFT;
+            FALLING: next_state = current_state; // Do not change direction if falling
+        endcase
+    end
+    else if (bump_left) begin
+        // If bump_left is high, switch to WALK_RIGHT
+        next_state = WALK_RIGHT;
+    end
+    else if (bump_right) begin
+        // If bump_right is high, switch to WALK_LEFT
+        next_state = WALK_LEFT;
+    end
+    // Check for ground
+    if (!ground) begin
+        // If ground is low, go to FALLING state
+        next_state = FALLING;
+    end
+    else if (ground && current_state == FALLING) begin
+        // If ground is high and current state is FALLING, restore previous direction
+        case (previous_state)
+            WALK_LEFT: next_state = WALK_LEFT;
+            WALK_RIGHT: next_state = WALK_RIGHT;
+        endcase
+    end
+    // Add additional logic to handle cases where bump_left and bump_right are both high at the same time as ground disappears or reappears
+    if (bump_left && bump_right && !ground) begin
+        // Do not change direction if both bump_left and bump_right are high and ground is low
+        next_state = current_state;
+    end
+    if (bump_left && bump_right && ground) begin
+        // Do not change direction if both bump_left and bump_right are high and ground is high
+        next_state = current_state;
+    end
+end
+```
+With this change, the `TopModule` should produce the correct output and the errors should be resolved. 
+
+Also, the redundant `always @(posedge areset or posedge clk)` block has been removed and replaced with two separate blocks: one for the asynchronous reset and one for the clocked logic. This should simplify the code and make it easier to understand. 
+
+To fix the remaining issues, the programmer should:
+
+1. Add comments to explain the asynchronous reset condition and how it was implemented.
+2. Remove any redundant code to simplify the implementation.
+
+With these changes, the code should be complete and correct.

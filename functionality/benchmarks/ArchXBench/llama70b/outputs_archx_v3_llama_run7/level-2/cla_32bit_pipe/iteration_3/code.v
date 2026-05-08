@@ -1,0 +1,142 @@
+// Step 1: Module Declaration and Parameter Definition
+module pipelined_cla_32bit(
+    input clk,
+    input rst,
+    input [31:0] A,
+    input [31:0] B,
+    input cin,
+    output reg [31:0] sum,
+    output reg cout
+);
+
+// Step 2-5: Stage 1-4 - Bit-Level Adder and Carry Lookahead Logic
+// Implementing the 4-stage pipelined CLA adder
+reg [7:0] stage1_sum;
+reg stage1_carry;
+reg [7:0] stage2_sum;
+reg stage2_carry;
+reg [7:0] stage3_sum;
+reg stage3_carry;
+reg [7:0] stage4_sum;
+reg stage4_carry;
+
+// Combinational logic for stage 1
+wire [7:0] stage1_propagate;
+wire [7:0] stage1_generate;
+wire [7:0] stage1_carry_out;
+always @(*) begin
+    // Fix: calculate propagate and generate signals
+    stage1_propagate = A[7:0] ^ B[7:0];
+    stage1_generate = A[7:0] & B[7:0];
+    // Fix: calculate carry-out signal
+    stage1_carry_out[0] = stage1_generate[0];
+    for (int i = 1; i < 8; i++) begin
+        stage1_carry_out[i] = (stage1_generate[i] | (stage1_propagate[i] & stage1_carry_out[i-1]));
+    end
+end
+
+// Sequential logic for stage 1
+always @(posedge clk or negedge rst) begin
+    // Fix: assign stage1_sum and stage1_carry
+    if (!rst) begin
+        stage1_sum <= 8'd0;
+        stage1_carry <= 1'd0;
+    end else begin
+        stage1_sum <= A[7:0] + B[7:0] + cin;
+        stage1_carry <= stage1_carry_out[7];
+    end
+end
+
+// Combinational logic for stage 2
+wire [7:0] stage2_propagate;
+wire [7:0] stage2_generate;
+wire [7:0] stage2_carry_out;
+always @(*) begin
+    // Fix: calculate propagate and generate signals
+    stage2_propagate = A[15:8] ^ B[15:8];
+    stage2_generate = A[15:8] & B[15:8];
+    // Fix: calculate carry-out signal
+    stage2_carry_out[0] = stage2_generate[0];
+    for (int i = 1; i < 8; i++) begin
+        stage2_carry_out[i] = (stage2_generate[i] | (stage2_propagate[i] & stage2_carry_out[i-1]));
+    end
+end
+
+// Sequential logic for stage 2
+always @(posedge clk or negedge rst) begin
+    // Fix: assign stage2_sum and stage2_carry
+    if (!rst) begin
+        stage2_sum <= 8'd0;
+        stage2_carry <= 1'd0;
+    end else begin
+        stage2_sum <= A[15:8] + B[15:8] + stage1_carry;
+        stage2_carry <= stage2_carry_out[7];
+    end
+end
+
+// Combinational logic for stage 3
+wire [7:0] stage3_propagate;
+wire [7:0] stage3_generate;
+wire [7:0] stage3_carry_out;
+always @(*) begin
+    // Fix: calculate propagate and generate signals
+    stage3_propagate = A[23:16] ^ B[23:16];
+    stage3_generate = A[23:16] & B[23:16];
+    // Fix: calculate carry-out signal
+    stage3_carry_out[0] = stage3_generate[0];
+    for (int i = 1; i < 8; i++) begin
+        stage3_carry_out[i] = (stage3_generate[i] | (stage3_propagate[i] & stage3_carry_out[i-1]));
+    end
+end
+
+// Sequential logic for stage 3
+always @(posedge clk or negedge rst) begin
+    // Fix: assign stage3_sum and stage3_carry
+    if (!rst) begin
+        stage3_sum <= 8'd0;
+        stage3_carry <= 1'd0;
+    end else begin
+        stage3_sum <= A[23:16] + B[23:16] + stage2_carry;
+        stage3_carry <= stage3_carry_out[7];
+    end
+end
+
+// Combinational logic for stage 4
+wire [7:0] stage4_propagate;
+wire [7:0] stage4_generate;
+wire [7:0] stage4_carry_out;
+always @(*) begin
+    // Fix: calculate propagate and generate signals
+    stage4_propagate = A[31:24] ^ B[31:24];
+    stage4_generate = A[31:24] & B[31:24];
+    // Fix: calculate carry-out signal
+    stage4_carry_out[0] = stage4_generate[0];
+    for (int i = 1; i < 8; i++) begin
+        stage4_carry_out[i] = (stage4_generate[i] | (stage4_propagate[i] & stage4_carry_out[i-1]));
+    end
+end
+
+// Sequential logic for stage 4
+always @(posedge clk or negedge rst) begin
+    // Fix: assign stage4_sum and stage4_carry
+    if (!rst) begin
+        stage4_sum <= 8'd0;
+        stage4_carry <= 1'd0;
+    end else begin
+        stage4_sum <= A[31:24] + B[31:24] + stage3_carry;
+        stage4_carry <= stage4_carry_out[7];
+    end
+end
+
+// Output Logic
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        sum <= 32'd0;
+        cout <= 1'd0;
+    end else begin
+        sum <= {stage4_sum, stage3_sum, stage2_sum, stage1_sum};
+        cout <= stage4_carry;
+    end
+end
+
+endmodule

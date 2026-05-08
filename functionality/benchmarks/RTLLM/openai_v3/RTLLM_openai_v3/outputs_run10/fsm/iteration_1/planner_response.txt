@@ -1,0 +1,94 @@
+To implement a Mealy FSM that detects the sequence "10011" and outputs a MATCH signal when the sequence is detected, we need to follow a structured approach. Here's the plan for implementing the FSM:
+
+### Parameters:
+1. Define states for the FSM:
+   - `IDLE`: Initial state, waiting for the first '1'.
+   - `S1`: Detected '1'.
+   - `S2`: Detected '10'.
+   - `S3`: Detected '100'.
+   - `S4`: Detected '1001'.
+   - `MATCH_STATE`: Detected '10011'.
+
+### Registers and Wires:
+- `state`: A register to hold the current state of the FSM.
+- `next_state`: A register to hold the next state of the FSM.
+
+### Implementation Steps:
+
+#### Step 1: Module Declaration
+- Declare the module `fsm` with input and output ports: `IN`, `CLK`, `RST`, `MATCH`.
+
+#### Step 2: State Encoding
+- Use `parameter` to define the state encoding for each state in the FSM.
+
+#### Step 3: State Transition Logic
+- Inside an `always` block, use a `case` statement to define the state transitions:
+  - From `IDLE`, transition to `S1` if `IN` is 1.
+  - From `S1`, transition to `S2` if `IN` is 0.
+  - From `S2`, transition to `S3` if `IN` is 0.
+  - From `S3`, transition to `S4` if `IN` is 1.
+  - From `S4`, transition to `MATCH_STATE` if `IN` is 1.
+  - From `MATCH_STATE`, reset to `S1` if `IN` is 1 (to support loop detection) or to `S2` if `IN` is 0.
+  - Include default transitions to handle unexpected inputs or reset.
+
+#### Step 4: Output Logic
+- In a separate `always` block or within the state transition logic, set the `MATCH` output to 1 when the current state is `MATCH_STATE` and `IN` is 1. Otherwise, set `MATCH` to 0.
+
+#### Step 5: Sequential Logic
+- Use an `always_ff` block triggered on the positive edge of `CLK` or negative edge of `RST` to update the `state` register with `next_state`.
+
+#### Step 6: Reset Logic
+- When `RST` is active, set the `state` to `IDLE` and `MATCH` to 0.
+
+Here is a pseudocode example of the FSM logic:
+
+```verilog
+module fsm(
+    input wire CLK,
+    input wire RST,
+    input wire IN,
+    output reg MATCH
+);
+
+    // State encoding
+    parameter IDLE = 3'b000,
+              S1 = 3'b001,
+              S2 = 3'b010,
+              S3 = 3'b011,
+              S4 = 3'b100,
+              MATCH_STATE = 3'b101;
+
+    reg [2:0] state, next_state;
+
+    // State transition logic
+    always @(*) begin
+        case (state)
+            IDLE: next_state = (IN) ? S1 : IDLE;
+            S1: next_state = (~IN) ? S2 : S1;
+            S2: next_state = (~IN) ? S3 : IDLE;
+            S3: next_state = (IN) ? S4 : IDLE;
+            S4: next_state = (IN) ? MATCH_STATE : IDLE;
+            MATCH_STATE: next_state = (IN) ? S1 : S2;
+            default: next_state = IDLE;
+        endcase
+    end
+
+    // Output logic
+    always @(*) begin
+        MATCH = (state == MATCH_STATE && IN);
+    end
+
+    // Sequential logic for state register
+    always @(posedge CLK or negedge RST) begin
+        if (!RST) begin
+            state <= IDLE;
+            MATCH <= 0;
+        end else begin
+            state <= next_state;
+        end
+    end
+
+endmodule
+```
+
+This plan outlines how to construct the FSM, manage state transitions, and generate the appropriate output for the sequence detection.

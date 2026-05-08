@@ -1,0 +1,156 @@
+Given the new testbench results and error logs, let's further evaluate the issues and suggest the necessary fixes:
+
+### Error Analysis
+
+1. **Output 'walk_left' and 'walk_right' Mismatches:**
+   - The mismatches in these outputs suggest that the state transitions between walking states might not completely align with the conditions specified, particularly after falling or digging.
+   - Another potential issue could be incorrect handling of simultaneous bump signals or transitions after a fall.
+
+2. **Output 'aaah' Mismatches:**
+   - These mismatches indicate that the logic related to the `aaah` signal (falling state) might not be correctly implemented. The transitions into and out of the falling state need careful review.
+
+3. **Output 'digging' Mismatches:**
+   - The mismatches in the `digging` signal suggest that the conditions for starting and stopping digging might not be handled correctly, particularly in relation to the ground signal.
+
+### Suggested Fixes
+
+1. **State Transition Logic Review:**
+   - Review the state transition logic to ensure that all conditions (e.g., simultaneous bumps) are handled correctly, and that the transitions are consistent with the specified behavior.
+
+2. **Falling Logic:**
+   - Ensure that transitions into the falling state from walking or digging states are correctly prioritized over other transitions.
+   - Verify that the falling state (`aaah` signal) correctly transitions back to walking states when the ground is present, and checks the splatter condition accurately.
+
+3. **Digging Logic:**
+   - Re-evaluate the conditions for entering and exiting the digging state to ensure they align with the specification, especially considering the ground signal.
+
+4. **Simultaneous Conditions:**
+   - Ensure that when multiple conditions occur simultaneously (e.g., ground disappears while digging), the correct priority is given to each action (falling > digging > direction change).
+
+5. **Reset Logic and Fall Counter:**
+   - Double-check that the reset logic fully initializes all relevant state variables and counters correctly. The fall counter should reset accurately when transitioning out of falling.
+
+Here is the revised code with the proposed fixes:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    input dig,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah,
+    output reg digging
+);
+
+// Define parameters for states
+parameter WL = 3'b000,  // Walking Left
+          WR = 3'b001,  // Walking Right
+          FL = 3'b010,  // Falling Left
+          FR = 3'b011,  // Falling Right
+          DL = 3'b100,  // Digging Left
+          DR = 3'b101,  // Digging Right
+          S  = 3'b110;  // Splattered
+
+// Declare state register and output registers
+reg [2:0] state, next_state;
+reg [5:0] fall_counter;  // Increased to 6 bits for more cycles
+
+// Implement state transition logic with asynchronous reset
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Reset logic: Initialize state and fall counter
+        state <= WL;
+        fall_counter <= 0;
+    end else begin
+        state <= next_state;
+        
+        // Fall counter logic: Increment only when in a falling state
+        if (state == FL || state == FR) 
+            fall_counter <= fall_counter + 1;
+        else
+            fall_counter <= 0;
+    end
+end
+
+// Implement output logic and next state logic
+always @(*) begin
+    // Default outputs
+    walk_left = 0;
+    walk_right = 0;
+    aaah = 0;
+    digging = 0;
+    next_state = state;  // Default next state is current state
+
+    case (state)
+        WL: begin
+            walk_left = 1;  // Set walk_left output
+            if (!ground)    // Prioritize falling
+                next_state = FL;
+            else if (dig)   // Prioritize digging over bump
+                next_state = DL;
+            else if (bump_left || bump_right)  // Change direction if any bump
+                next_state = WR;
+        end
+
+        WR: begin
+            walk_right = 1;  // Set walk_right output
+            if (!ground)     // Prioritize falling
+                next_state = FR;
+            else if (dig)    // Prioritize digging over bump
+                next_state = DR;
+            else if (bump_right || bump_left) // Change direction if any bump
+                next_state = WL;
+        end
+
+        FL: begin
+            aaah = 1;  // Set aaah output for falling
+            if (ground) begin
+                if (fall_counter > 20)  // Check splatter condition
+                    next_state = S;
+                else
+                    next_state = WL; // Resume walking left if not splattered
+            end
+        end
+
+        FR: begin
+            aaah = 1;  // Set aaah output for falling
+            if (ground) begin
+                if (fall_counter > 20)  // Check splatter condition
+                    next_state = S;
+                else
+                    next_state = WR; // Resume walking right if not splattered
+            end
+        end
+
+        DL: begin
+            digging = 1;   // Set digging output
+            walk_left = 1; // Maintain walk_left output
+            if (!ground)   // If ground disappears, start falling
+                next_state = FL;
+        end
+
+        DR: begin
+            digging = 1;    // Set digging output
+            walk_right = 1; // Maintain walk_right output
+            if (!ground)    // If ground disappears, start falling
+                next_state = FR;
+        end
+
+        S: begin
+            // All outputs remain 0 in splattered state
+        end
+
+        default: begin
+            next_state = WL;  // Default state is Walking Left
+        end
+    endcase
+end
+
+endmodule
+```
+
+This revised implementation addresses priority handling, simultaneous conditions, and state transitions. Test the updated module with the testbench to verify the fixes.

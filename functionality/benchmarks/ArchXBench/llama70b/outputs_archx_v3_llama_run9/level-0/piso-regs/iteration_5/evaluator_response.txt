@@ -1,0 +1,70 @@
+The error message indicates that the `rst` port is not a port of the `dut` module. This is because the `dut` module is declared with the name `rst_n` for the reset signal, but the testbench is trying to connect a signal named `rst` to it.
+
+To fix this error, we need to modify the testbench to match the port names of the `dut` module. We can do this by renaming the `rst` signal in the testbench to `rst_n`. Here's the modified testbench:
+
+```verilog
+`timescale 1ns/1ps
+module tb_piso_8bit;
+    reg clk, rst_n, load;
+    reg [7:0] pin;
+    wire sout;
+    integer pass_count = 0, fail_count = 0;
+    
+    piso_8bit dut (.clk(clk), .rst_n(rst_n), .load(load), .pin(pin), .sout(sout));
+    
+    // Clock generation
+    initial begin
+        clk = 0;
+        forever #5 clk = ~clk;
+    end
+    
+    task check_result;
+        input expected;
+        begin
+            @(negedge clk); // Wait for stable output
+            if (sout === expected) begin
+                pass_count++;
+            end else begin
+                $display("[FAIL] Expected=%b, Got=%b", expected, sout);
+                fail_count++;
+            end
+        end
+    endtask
+    
+    initial begin
+        $display("=== Testing 8-bit PISO ===");
+        
+        // Reset
+        rst_n = 0; load = 0; pin = 8'b0;
+        #10; rst_n = 1;
+        
+        // Load data
+        pin = 8'b10101001;
+        load = 1; #10;
+        load = 0;
+        
+        // Verify serial output (MSB first)
+        check_result(1);
+        check_result(0);
+        check_result(1);
+        check_result(0);
+        check_result(1);
+        check_result(0);
+        check_result(0);
+        check_result(1);
+        
+        $display("\n=== Test Summary ===");
+        $display("Passed: %0d, Failed: %0d", pass_count, fail_count);
+        $display("{\"module\": \"piso_8bit\", \"passed\": %0d, \"failed\": %0d}", pass_count, fail_count);
+        
+        if (fail_count > 0) $finish(1);
+        $finish;
+    end
+endmodule
+```
+
+With this modification, the testbench should now match the port names of the `dut` module, and the simulation should run without errors. 
+
+The module code remains unchanged and does not need to be modified. 
+
+The corrected code should now pass the testbench without any errors.

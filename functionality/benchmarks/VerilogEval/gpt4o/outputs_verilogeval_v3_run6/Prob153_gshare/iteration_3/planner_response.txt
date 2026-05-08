@@ -1,0 +1,59 @@
+To implement the `TopModule` as described in the problem statement, we need to break down the task into manageable steps, identifying the necessary components and logic required to achieve the functionality of a gshare branch predictor. Here is a detailed plan for the implementation:
+
+### Parameters and Registers
+
+1. **Parameters:**
+   - `PHT_SIZE = 128`: Size of the Pattern History Table (PHT).
+   - `PHT_BITS = 2`: Number of bits per entry in the PHT (two-bit saturating counter).
+   - `HISTORY_WIDTH = 7`: Width of the global branch history and PC (7 bits).
+
+2. **Registers and Wires:**
+   - `reg [HISTORY_WIDTH-1:0] global_history`: 7-bit global branch history register.
+   - `reg [PHT_BITS-1:0] PHT [PHT_SIZE-1:0]`: 128-entry table of two-bit saturating counters.
+   - `wire [HISTORY_WIDTH-1:0] index`: Hashed index for accessing the PHT.
+   - `reg [HISTORY_WIDTH-1:0] predict_history_reg`: Register to store the state of the branch history for prediction.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+
+- Declare the module `TopModule` with the specified input and output ports.
+
+#### Step 2: Index Calculation
+
+- **Calculate the index**: Use XOR between `predict_pc` and `global_history` to get the 7-bit `index`.
+
+#### Step 3: Predict Interface Logic
+
+- **Predict Taken Logic**:
+  - If `predict_valid` is high, read the value from the PHT using the calculated `index`.
+  - Determine `predict_taken` based on the two-bit counter value (e.g., >= 2 means taken).
+  - Store the current `global_history` in `predict_history_reg`.
+
+- **Update Global History Register**:
+  - If `predict_valid` is high, update the `global_history` by shifting left and appending the `predict_taken` bit.
+
+#### Step 4: Train Interface Logic
+
+- **Training Logic**:
+  - If `train_valid` is high, access the PHT using XOR of `train_pc` and `train_history` to calculate the index.
+  - Adjust the two-bit counter in the PHT based on `train_taken`:
+    - Increment if `train_taken` is true and counter is less than the maximum value.
+    - Decrement if `train_taken` is false and counter is greater than zero.
+  
+- **History Recovery for Misprediction**:
+  - If `train_mispredicted` is true, update `global_history` to `train_history`.
+
+#### Step 5: Priority Handling
+
+- **Priority Logic**:
+  - Ensure that if both training and prediction occur in the same cycle, training takes precedence.
+  - This involves managing the updates to `global_history` to prioritize recovery when `train_mispredicted` is true.
+
+#### Step 6: Reset Logic
+
+- **Asynchronous Reset**:
+  - Implement asynchronous reset for all registers to ensure proper initialization of the module.
+  - Reset `global_history` and all entries in the PHT to an initial state (e.g., 2'b01 for weakly taken).
+
+These steps provide a comprehensive plan for implementing the `TopModule` with the necessary logic for a gshare branch predictor. The next step is to implement this plan in Verilog code.

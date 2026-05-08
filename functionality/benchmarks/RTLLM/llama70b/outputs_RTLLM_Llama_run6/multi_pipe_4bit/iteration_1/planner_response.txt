@@ -1,0 +1,89 @@
+To solve this problem, I will break down the implementation into several steps. Here are the steps I plan to follow:
+
+**Step 1: Module Declaration**
+Declare the module `multi_pipe_4bit` with the given input and output ports, and parameter `size`.
+
+**Step 2: Signal Extension**
+Extend the input signals `mul_a` and `mul_b` by adding `size` number of zero bits at the most significant bit positions.
+
+**Step 3: Partial Product Calculation**
+Use a generate block to perform multiplication for each bit position of the multiplier `mul_b` and generate the partial products.
+
+**Step 4: Partial Product Calculation for Each Bit Position**
+For each bit position `i` from 0 to `size-1`, calculate the partial product as follows:
+- If the corresponding bit in the multiplier is 1, left-shift the multiplicand by `i` positions.
+- If the corresponding bit in the multiplier is 0, set the partial product to 0.
+
+**Step 5: Add of Partial Products**
+Use registers to store the intermediate sum values.
+On the positive edge of the clock signal `clk` or the falling edge of the reset signal `rst_n`, perform add operations.
+If the reset signal `rst_n` is low, indicating a reset condition, set the registers to 0.
+If the reset signal `rst_n` is high, update the registers with the sum of the corresponding partial products.
+
+**Step 6: Final Product Calculation**
+On the positive edge of the clock signal `clk` or the falling edge of the reset signal `rst_n`, calculate the final product.
+If the reset signal `rst_n` is low, indicating a reset condition, set the product output `mul_out` to 0.
+If the reset signal `rst_n` is high, update the product output `mul_out` with the sum of registers.
+
+**Step 7: Implementation of Registers and Add Operations**
+Implement the registers and add operations using always blocks and assign statements.
+
+Now, I will implement the code based on these steps.
+
+```verilog
+module multi_pipe_4bit #(
+    parameter size = 4
+)(
+    input clk,
+    input rst_n,
+    input [size-1:0] mul_a,
+    input [size-1:0] mul_b,
+    output [2*size-1:0] mul_out
+);
+
+// Step 2: Signal Extension
+wire [2*size-1:0] mul_a_ext = {size{1'b0}} | mul_a;
+wire [2*size-1:0] mul_b_ext = {size{1'b0}} | mul_b;
+
+// Step 3: Partial Product Calculation
+wire [2*size-1:0] partial_products [size-1:0];
+
+// Step 4: Partial Product Calculation for Each Bit Position
+genvar i;
+generate
+    for (i = 0; i < size; i = i + 1) begin
+        if (mul_b_ext[i]) begin
+            assign partial_products[i] = mul_a_ext << i;
+        end else begin
+            assign partial_products[i] = 'd0;
+        end
+    end
+endgenerate
+
+// Step 5: Add of Partial Products
+reg [2*size-1:0] sum_reg1;
+reg [2*size-1:0] sum_reg2;
+
+always @(posedge clk or negedge rst_n) begin
+    if (~rst_n) begin
+        sum_reg1 <= 'd0;
+        sum_reg2 <= 'd0;
+    end else begin
+        sum_reg1 <= partial_products[0] + partial_products[1];
+        sum_reg2 <= partial_products[2] + partial_products[3];
+    end
+end
+
+// Step 6: Final Product Calculation
+always @(posedge clk or negedge rst_n) begin
+    if (~rst_n) begin
+        mul_out <= 'd0;
+    end else begin
+        mul_out <= sum_reg1 + sum_reg2;
+    end
+end
+
+endmodule
+```
+
+Now, as a programmer, I have implemented the code based on the steps planned by the planner. Next, I will review the code as a reviewer to ensure that all the implementation steps have been executed correctly.

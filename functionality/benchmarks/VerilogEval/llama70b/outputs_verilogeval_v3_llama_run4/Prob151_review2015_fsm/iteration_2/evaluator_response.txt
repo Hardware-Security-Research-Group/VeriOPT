@@ -1,0 +1,89 @@
+The testbench output shows that the `TopModule` is not functioning as expected, with a large number of mismatches between the `TopModule` output and the `RefModule` output.
+
+The first mismatch occurs at time 30, which suggests that the `TopModule` is not correctly implementing the initial state of the FSM.
+
+Upon reviewing the code, I notice that the `TopModule` is using a 2-bit register `state` to store the current state of the FSM, but it is not using a separate register to store the sequence of bits that are being shifted in.
+
+To fix this issue, I suggest adding a separate register `seq` to store the sequence of bits that are being shifted in. This register should be updated whenever a new bit is shifted in, and it should be used to determine the next state of the FSM.
+
+Additionally, I notice that the `TopModule` is using a simple `if` statement to determine the next state of the FSM, but this statement is not taking into account the current state of the FSM and the sequence of bits that have been shifted in.
+
+To fix this issue, I suggest using a `case` statement to determine the next state of the FSM, based on the current state and the sequence of bits that have been shifted in.
+
+Here is an example of how the `TopModule` could be modified to implement these fixes:
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input data,
+    input done_counting,
+    input ack,
+    output reg shift_ena,
+    output reg counting,
+    output reg done
+);
+
+reg [1:0] state;
+reg [3:0] seq;
+
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= IDLE;
+        seq <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (data == 1'b1) begin
+                    state <= SHIFT;
+                    seq <= {data, 3'b000};
+                end
+            end
+            SHIFT: begin
+                if (seq[3] == 1'b1 && seq[2] == 1'b0 && seq[1] == 1'b0 && seq[0] == 1'b1) begin
+                    state <= COUNTING;
+                end else begin
+                    seq <= {data, seq[3:1]};
+                end
+            end
+            COUNTING: begin
+                if (done_counting) begin
+                    state <= DONE;
+                end
+            end
+            DONE: begin
+                if (ack) begin
+                    state <= IDLE;
+                end
+            end
+        endcase
+    end
+end
+
+always @(*) begin
+    case (state)
+        IDLE: begin
+            shift_ena = 1'b0;
+            counting = 1'b0;
+            done = 1'b0;
+        end
+        SHIFT: begin
+            shift_ena = 1'b1;
+            counting = 1'b0;
+            done = 1'b0;
+        end
+        COUNTING: begin
+            shift_ena = 1'b0;
+            counting = 1'b1;
+            done = 1'b0;
+        end
+        DONE: begin
+            shift_ena = 1'b0;
+            counting = 1'b0;
+            done = 1'b1;
+        end
+    endcase
+end
+
+endmodule
+```
+This modified version of the `TopModule` uses a separate register `seq` to store the sequence of bits that are being shifted in, and it uses a `case` statement to determine the next state of the FSM based on the current state and the sequence of bits that have been shifted in.

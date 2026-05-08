@@ -1,0 +1,99 @@
+Here are the implementation steps to solve this problem:
+
+**Parameter Declaration**
+
+* Declare parameters for the width of the multiplicand, multiplier, and product.
+
+**Module Declaration**
+
+* Declare the module `multi_16bit` with input and output ports as specified in the problem statement.
+
+**Register Declaration**
+
+* Declare registers for the multiplicand (`areg`), multiplier (`breg`), product (`yout_r`), and shift count (`i`).
+* Declare a register for the multiplication completion flag (`done_r`).
+
+**Implementation Steps**
+
+1. **Data Bit Control**
+	* On every positive edge of the clock signal (`clk`) or the falling edge of the reset signal (`rst_n`), update the shift count register (`i`).
+	* If the reset signal (`rst_n`) is low, set the shift count register (`i`) to 0.
+	* If the start signal is active (`start`) and the shift count register (`i`) is less than 17, increment the shift count register (`i`) by 1.
+	* If the start signal is inactive (`!start`), reset the shift count register (`i`) to 0.
+2. **Multiplication Completion Flag Generation**
+	* On every positive edge of the clock signal (`clk`) or the falling edge of the reset signal (`rst_n`), update the multiplication completion flag (`done_r`).
+	* If the reset signal (`rst_n`) is low, set the multiplication completion flag (`done_r`) to 0.
+	* If the shift count register (`i`) is equal to 16, indicating the completion of the multiplication operation, set the multiplication completion flag (`done_r`) to 1.
+	* If the shift count register (`i`) is equal to 17, reset the multiplication completion flag (`done_r`) to 0.
+3. **Shift and Accumulate Operation**
+	* On every positive edge of the clock signal (`clk`) or the falling edge of the reset signal (`rst_n`), perform the shift and accumulate operation.
+	* If the reset signal (`rst_n`) is low, reset the multiplicand register (`areg`), multiplier register (`breg`), and product register (`yout_r`) to 0.
+	* If the start signal is active (`start`), start the multiplication operation.
+	* When the shift count register (`i`) is 0, store the multiplicand (`ain`) and multiplier (`bin`) in the respective registers (`areg` and `breg`).
+	* For shift counts greater than 0 and less than 17, if the bit at position `i-1` in the multiplicand register (`areg`) is high, accumulate the shifted value of the multiplier register (`breg`) by shifting it left by `i-1` positions and appending zeros at the least significant bit positions.
+4. **Output Assignment**
+	* Assign the product output (`yout`) the value of the product register (`yout_r`).
+
+Here is the complete code:
+```verilog
+module multi_16bit(
+    input clk,
+    input rst_n,
+    input start,
+    input [15:0] ain,
+    input [15:0] bin,
+    output [31:0] yout,
+    output done
+);
+
+parameter WIDTH = 16;
+
+reg [WIDTH-1:0] areg;
+reg [WIDTH-1:0] breg;
+reg [31:0] yout_r;
+reg [4:0] i;
+reg done_r;
+
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        i <= 0;
+        areg <= 0;
+        breg <= 0;
+        yout_r <= 0;
+        done_r <= 0;
+    end else begin
+        if (start) begin
+            if (i < 17) begin
+                i <= i + 1;
+            end else begin
+                i <= 0;
+            end
+        end else begin
+            i <= 0;
+        end
+        
+        if (i == 0) begin
+            areg <= ain;
+            breg <= bin;
+        end
+        
+        if (i > 0 && i < 17) begin
+            if (areg[i-1] == 1) begin
+                yout_r <= yout_r + (breg << (i-1));
+            end
+        end
+        
+        if (i == 16) begin
+            done_r <= 1;
+        end else if (i == 17) begin
+            done_r <= 0;
+        end
+    end
+end
+
+assign yout = yout_r;
+assign done = done_r;
+
+endmodule
+```
+Note that this code uses a 5-bit register for the shift count (`i`) to accommodate the 16-bit multiplication operation. The `done` signal is assigned the value of the `done_r` register, and the `yout` signal is assigned the value of the `yout_r` register.

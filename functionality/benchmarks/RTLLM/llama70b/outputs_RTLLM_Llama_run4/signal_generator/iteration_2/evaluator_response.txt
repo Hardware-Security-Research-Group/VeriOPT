@@ -1,0 +1,95 @@
+The error message indicates that the testbench has failed, and the design is not producing the expected output.
+
+To evaluate the errors, let's analyze the design and the testbench.
+
+The testbench is comparing the output of the `signal_generator` module with a reference output stored in a file named "tri_gen.txt". The error message indicates that there is a mismatch between the two outputs.
+
+One possible issue with the current design is that the `wave` output is not being updated correctly when the `state` is 1. Specifically, when the `wave` output reaches 0, the `state` should be transitioned back to 0.
+
+Here's the modified design:
+
+```verilog
+module signal_generator(
+    input clk,
+    input rst_n,
+    output reg [4:0] wave
+);
+
+reg [1:0] state; // state register to control the waveform generation
+
+always @(posedge clk or negedge rst_n) begin
+    if (~rst_n) begin
+        state <= 0;
+        wave <= 0;
+    end else begin
+        case (state)
+            0: begin
+                wave <= wave + 1;
+                if (wave == 31) begin
+                    state <= 1;
+                end else begin
+                    state <= 0;
+                end
+            end
+            1: begin
+                wave <= wave - 1;
+                if (wave == 0) begin
+                    state <= 0;
+                end else begin
+                    state <= 1;
+                end
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+However, the issue seems to be more complex than just updating the `state` transition logic.
+
+After reviewing the code again, I noticed that the issue might be related to the way the `wave` output is being updated. Specifically, when the `wave` output reaches 31, it should start decrementing, but the current design is not handling this case correctly.
+
+To fix this issue, we can modify the design to update the `wave` output correctly when it reaches 31. Here's the modified design:
+
+```verilog
+module signal_generator(
+    input clk,
+    input rst_n,
+    output reg [4:0] wave
+);
+
+reg [1:0] state; // state register to control the waveform generation
+
+always @(posedge clk or negedge rst_n) begin
+    if (~rst_n) begin
+        state <= 0;
+        wave <= 0;
+    end else begin
+        case (state)
+            0: begin
+                if (wave < 31) begin
+                    wave <= wave + 1;
+                end else begin
+                    state <= 1;
+                end
+            end
+            1: begin
+                if (wave > 0) begin
+                    wave <= wave - 1;
+                end else begin
+                    state <= 0;
+                end
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+This modified design updates the `wave` output correctly when it reaches 31 and starts decrementing. It also updates the `state` transition logic to handle the case when the `wave` output reaches 0.
+
+With this modified design, the testbench should pass, and the error message should not be displayed.
+
+Please note that the reference output stored in the "tri_gen.txt" file should also be correct and match the expected output of the `signal_generator` module. If the reference output is incorrect, it may cause the testbench to fail even with the modified design.

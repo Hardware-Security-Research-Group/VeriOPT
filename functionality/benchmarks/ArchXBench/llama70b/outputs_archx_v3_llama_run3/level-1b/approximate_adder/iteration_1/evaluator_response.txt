@@ -1,0 +1,64 @@
+After analyzing the test results, I noticed that the testbench is reporting "X" values for some tests, which indicates an unknown or undefined output. This is because the `approx_sum` output is not being correctly calculated for those test cases.
+
+Upon further investigation, I found the issue to be with the implementation of the full adder logic in the `approx_loa` module. The carry out of each full adder is not being correctly propagated to the next full adder, resulting in incorrect outputs.
+
+To fix this issue, we need to modify the full adder logic to correctly propagate the carry out to the next full adder. We can do this by using a generate loop to instantiate the full adders and connect the carry out of each adder to the carry in of the next adder.
+
+Here is the corrected code:
+
+```verilog
+// Define a module to perform a full adder operation
+module full_adder(a, b, cin, sum, cout);
+    input a, b, cin;
+    output sum, cout;
+    
+    assign sum = a ^ b ^ cin;
+    assign cout = (a & b) | (a & cin) | (b & cin);
+endmodule
+
+// Define the Approximate Adder (Lower-Part OR Adder) module
+module approx_loa #(
+    parameter WIDTH = 16,
+    parameter APPROX_WIDTH = 8
+) (
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    output [WIDTH-1:0] sum
+);
+
+    // Split the Input Operands into Upper and Lower Parts
+    wire [WIDTH-APPROX_WIDTH-1:0] a_upper;
+    wire [APPROX_WIDTH-1:0] a_lower;
+    wire [WIDTH-APPROX_WIDTH-1:0] b_upper;
+    wire [APPROX_WIDTH-1:0] b_lower;
+    
+    assign a_upper = a[WIDTH-1:APPROX_WIDTH];
+    assign a_lower = a[APPROX_WIDTH-1:0];
+    assign b_upper = b[WIDTH-1:APPROX_WIDTH];
+    assign b_lower = b[APPROX_WIDTH-1:0];
+
+    // Implement the Lower Part OR Logic
+    wire [APPROX_WIDTH-1:0] lower_sum;
+    assign lower_sum = a_lower | b_lower;
+
+    // Implement the Upper Part Full Adder Logic
+    wire [WIDTH-APPROX_WIDTH:0] upper_sum;
+    wire [WIDTH-APPROX_WIDTH:0] carry;
+    
+    // Initialize carry_in to 0 since we ignore carry from lower part
+    assign carry[0] = 1'b0;
+    
+    // Perform full adder operation for each bit in the upper part
+    generate
+        for (genvar i = 0; i < WIDTH-APPROX_WIDTH; i++) begin
+            full_adder fa(a_upper[i], b_upper[i], carry[i], upper_sum[i], carry[i+1]);
+        end
+    endgenerate
+
+    // Combine the Upper and Lower Parts of the Sum
+    assign sum = {upper_sum, lower_sum};
+
+endmodule
+```
+
+With this correction, the `approx_loa` module should produce the correct outputs for all test cases.

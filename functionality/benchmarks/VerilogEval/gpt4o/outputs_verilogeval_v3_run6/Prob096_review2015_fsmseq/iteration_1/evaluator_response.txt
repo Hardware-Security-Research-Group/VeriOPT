@@ -1,0 +1,108 @@
+Based on the error output from the testbench, the `TopModule` is not correctly matching the `RefModule`'s output for the `start_shifting` signal. The errors indicate that there are mismatches in `12 out of 643` samples, with the first mismatch occurring at time `50 ps`. Let's analyze the potential causes and suggest fixes.
+
+### Potential Causes of Mismatches:
+
+1. **Reset Logic:**
+   - The testbench indicates that the reset should be synchronous. Ensure that the reset logic synchronously updates the `current_state` and `start_shifting`.
+
+2. **State Transition Logic:**
+   - Verify that the state transitions correctly handle all cases, especially edge cases like multiple consecutive resets or unexpected `data` sequences.
+
+3. **Output Logic:**
+   - Ensure that the `start_shifting` output is correctly updated based on the state transitions. It should only be set when the sequence `1101` is detected and remain set until reset.
+
+### Suggested Fixes:
+
+1. **Reset Logic:**
+   - Ensure the reset logic is synchronous, i.e., it should only update states and outputs on the positive edge of `clk`.
+
+2. **State Transition and Output Logic:**
+   - Double-check transitions between states, especially ensuring that `start_shifting` is set to `1` upon entering `STATE_FOUND` and remains `1` until reset.
+
+3. **Implementation Adjustments:**
+   - Ensure `next_state` logic correctly handles unexpected transitions and returns to the initial state if the sequence is not being followed.
+
+Here is an updated version of the code with these considerations:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input data,
+    output reg start_shifting
+);
+
+    // State Definitions
+    localparam STATE_0     = 3'b000; // Initial state, looking for the first '1'
+    localparam STATE_1     = 3'b001; // Detected the first '1', looking for the second '1'
+    localparam STATE_2     = 3'b010; // Detected '11', looking for '0'
+    localparam STATE_3     = 3'b011; // Detected '110', looking for '1'
+    localparam STATE_FOUND = 3'b100; // Sequence 1101 is found
+
+    // Registers for current and next state
+    reg [2:0] current_state, next_state;
+
+    // State Transition Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            current_state <= STATE_0; // Reset state to STATE_0
+            start_shifting <= 0; // Ensure start_shifting is reset
+        end else begin
+            current_state <= next_state; // Transition to next state
+        end
+    end
+
+    // Next State Logic
+    always @(*) begin
+        case (current_state)
+            STATE_0: begin
+                if (data) begin
+                    next_state = STATE_1; // Transition to STATE_1 if data is 1
+                end else begin
+                    next_state = STATE_0; // Remain in STATE_0 if data is 0
+                end
+            end
+            STATE_1: begin
+                if (data) begin
+                    next_state = STATE_2; // Transition to STATE_2 if data is 1
+                end else begin
+                    next_state = STATE_0; // Transition back to STATE_0 if data is 0
+                end
+            end
+            STATE_2: begin
+                if (!data) begin
+                    next_state = STATE_3; // Transition to STATE_3 if data is 0
+                end else begin
+                    next_state = STATE_0; // Transition back to STATE_0 if data is 1
+                end
+            end
+            STATE_3: begin
+                if (data) begin
+                    next_state = STATE_FOUND; // Transition to STATE_FOUND if data is 1
+                end else begin
+                    next_state = STATE_0; // Transition back to STATE_0 if data is 0
+                end
+            end
+            STATE_FOUND: begin
+                next_state = STATE_FOUND; // Remain in STATE_FOUND
+            end
+            default: begin
+                next_state = STATE_0; // Default to STATE_0
+            end
+        endcase
+    end
+
+    // Output Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            start_shifting <= 1'b0; // Reset output to 0
+        end else if (current_state == STATE_FOUND) begin
+            start_shifting <= 1'b1; // Set output to 1 when in STATE_FOUND
+        end
+    end
+
+endmodule
+```
+
+### Summary:
+This updated code ensures the reset is synchronous, and the `start_shifting` signal is correctly set based on state transitions. Re-run the testbench to check if these changes resolve the mismatches.

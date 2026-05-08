@@ -1,0 +1,56 @@
+The error messages indicate issues with accessing the `coeffs` array within the `fp_bandpass_fir` module in the testbench, similar to the previous error set. The root of these errors lies in trying to directly manipulate the internal state of the DUT from the testbench. Let's evaluate and suggest fixes:
+
+### Errors and Suggested Fixes
+
+1. **Register `j` Unknown:**
+
+   - **Error Explanation:** The error indicates that the loop variable `j` is not recognized when used to access elements within the `dut` instance's internal state. This happens because `j` is a local variable in the testbench and does not have visibility into the DUT's internal state.
+
+   - **Fix:** The `coeffs_mem` should be passed directly as a parameterized input to the `fp_bandpass_fir` module, rather than attempting to assign values to it directly from within the testbench. This ensures that coefficients are correctly initialized and accessible within the DUT.
+
+2. **Variable `dut.coeffs[j]` Not Found:**
+
+   - **Error Explanation:** This error occurs because the `coeffs` array is not accessible in the DUT as it might not be correctly declared or connected.
+
+   - **Fix:** Ensure that the `coeffs_mem` is declared as an input in the `fp_bandpass_fir` module and passed from the testbench at instantiation. This eliminates the need to manipulate internal module variables directly from the testbench.
+
+### Proposed Changes
+
+- **Testbench Modifications:**
+
+  Modify the instantiation of the DUT in the testbench to pass the `coeffs` array correctly as an input:
+
+  ```verilog
+  fp_bandpass_fir #(
+      .TAP_CNT(TAP_CNT)
+  ) dut (
+      .clk       (clk),
+      .rst       (rst),
+      .valid_in  (valid_in),
+      .data_in   (data_in),
+      .valid_out (valid_out),
+      .data_out  (data_out),
+      .coeffs_mem(coeffs) // Connect coefficients appropriately
+  );
+  ```
+
+- **Module Declaration:**
+
+  Ensure that the `fp_bandpass_fir` module has the `coeffs_mem` input correctly declared:
+
+  ```verilog
+  module fp_bandpass_fir #(
+      parameter TAP_CNT = 63,
+      parameter PIPE_DEPTH = 2
+  ) (
+      input clk,
+      input rst,
+      input valid_in,
+      input [31:0] data_in, // IEEE-754 float, hex
+      input [31:0] coeffs_mem [0:TAP_CNT-1], // Preloaded coefficients
+      output reg valid_out,
+      output reg [31:0] data_out // IEEE-754 float, hex
+  );
+  ```
+
+By implementing these changes, the testbench should correctly pass the coefficients to the DUT, and the errors related to accessing internal module variables should be resolved.

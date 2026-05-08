@@ -1,0 +1,56 @@
+The error message indicates that there are issues with the concatenation of operands with indefinite width.
+
+The first error is in the line where we assign the expected result for the first test case:
+```verilog
+a_test[0] = 8'd100; b_test = 8'd10; sign_test[0] = 0; expected_result[0] = {8'd0, 8'd10}; 
+```
+The problem is that the 'sd0 is not a valid way to specify a decimal value in Verilog.
+
+The second and third errors are in the lines where we assign the result to the output port result:
+```verilog
+result <= {remainder, ~quotient + 1};
+```
+The problem is that the ~quotient + 1 expression has an indefinite width.
+
+To fix these errors, we need to specify the width of the operands and ensure that the expressions have a definite width.
+
+Here are the necessary fixes:
+
+```verilog
+// Initialize test vectors
+a_test[0] = 8'd100; b_test[0] = 8'd10; sign_test = 0; expected_result = {8'h00, 8'd10}; 
+a_test[1] = 8'd156; b_test = 8'd10; sign_test[1] = 1; expected_result[1] = {8'h00, 8'hfa};
+a_test = 8'd100; b_test[2] = 8'd246; sign_test[2] = 1; expected_result[2] = {8'h00, 8'hfa};
+a_test[3] = 8'd156; b_test[3] = 8'd246; sign_test = 1; expected_result = {8'h00, 8'd10};
+a_test[4] = 8'd123; b_test = 8'd123; sign_test[4] = 0; expected_result[4] = {8'h00, 8'd1};
+a_test = 8'd0; b_test[5] = 8'd123; sign_test[5] = 0; expected_result[5] = {8'h00, 8'd0};
+a_test[6] = 8'd123; b_test[6] = 8'd251; sign_test = 0; expected_result = {8'h7b, 8'h00};
+a_test[7] = 8'd255; b_test[7] = 8'd7; sign_test = 0; expected_result = {8'h03, 8'h24};
+```
+
+And:
+
+```verilog
+// Step 6: Output Assignment
+always @(posedge clk) begin
+    if (res_valid) begin
+        // Assign the result to the output port result
+        // Fix: handle negative dividend and divisor
+        if (sign && dividend_reg[7] && divisor_reg[7]) begin
+            // Both dividend and divisor are negative
+            result <= {remainder, quotient};
+        end else if (sign && dividend_reg && !divisor_reg[7]) begin
+            // Dividend is negative, divisor is positive
+            result <= {remainder, ~quotient + 8'd1};
+        end else if (sign && !dividend_reg[7] && divisor_reg[7]) begin
+            // Dividend is positive, divisor is negative
+            result <= {remainder, ~quotient + 8'd1};
+        end else begin
+            // Both dividend and divisor are positive
+            result <= {remainder, quotient};
+        end
+    end
+end
+```
+
+With these fixes, the code should compile without errors.

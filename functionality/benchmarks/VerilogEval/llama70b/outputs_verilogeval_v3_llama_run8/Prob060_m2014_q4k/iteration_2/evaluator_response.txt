@@ -1,0 +1,57 @@
+The error messages indicate that there are 84 mismatches between the output of the `TopModule` and the `RefModule`. The first mismatch occurs at time 60.
+
+After analyzing the code, I notice that the issue might be due to the fact that the `TopModule` is not properly handling the shift register.
+
+In the `TopModule`, the shift register is implemented as follows:
+```verilog
+always @(posedge clk) begin
+    if (!resetn) begin
+        d_ff <= 4'd0;
+    end else begin
+        d_ff[3] <= d_ff[2];
+        d_ff[2] <= d_ff[1];
+        d_ff[1] <= d_ff[0];
+        d_ff[0] <= in;
+    end
+end
+```
+This code shifts the values through the flops, but it does not properly handle the case when the reset is released.
+
+To fix this issue, I would suggest modifying the `TopModule` to use a non-blocking assignment for the shift register, like this:
+```verilog
+reg [3:0] d_ff = 4'd0;
+
+always @(posedge clk) begin
+    if (!resetn) begin
+        d_ff <= 4'd0;
+    end else begin
+        d_ff[3] <= d_ff[2];
+        d_ff[2] <= d_ff[1];
+        d_ff[1] <= d_ff[0];
+        d_ff[0] <= in;
+    end
+end
+```
+However, the issue here is not with the blocking or non-blocking assignment, but rather with the fact that we are trying to assign values to `d_ff` in a single clock cycle, which is not possible.
+
+To fix this issue, we need to declare each bit of the `d_ff` register separately and assign values to them separately, like this:
+```verilog
+reg d_ff_0, d_ff_1, d_ff_2, d_ff_3;
+
+always @(posedge clk) begin
+    if (!resetn) begin
+        d_ff_0 <= 1'b0;
+        d_ff_1 <= 1'b0;
+        d_ff_2 <= 1'b0;
+        d_ff_3 <= 1'b0;
+    end else begin
+        d_ff_3 <= d_ff_2;
+        d_ff_2 <= d_ff_1;
+        d_ff_1 <= d_ff_0;
+        d_ff_0 <= in;
+    end
+end
+
+assign out = d_ff_3;
+```
+With this modification, the `TopModule` should properly handle the shift register and the mismatches should be resolved.

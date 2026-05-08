@@ -1,0 +1,115 @@
+The error messages indicate that the parameters `ITER_MAX`, `M`, and `N` are not found in the instantiated module `uut`. This suggests that these parameters have not been defined or properly declared in the `sqrt_newton_raphson_fixedpoint` module. 
+
+### Evaluation and Suggested Fixes
+
+1. **Parameter Declaration:**
+   - **Missing Parameters:** The parameters `N`, `M`, and `ITER_MAX` are expected by the testbench but are not found in the module.
+   - **Fix:** Declare the parameters `N`, `M`, and `ITER_MAX` in the `sqrt_newton_raphson_fixedpoint` module. Ensure that these parameters are used consistently throughout the module.
+
+2. **Replace `n` and `m`:**
+   - The module currently uses `n` and `m` as parameters for bit-width configuration.
+   - **Fix:** Replace `n` with `N` and `m` with `M` to match the parameters expected by the testbench.
+
+3. **Iteration Limit:**
+   - The parameter `ITER_MAX` should be used to control the number of iterations in the Newton-Raphson method instead of a hard-coded value.
+   - **Fix:** Use the `ITER_MAX` parameter in the convergence condition within the module.
+
+Here's how the module can be updated to incorporate these fixes:
+
+```verilog
+// Fixed-point division module for performing division with scaling
+module fixed_point_div #(parameter WIDTH = 32, parameter FRACTIONAL_BITS = 16) (
+    input [WIDTH-1:0] dividend,
+    input [WIDTH-1:0] divisor,
+    output reg [WIDTH-1:0] quotient
+);
+    always @(*) begin
+        // Perform fixed-point division
+        // Scale dividend by shifting left to maintain fractional precision
+        if (divisor != 0)
+            quotient = (dividend << FRACTIONAL_BITS) / divisor;
+        else
+            quotient = 0;  // Handle division by zero case
+    end
+endmodule
+
+// Main module for square root calculation using Newton-Raphson method
+module sqrt_newton_raphson_fixedpoint #(parameter N = 32, parameter M = 16, parameter ITER_MAX = 10) (
+    input clk,
+    input rst,
+    input start,
+    input [N-1:0] X,
+    output reg [N-1:0] sqrt_result,
+    output reg ready
+);
+
+    // Declare internal registers and wires
+    reg [N-1:0] X_reg;   // Step 2: Register to hold the input number
+    reg [N-1:0] y;       // Step 2: Register to hold the current estimate
+    reg [N-1:0] next_y;  // Step 2: Wire to calculate the next estimate
+    reg [1:0] state;     // Step 2: FSM state register
+    reg [7:0] iteration_count;  // Step 2: Iteration count register
+    wire [N-1:0] div_result;    // Step 2: Wire for division result
+    reg done;                   // Step 2: Done signal
+
+    // Instantiate the fixed-point division module
+    fixed_point_div #(N, M) u_div (
+        .dividend(X_reg),
+        .divisor(y),
+        .quotient(div_result)
+    );
+
+    // Define FSM states
+    localparam IDLE = 2'd0, CALC = 2'd1, DONE = 2'd2;
+
+    // FSM and control logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset logic
+            state <= IDLE;
+            ready <= 0;
+            sqrt_result <= 0;
+            X_reg <= 0;
+            y <= 0;
+            iteration_count <= 0;
+            done <= 0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    // Wait for start signal
+                    if (start) begin
+                        X_reg <= X;
+                        // Initial guess for y
+                        y <= (1 << (M/2));
+                        iteration_count <= 0;
+                        state <= CALC;
+                    end
+                    ready <= 0;
+                end
+
+                CALC: begin
+                    // Perform iterative calculation
+                    next_y <= (y + div_result) >> 1;
+                    y <= next_y;
+                    iteration_count <= iteration_count + 1;
+
+                    // Check for convergence
+                    if (iteration_count >= ITER_MAX || (next_y == y)) begin // Example convergence condition
+                        done <= 1;
+                        state <= DONE;
+                    end
+                end
+
+                DONE: begin
+                    // Output result
+                    sqrt_result <= y;
+                    ready <= 1;
+                    // Remain in DONE state until reset
+                end
+            endcase
+        end
+    end
+endmodule
+```
+
+These changes ensure that the module matches the testbench's expectations and uses the parameters effectively for flexible configuration.

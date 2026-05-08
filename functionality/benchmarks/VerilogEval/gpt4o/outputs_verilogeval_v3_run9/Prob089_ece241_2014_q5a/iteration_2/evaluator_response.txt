@@ -1,0 +1,112 @@
+Given the testbench output, there are still 200 mismatches in the output `z`, indicating that the current implementation of the 2's complement Moore state machine is not correctly producing the desired output. Let's evaluate the possible causes and suggest necessary fixes:
+
+### Error Evaluation:
+1. **High Number of Mismatches**: The significant number of mismatches suggests there might be a fundamental issue with how the state machine processes the input bits to generate the 2's complement.
+
+2. **State Machine Logic**:
+   - The logic for transitioning between states and the conditions for these transitions likely need revision. The current logic for handling the carry and transitioning between `INVERT` and `ADD_ONE` states may not be correctly addressing the requirements for a serial 2's complement operation.
+
+3. **Reset Behavior**:
+   - Ensure that the reset behavior is correctly initializing all necessary states and variables, particularly the `carry`, which is vital for the accurate addition of 1 in 2's complement.
+
+4. **2's Complement Logic**:
+   - The addition of 1 and handling carry propagation might not be correctly implemented. Ensure that the logic can handle continuous input sequences.
+
+### Suggestions for Fixes:
+
+1. **State Machine Revamp**:
+   - Re-evaluate the state transition conditions to ensure they correctly handle the inversion and addition of 1 for each bit in the input sequence. Consider additional states if necessary to handle bit-by-bit processing more effectively.
+
+2. **Carry Handling**:
+   - Carefully manage the `carry` across transitions to ensure proper addition. Ensure that the `carry` is correctly used and reset in each cycle.
+
+3. **Output Logic**:
+   - Ensure that the output logic accurately represents the 2's complement of the input sequence at each step. The output `z` should be based on the final bit processed in the current cycle.
+
+4. **Test Against Reference**:
+   - Use a known correct implementation as a reference for testing to ensure that each step in the process is verified against expected behavior.
+
+### Revised Code Approach:
+Here is an updated approach focusing on correcting state transitions and carry handling:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input x,
+    output reg z
+);
+
+// Define state parameters for the state machine
+parameter IDLE = 2'b00;
+parameter INVERT = 2'b01;
+parameter ADD_ONE = 2'b10;
+
+// Declare state registers for current and next state
+reg [1:0] current_state, next_state;
+
+// Declare a register to hold the carry for the ADD_ONE state
+reg carry;
+
+// State Transition Logic
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Reset Logic: Initialize state and output on asynchronous reset
+        current_state <= IDLE;
+        z <= 0;
+        carry <= 0; // Initialize carry to 0
+    end else begin
+        // Update the current state on clock edge
+        current_state <= next_state;
+    end
+end
+
+// Next State and Output Logic
+always @(*) begin
+    // Default assignments for next state and output
+    next_state = current_state;
+    z = 0;
+
+    case (current_state)
+        IDLE: begin
+            // Transition to INVERT state when reset is released
+            if (!areset) begin
+                next_state = INVERT;
+            end
+        end
+
+        INVERT: begin
+            // Output is the inverse of input
+            z = ~x;
+            // Transition to ADD_ONE if x is 0 and carry is not yet set
+            if (x == 0 && carry == 0) begin
+                next_state = ADD_ONE;
+                carry = 1; // Set carry to 1 for addition
+            end else if (x == 1) begin
+                carry = 0; // Reset carry if input is 1
+            end
+        end
+
+        ADD_ONE: begin
+            // Output is the inverted input plus carry
+            z = (~x) ^ carry;
+            // Update carry for the next cycle
+            carry = (~x) & carry;
+            // Transition back to INVERT state to continue processing
+            next_state = INVERT;
+        end
+
+        default: begin
+            // Default case to handle unexpected states
+            next_state = IDLE;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Summary:
+- This revision focuses on ensuring the state transitions and carry logic are correctly handling the inversion and addition required for 2's complement.
+- Carefully manage the state transitions and carry propagation to ensure accurate results for each input bit.
+- Test against a reference to verify correctness across different input sequences.

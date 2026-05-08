@@ -1,0 +1,84 @@
+Based on the simulation results and errors reported, it appears that there are 400 mismatches between the expected output and the actual output from the `TopModule`. The first mismatch occurs at time 40, which suggests an issue early in the reset or counter logic.
+
+### Possible Causes of Errors:
+
+1. **Reset Logic:**
+   - The asynchronous reset should reset the counter to `2'b01` as soon as `areset` goes high. The current implementation might not handle the asynchronous reset correctly due to the use of both `areset` and `clk` in the same always block. Asynchronous reset should be handled separately.
+
+2. **Counter Logic:**
+   - The counter logic is currently inside the `else` branch of the same always block as the reset logic. This might lead to issues where the counter does not properly update when `areset` is de-asserted. 
+
+3. **Output Assignment:**
+   - The assignment of `state` should reflect the counter value immediately after updating, rather than being in a separate always block.
+
+### Suggested Fixes:
+
+- **Separate Asynchronous Reset:**
+  - Handle the asynchronous reset in a separate `always` block with only `posedge areset` in its sensitivity list.
+
+- **Refactor Counter Logic:**
+  - Ensure that the counter logic updates properly and independently from the reset logic.
+
+- **Simplify Output Logic:**
+  - Directly assign `state` from the `counter` register without using an additional always block.
+
+Let's implement these fixes in the Verilog code.
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input train_valid,
+    input train_taken,
+    output reg [1:0] state
+);
+
+// Step 1: Define a register to hold the counter value
+reg [1:0] counter;
+
+// Step 2: Asynchronous Reset Logic
+always @(posedge areset) begin
+    // Substep 2a and 2b: Set counter to weakly not-taken (2'b01) when areset is high
+    counter <= 2'b01;
+end
+
+// Step 3: Counter Logic
+always @(posedge clk) begin
+    if (!areset) begin
+        if (train_valid) begin
+            // Substep 3a: Check if train_valid is high
+            if (train_taken) begin
+                // Substep 3b: Increment counter if train_taken is high, ensure max is 2'b11
+                if (counter < 2'b11) begin
+                    counter <= counter + 1'b1;
+                end
+            end else begin
+                // Substep 3c: Decrement counter if train_taken is low, ensure min is 2'b00
+                if (counter > 2'b00) begin
+                    counter <= counter - 1'b1;
+                end
+            end
+        end
+        // Substep 3d: If train_valid is low, do nothing and maintain the current value
+    end
+end
+
+// Step 4: Assign Output
+// Directly assign the value of counter to the output state
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        state <= 2'b01;
+    end else begin
+        state <= counter;
+    end
+end
+
+endmodule
+```
+
+### Explanation of Changes:
+- **Asynchronous Reset:** Moved to its own always block triggered only by `areset`.
+- **Counter Logic:** Simplified to ensure correct operation after reset.
+- **Output Assignment:** Combined with the reset logic to ensure `state` reflects the correct value immediately after reset.
+
+These changes should align the behavior of `TopModule` with the expected functionality. Re-run the simulation with these adjustments to verify correctness.

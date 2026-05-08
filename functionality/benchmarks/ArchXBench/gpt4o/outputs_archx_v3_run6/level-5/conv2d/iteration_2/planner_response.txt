@@ -1,0 +1,65 @@
+To implement the 2D Convolution (e.g., Gaussian Blur / Sobel) — Streaming Stencil Pipeline as described in the problem statement, we need to carefully plan the design and implementation steps. Here's a breakdown of the implementation plan for the `conv2d` module:
+
+### Parameters:
+
+1. **DATA_W**: Bit width of the input pixel.
+2. **IMG_WIDTH**: Image line length in pixels.
+3. **KERNEL_SIZE**: Odd kernel dimension ranging from 3 to 7.
+4. **GAIN_W**: Bit growth to prevent overflow.
+5. **COEFFS**: Flattened 2-D kernel coefficients.
+
+### Registers and Wires:
+
+1. **Line Buffers**: Array of shift registers or RAM to store `(KERNEL_SIZE-1)` lines of the image.
+2. **Pixel Shift Register**: To assemble the 2-D stencil window.
+3. **Convolution Accumulator**: Register for accumulating the dot-product result of the convolution.
+4. **Address Counters**: For managing the read/write operations to the line buffers.
+5. **Valid Signal Registers**: To manage the valid signal propagation through the pipeline.
+
+### Implementation Steps:
+
+#### Step 1: Module Declaration
+- Declare the `conv2d` module with input and output ports as specified.
+
+#### Step 2: Line Buffers
+- **Instantiate Line Buffers**:
+  - Create `(KERNEL_SIZE-1)` line buffers using shift-register FIFOs or single-port RAM.
+  - Each buffer should have a depth equal to `IMG_WIDTH`.
+  - Line buffers should store incoming pixel data and shift it to the next buffer.
+
+#### Step 3: Pixel Shift Register
+- **Assemble 2-D Window**:
+  - Use a shift register to collect pixels from the line buffers and the current input pixel to form a 2-D stencil window.
+  - The window should have dimensions `KERNEL_SIZE x KERNEL_SIZE`.
+
+#### Step 4: Convolution Calculation
+- **Matrix-Vector Dot Product**:
+  - Implement the dot product of the window and the kernel coefficients.
+  - Accumulate the results using a register with a bit width of `DATA_W + GAIN_W + ⌈log2(KERNEL_SIZE²)⌉`.
+
+#### Step 5: Valid Signal Management
+- **Propagate Valid Signal**:
+  - Use registers to delay the `valid_in` signal and synchronize it with the `pixel_out`.
+
+#### Step 6: Padding Management
+- **Handle Padding Options**:
+  - Implement zero-padding, replicate-padding, or mirror-padding by injecting appropriate values at the borders during the first and last `(KERNEL_SIZE-1)/2` lines and columns.
+
+#### Step 7: Output Logic
+- **Assign Outputs**:
+  - Assign the accumulated convolution result to `pixel_out`.
+  - Ensure `valid_out` is asserted when `pixel_out` is valid.
+
+#### Step 8: Reset Logic
+- **Synchronous Reset**:
+  - Implement logic to reset all registers and buffers on the rising edge of `rst`.
+
+#### Step 9: Parameterization and Configurability
+- **Ensure Parameterization**:
+  - Make sure that line buffer depths and shift register sizes are parameterized based on `IMG_WIDTH` and `KERNEL_SIZE`.
+
+#### Step 10: Testing and Verification
+- **Testbench Development**:
+  - Develop a testbench to verify the functionality of the `conv2d` module with different kernel sizes and image resolutions.
+
+By following these steps, you will be able to implement a robust and configurable 2D Convolution streaming stencil pipeline. Each step should be implemented with attention to detail, especially concerning the handling of the line buffers and stencil window assembly.

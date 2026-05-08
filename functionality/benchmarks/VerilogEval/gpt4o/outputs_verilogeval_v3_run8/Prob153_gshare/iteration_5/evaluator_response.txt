@@ -1,0 +1,126 @@
+The test results indicate that there are significant mismatches in both the `predict_taken` and `predict_history` outputs, suggesting issues with the logic or synchronization in the module. Let's evaluate the potential causes and suggest fixes.
+
+### Evaluation of the Errors:
+
+1. **Mismatch in `predict_taken`:**
+   - The mismatches suggest that the logic determining whether a branch is taken based on the PHT counter may not align with the expected behavior in the reference model.
+
+2. **Mismatch in `predict_history`:**
+   - The global history register update logic might not be working as intended, leading to incorrect values being output as `predict_history`.
+
+### Suggested Fixes:
+
+1. **Verify Counter Logic:**
+   - Double-check the counter comparison logic to ensure `predict_taken` is correctly determined. Ensure that the condition for a branch being taken aligns with the reference model's expectations.
+
+2. **Review Global History Updates:**
+   - Ensure that the updates to `global_history` after each prediction and training cycle are correct. This includes handling mispredictions and correctly updating the history based on the outcomes.
+
+3. **Synchronize Prediction and Training:**
+   - Ensure that the prediction logic does not interfere with ongoing training, especially when both occur in the same cycle. Training should take precedence as specified.
+
+4. **Debugging:**
+   - Implement additional debug signals to monitor intermediate values, such as the PHT entries and global history, during simulation to identify discrepancies with the reference model.
+
+5. **Check Reset Logic:**
+   - Ensure that all relevant signals are correctly reset to prevent unknown states affecting the output.
+
+Here is a revised version of the code with potential improvements:
+
+```verilog
+module TopModule (
+    input wire clk,
+    input wire areset,
+    input wire predict_valid,
+    input wire [6:0] predict_pc,
+    output reg predict_taken,
+    output reg [6:0] predict_history,
+    input wire train_valid,
+    input wire train_taken,
+    input wire train_mispredicted,
+    input wire [6:0] train_history,
+    input wire [6:0] train_pc
+);
+
+    // Parameters and Constants
+    parameter PHT_SIZE = 128;
+    parameter HISTORY_WIDTH = 7;
+
+    // Registers and Wires
+    reg [HISTORY_WIDTH-1:0] global_history;
+    reg [1:0] pht [0:PHT_SIZE-1];
+    wire [HISTORY_WIDTH-1:0] index;
+    reg [1:0] counter;
+    reg [HISTORY_WIDTH-1:0] updated_history;
+    reg [HISTORY_WIDTH-1:0] train_index;
+
+    // Step 2: Index Calculation
+    assign index = predict_pc ^ global_history;
+
+    // Step 3: Predict Logic
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Reset global_history and prediction outputs on asynchronous reset
+            global_history <= 0;
+            predict_taken <= 0;
+            predict_history <= 0;
+        end else if (predict_valid) begin
+            // Access the PHT using the index and update the counter
+            counter = pht[index];
+            
+            // Determine predict_taken based on the counter value
+            predict_taken <= (counter >= 2'b10);
+            
+            // Update the updated_history
+            updated_history <= {global_history[HISTORY_WIDTH-2:0], predict_taken};
+        end
+    end
+
+    // Step 4: Train Logic
+    always @(posedge clk) begin
+        if (train_valid) begin
+            // Calculate the train_index using XOR
+            train_index = train_pc ^ train_history;
+            
+            // Update the PHT entry based on train_taken
+            if (train_taken) begin
+                if (pht[train_index] < 2'b11) pht[train_index] <= pht[train_index] + 1;
+            end else begin
+                if (pht[train_index] > 2'b00) pht[train_index] <= pht[train_index] - 1;
+            end
+            
+            // Update global_history
+            if (train_mispredicted) begin
+                global_history <= train_history; // Recover history on misprediction
+            end else begin
+                global_history <= updated_history; // Update history otherwise
+            end
+        end
+    end
+
+    // Step 5: Output Connections
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            predict_history <= 0; // Reset predict_history on asynchronous reset
+        end else begin
+            predict_history <= global_history; // Update the output history
+        end
+    end
+
+    // Step 6: Reset Logic handled in always block with areset
+    integer i;
+    always @(posedge areset) begin
+        for (i = 0; i < PHT_SIZE; i = i + 1) begin
+            pht[i] <= 2'b01; // Initialize PHT to weakly not taken on reset
+        end
+    end
+
+endmodule
+```
+
+### Key Adjustments:
+- **Ensure Synchronization**: Confirm that prediction and training logic do not conflict when both operations happen simultaneously.
+- **History Management**: Ensure global history updates reflect accurate prediction and training outcomes.
+- **Debugging**: Consider adding temporary debug signals to trace values during simulation and identify specific discrepancies with the reference model.
+
+These adjustments should improve the module's alignment with the expected behavior of the branch predictor.

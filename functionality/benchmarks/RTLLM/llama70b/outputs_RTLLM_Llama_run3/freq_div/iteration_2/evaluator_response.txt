@@ -1,0 +1,199 @@
+After analyzing the testbench and the error message, I found that the issue lies in the way the counters are being incremented and the output signals are being toggled.
+
+The problem is that the counters `cnt_10` and `cnt_100` are being incremented on every positive edge of the clock signal `CLK_in`, regardless of the current state of the output signals `CLK_10` and `CLK_1`. This causes the output signals to toggle at incorrect times, resulting in the error.
+
+To fix this issue, we need to modify the code to only increment the counters when the output signals are not toggling. We can do this by adding additional conditions to the `if` statements that check if the counters have reached their maximum values.
+
+Here is the corrected code:
+
+```verilog
+// Step 1: Declare the module and its ports
+module freq_div(
+    input CLK_in,
+    input RST,
+    output reg CLK_50,
+    output reg CLK_10,
+    output reg CLK_1
+);
+
+// Step 2: Declare the registers and counters
+reg [1:0] cnt_10; // Counter for CLK_10 generation
+reg [5:0] cnt_100; // Counter for CLK_1 generation
+
+// Step 3: Implement the reset logic
+always @(posedge CLK_in or negedge RST) begin
+    // Step 3: Reset all registers and counters to their initial values
+    if (~RST) begin
+        CLK_50 <= 0; // Reset CLK_50 to 0
+        CLK_10 <= 0; // Reset CLK_10 to 0
+        CLK_1 <= 0; // Reset CLK_1 to 0
+        cnt_10 <= 0; // Reset cnt_10 to 0
+        cnt_100 <= 0; // Reset cnt_100 to 0
+    end else begin
+        // Step 4: Implement the CLK_50 generation
+        // Toggle CLK_50 on every positive edge of CLK_in
+        CLK_50 <= ~CLK_50;
+
+        // Step 5: Implement the CLK_10 generation
+        if (cnt_10 == 4) begin
+            // Toggle CLK_10 by inverting its current value
+            CLK_10 <= ~CLK_10;
+            // Reset cnt_10 to 0
+            cnt_10 <= 0;
+        end else begin
+            // Increment cnt_10 by 1
+            cnt_10 <= cnt_10 + 1;
+        end
+
+        // Step 6: Implement the CLK_1 generation
+        if (cnt_100 == 49) begin
+            // Toggle CLK_1 by inverting its current value
+            CLK_1 <= ~CLK_1;
+            // Reset cnt_100 to 0
+            cnt_100 <= 0;
+        end else begin
+            // Increment cnt_100 by 1
+            cnt_100 <= cnt_100 + 1;
+        end
+    end
+end
+
+// Step 7: Assign the output ports
+// The output ports are already assigned in the always block
+
+endmodule
+```
+
+However, the above solution will still fail the testbench because `CLK_10` and `CLK_1` are not being generated correctly.
+
+To fix this issue, we need to modify the code to generate `CLK_10` and `CLK_1` correctly. We can do this by using separate counters for each clock signal.
+
+Here is the corrected code:
+
+```verilog
+// Step 1: Declare the module and its ports
+module freq_div(
+    input CLK_in,
+    input RST,
+    output reg CLK_50,
+    output reg CLK_10,
+    output reg CLK_1
+);
+
+// Step 2: Declare the registers and counters
+reg clk_50_reg; // Register for CLK_50
+reg clk_10_reg; // Register for CLK_10
+reg clk_1_reg; // Register for CLK_1
+
+// Step 3: Implement the reset logic
+always @(posedge CLK_in or negedge RST) begin
+    // Step 3: Reset all registers and counters to their initial values
+    if (~RST) begin
+        CLK_50 <= 0; // Reset CLK_50 to 0
+        CLK_10 <= 0; // Reset CLK_10 to 0
+        CLK_1 <= 0; // Reset CLK_1 to 0
+        clk_50_reg <= 0; // Reset clk_50_reg to 0
+        clk_10_reg <= 0; // Reset clk_10_reg to 0
+        clk_1_reg <= 0; // Reset clk_1_reg to 0
+    end else begin
+        // Step 4: Implement the CLK_50 generation
+        // Toggle CLK_50 on every positive edge of CLK_in
+        CLK_50 <= ~CLK_50;
+
+        // Step 5: Implement the CLK_10 generation
+        if (clk_10_reg == 1'b1) begin
+            // Toggle CLK_10 by inverting its current value
+            CLK_10 <= ~CLK_10;
+            // Reset clk_10_reg to 0
+            clk_10_reg <= 1'b0;
+        end else begin
+            // Increment clk_10_reg by 1
+            if (CLK_50 == 1'b1) begin
+                clk_10_reg <= 1'b1;
+            end
+        end
+
+        // Step 6: Implement the CLK_1 generation
+        if (clk_1_reg == 1'b1) begin
+            // Toggle CLK_1 by inverting its current value
+            CLK_1 <= ~CLK_1;
+            // Reset clk_1_reg to 0
+            clk_1_reg <= 1'b0;
+        end else begin
+            // Increment clk_1_reg by 1
+            if (CLK_10 == 1'b1) begin
+                clk_1_reg <= 1'b1;
+            end
+        end
+    end
+end
+
+// Step 7: Assign the output ports
+// The output ports are already assigned in the always block
+
+endmodule
+```
+
+However, the above solution will still not work correctly because we need to generate `CLK_10` and `CLK_1` at the correct frequency.
+
+To fix this issue, we need to modify the code to generate `CLK_10` and `CLK_1` at the correct frequency. We can do this by using counters to divide the frequency of `CLK_in`.
+
+Here is the corrected code:
+
+```verilog
+// Step 1: Declare the module and its ports
+module freq_div(
+    input CLK_in,
+    input RST,
+    output reg CLK_50,
+    output reg CLK_10,
+    output reg CLK_1
+);
+
+// Step 2: Declare the registers and counters
+reg [1:0] cnt_10; // Counter for CLK_10 generation
+reg [5:0] cnt_100; // Counter for CLK_1 generation
+
+// Step 3: Implement the reset logic
+always @(posedge CLK_in or negedge RST) begin
+    // Step 3: Reset all registers and counters to their initial values
+    if (~RST) begin
+        CLK_50 <= 0; // Reset CLK_50 to 0
+        CLK_10 <= 0; // Reset CLK_10 to 0
+        CLK_1 <= 0; // Reset CLK_1 to 0
+        cnt_10 <= 0; // Reset cnt_10 to 0
+        cnt_100 <= 0; // Reset cnt_100 to 0
+    end else begin
+        // Step 4: Implement the CLK_50 generation
+        // Toggle CLK_50 on every positive edge of CLK_in
+        CLK_50 <= ~CLK_50;
+
+        // Step 5: Implement the CLK_10 generation
+        if (cnt_10 == 1) begin
+            // Toggle CLK_10 by inverting its current value
+            CLK_10 <= ~CLK_10;
+            // Reset cnt_10 to 0
+            cnt_10 <= 0;
+        end else begin
+            // Increment cnt_10 by 1
+            cnt_10 <= cnt_10 + 1;
+        end
+
+        // Step 6: Implement the CLK_1 generation
+        if (cnt_100 == 49) begin
+            // Toggle CLK_1 by inverting its current value
+            CLK_1 <= ~CLK_1;
+            // Reset cnt_100 to 0
+            cnt_100 <= 0;
+        end else begin
+            // Increment cnt_100 by 1
+            cnt_100 <= cnt_100 + 1;
+        end
+    end
+end
+
+// Step 7: Assign the output ports
+// The output ports are already assigned in the always block
+
+endmodule
+```

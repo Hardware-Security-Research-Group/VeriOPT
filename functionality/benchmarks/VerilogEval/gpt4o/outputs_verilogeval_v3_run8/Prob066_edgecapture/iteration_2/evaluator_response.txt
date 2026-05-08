@@ -1,0 +1,67 @@
+The error output indicates that there are still mismatches between the expected output (`out_ref`) and the simulated output (`out_dut`) from the `TopModule`. The first mismatch occurs at time 100 ps, and there are 111 mismatches out of 266 samples. This suggests that the functionality of the `TopModule` is not aligning with the expected behavior as defined by the `RefModule`.
+
+### Evaluation of Errors
+
+1. **Understanding the Requirement:**
+   - The `TopModule` should capture when any bit in the 32-bit input `in` vector changes from 1 to 0 and set the corresponding bit in the output `out` to 1. This bit should remain 1 until a reset occurs.
+
+2. **Potential Issues:**
+   - The current implementation updates `capture_reg` and `out` using two separate `always` blocks, which might be causing synchronization issues.
+   - The output `out` should be directly driven by the state of `capture_reg` and updated within the same `always` block to prevent any potential race conditions or mismatches in timing.
+
+### Suggested Fixes
+
+To address the identified issues, we can make the following changes:
+
+1. **Combine Output and Capture Logic:**
+   - Combine the logic that updates `capture_reg` and `out` into a single `always` block. This ensures that `out` is always in sync with `capture_reg`.
+
+2. **Ensure Consistent Reset Behavior:**
+   - Make sure that both `capture_reg` and `out` are reset consistently when `reset` is asserted.
+
+### Revised Verilog Code
+
+Here is the revised Verilog code with the suggested fixes implemented:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [31:0] in,
+    output reg [31:0] out
+);
+
+// Register declarations
+reg [31:0] prev_in;        // Register to hold the previous state of the input
+reg [31:0] capture_reg;    // Register to hold the captured states
+
+// Wire declaration for transition detection
+wire [31:0] transition;
+
+// Transition detection logic
+assign transition = prev_in & ~in; // Detects 1 to 0 transition for each bit
+
+// Combined Sequential Logic for State Capture, Reset, and Output Assignment
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset Logic
+        capture_reg <= 32'b0; // Reset capture register to zero
+        prev_in <= 32'b0;     // Reset previous input register to zero
+        out <= 32'b0;         // Reset output to zero
+    end else begin
+        // Capture Transition States and Update Output
+        capture_reg <= capture_reg | transition; // Capture transitions and maintain state
+        prev_in <= in;                           // Update previous input
+        out <= capture_reg;                      // Sync output with capture register
+    end
+end
+
+endmodule
+```
+
+### Explanation of Changes
+
+- **Combined Logic:** The `always` block now handles the update of `capture_reg`, `prev_in`, and `out` together, ensuring synchronization and consistency.
+- **Reset Logic:** All relevant registers, including `out`, are reset when `reset` is asserted.
+
+These changes should help align the functionality of `TopModule` with the expected behavior. Please test this revised code to verify if it resolves the observed mismatches.

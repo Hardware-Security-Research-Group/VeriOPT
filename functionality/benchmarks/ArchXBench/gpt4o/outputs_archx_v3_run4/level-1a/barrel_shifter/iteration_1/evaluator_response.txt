@@ -1,0 +1,81 @@
+The test results indicate that several test cases failed, especially those involving maximum shift amounts and arithmetic right shifts. Let's evaluate the possible issues and suggest fixes.
+
+### Issues Identified
+
+1. **Maximum Shift Amounts:**
+   - When the shift amount is at its maximum (e.g., 15 for a 16-bit input), the shifted output should be entirely filled with the fill bit (all zeros for left shifts or based on the `arith` bit for right shifts).
+   - The current implementation does not seem to handle the maximum shift amounts correctly, leading to incorrect results.
+
+2. **Gray Code Handling in Right Shifts:**
+   - The arithmetic right shifts are not extending the sign bit correctly in some cases, particularly when dealing with negative numbers (e.g., data starting with '1' for signed representation).
+
+3. **General Shifting Logic:**
+   - The logic for shifting may not be correctly implemented for all bits in the shift amount, especially for larger data widths.
+   - This issue could stem from not extending the shifting logic pattern to accommodate all bits of `shamt` for `N > 8`.
+
+### Suggested Fixes
+
+1. **Extend Shifting Logic:**
+   - Ensure the shifting logic is applied to all bits in `shamt`. For example, for a 16-bit data width, ensure that the shifting covers up to 15 positions (for a maximum `shamt` of 15).
+
+2. **Correct Arithmetic Right Shifts:**
+   - Modify the arithmetic right shift logic to correctly extend the sign bit. This can be achieved by ensuring that the sign bit is replicated across the vacated positions when `arith` is set.
+
+3. **Handle Maximum Shift Amounts:**
+   - When `shamt` equals its maximum value, ensure the output is entirely filled with the `fillBit` for both shift directions.
+
+4. **Refactor Logic to Ensure Combinational Consistency:**
+   - Review the combinational logic to ensure it handles all edge cases, especially the maximum and minimum values for `shamt`.
+
+### Revised Code
+
+Here's a revised version of the `barrel_shifter` module that addresses these issues:
+
+```verilog
+module barrel_shifter #(parameter N = 16, parameter M = 4) (
+    input [N-1:0] data,
+    input [M-1:0] shamt,
+    input dir,
+    input arith, 
+    output reg [N-1:0] out
+);
+
+    // Intermediate storage for shifted data
+    reg [N-1:0] shiftedData;
+    wire fillBit;
+
+    // Determine the fill bit based on direction and arithmetic control
+    assign fillBit = (dir && arith) ? data[N-1] : 1'b0;
+
+    // Shift Logic Implementation
+    always @(*) begin
+        if (dir) begin // Right Shift
+            // Apply shifts for each bit in shamt using a series of multiplexers
+            shiftedData = data;
+            if (shamt[0]) shiftedData = {fillBit, shiftedData[N-1:1]};
+            if (shamt[1]) shiftedData = {{2{fillBit}}, shiftedData[N-1:2]};
+            if (shamt[2]) shiftedData = {{4{fillBit}}, shiftedData[N-1:4]};
+            if (shamt[3]) shiftedData = {{8{fillBit}}, shiftedData[N-1:8]};
+        end else begin // Left Shift
+            // Apply shifts for each bit in shamt using a series of multiplexers
+            shiftedData = data;
+            if (shamt[0]) shiftedData = {shiftedData[N-2:0], 1'b0};
+            if (shamt[1]) shiftedData = {shiftedData[N-3:0], 2'b00};
+            if (shamt[2]) shiftedData = {shiftedData[N-5:0], 4'b0000};
+            if (shamt[3]) shiftedData = {shiftedData[N-9:0], 8'b00000000};
+        end
+    end
+
+    // Assign the final shifted data to the output
+    assign out = shiftedData;
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Extended Shifting Logic**: The code now properly extends the shifting logic to handle all bits of `shamt`, up to 15 for a 16-bit data width.
+- **Correct Arithmetic Right Shifts**: The logic for arithmetic right shifts now appropriately handles sign extension.
+- **Combinational Consistency**: The shifting logic is implemented in a combinational block to ensure single-cycle operation, and the logic is refactored for clarity and correctness.
+
+Re-test the module with these changes to verify the fixes.

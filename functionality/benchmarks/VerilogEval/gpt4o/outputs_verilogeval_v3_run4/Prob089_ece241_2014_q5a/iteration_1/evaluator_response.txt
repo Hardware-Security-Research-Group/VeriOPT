@@ -1,0 +1,71 @@
+Based on the error report, it seems that there are significant mismatches between the output of the `TopModule` and the expected output from the `RefModule`. The first mismatch occurs very early in the simulation, indicating a fundamental issue with the logic or state transitions. Let's evaluate the possible causes and suggest fixes.
+
+### Potential Issues and Fixes:
+
+1. **State Transition Logic:**
+   - The current implementation transitions from the `COMPLEMENT` state to the `DONE` state immediately after processing one bit. This is likely incorrect because the 2's complement operation is not completed in one cycle for arbitrary length input sequences.
+   - **Fix:** Modify the state transition logic to handle continuous input streams without prematurely transitioning to the `DONE` state. The state machine should remain in the `COMPLEMENT` state to process each bit and only move to `DONE` or `IDLE` based on specific conditions (like when the input stream ends).
+
+2. **Output Logic:**
+   - The output logic should reflect the accumulated 2's complement calculation over the entire input sequence. The current implementation only processes single bits.
+   - **Fix:** Maintain the `carry` state across multiple cycles and ensure the output `z` reflects the cumulative result of the 2's complement operation for all input bits processed.
+
+3. **Reset Logic:**
+   - Ensure that the asynchronous reset logic correctly initializes all relevant registers and does not interfere with regular operation.
+   - **Fix:** Confirm that all registers used in the operation, including `carry` and the state, are properly reset and that the reset condition does not inadvertently influence the output logic.
+
+### Revised Logic for Continuous Input:
+
+- Modify the state transition and output logic to accommodate continuous input streams.
+- Ensure that the state machine correctly processes each bit in sequence, updating the `carry` and output as necessary.
+
+### Updated Verilog Code:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,  // Asynchronous reset
+    input x,       // Input bit stream
+    output reg z   // Output bit stream
+);
+
+    // Define state encoding
+    localparam IDLE = 2'b00;
+    localparam COMPLEMENT = 2'b01;
+
+    // State register
+    reg [1:0] state;
+    // Carry register for 2's complement calculation
+    reg carry;
+
+    // Step 3: State Transition Logic
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // On reset, go to IDLE state and initialize carry
+            state <= IDLE;
+            carry <= 1'b0;
+            z <= 1'b0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    // Transition to COMPLEMENT state when reset is released
+                    state <= COMPLEMENT;
+                end
+
+                COMPLEMENT: begin
+                    // Compute 2's complement of the input bit 'x'
+                    z <= x ^ carry;
+                    // Update carry for next bit
+                    carry <= carry | x;
+                end
+                
+                default: state <= IDLE;
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Summary:
+The key changes involve ensuring the state machine remains in the `COMPLEMENT` state to process each bit of the input sequence and correctly update the carry and output. The module should only reset and start over when explicitly required by the reset signal. The above logic attempts to correct these issues by refining the state transition and output logic for continuous input processing.

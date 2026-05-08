@@ -1,0 +1,59 @@
+To implement the `fp_bandpass_fir_streaming` module, the task involves designing a parameterizable streaming hardware accelerator to perform band-pass FIR filtering on 32-bit IEEE-754 single-precision floating-point numbers. Here's a detailed plan outlining the necessary registers, wires, states, and parameters, as well as a list of implementation steps:
+
+### Parameters, Registers, and Wires
+
+#### Parameters:
+- `TAP_CNT`: Number of taps, odd number configurable from 31 to 255 (default 63).
+- `PIPE_DEPTH`: Pipeline depth for each multiply/add operation (default 2).
+
+#### Registers and Wires:
+- `sample_shift_reg [0:TAP_CNT-1]`: Shift register to store the latest TAP_CNT samples.
+- `coeffs_mem [0:TAP_CNT-1]`: Memory to store preloaded band-pass FIR coefficients.
+- `product [0:TAP_CNT-1]`: Array to store the product of each sample and coefficient.
+- `accum`: Accumulator for the sum of all products.
+- `valid_pipeline [0:TAP_CNT-1]`: Pipeline for valid signal synchronization.
+- `data_pipeline [0:TAP_CNT-1]`: Pipeline for data synchronization.
+- `valid_out_reg`: Register for output valid signal.
+- `data_out_reg`: Register for output data.
+- `reset_counter`: Counter to manage zero-extension for initial TAP_CNT-1 cycles.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+- Declare the module `fp_bandpass_fir` with input and output ports as specified.
+
+#### Step 2: Shift Register Initialization
+- Initialize the `sample_shift_reg` to store incoming samples.
+- Implement logic to shift in new samples at each clock cycle, ensuring older samples are shifted out.
+
+#### Step 3: Coefficient Memory
+- Instantiate the `coeffs_mem` to store preloaded band-pass FIR coefficients.
+- Allow for potential runtime updates if optional feature is implemented.
+
+#### Step 4: Multiply-Accumulate Pipeline
+- For each tap (0 to TAP_CNT-1):
+  - Multiply `sample_shift_reg[i]` by `coeffs_mem[i]` using a pipelined IEEE-754 multiplier.
+  - Store the result in the `product[i]` array.
+- Use a pipelined tree of IEEE-754 adders to accumulate the products into `accum`.
+
+#### Step 5: Pipelining and Zero-Extension
+- Implement a pipeline to handle valid signal synchronization with `valid_pipeline`.
+- Use a pipeline for data with `data_pipeline`.
+- Implement zero-extension for the first TAP_CNT-1 cycles after reset using a `reset_counter`.
+
+#### Step 6: Valid Signal and Output Data
+- Set `valid_out_reg` to high once the pipeline is filled with enough samples.
+- Assign `accum` to `data_out_reg` for outputting the result.
+
+#### Step 7: IEEE-754 Compliance
+- Ensure all arithmetic operations (multipliers and adders) comply with IEEE-754 standards.
+
+#### Step 8: Optional Feature Implementation (if chosen)
+- Implement a runtime coefficient update bus for dynamic band adjustments.
+- Implement the UNITY_GAIN mode to bypass the filter via a parameter or control bit.
+
+#### Step 9: Reset Logic
+- Implement synchronous reset logic to initialize registers, counters, and pipelines.
+
+### Conclusion
+By following these implementation steps, the `fp_bandpass_fir_streaming` module should efficiently handle streaming band-pass FIR filtering while adhering to the specified constraints and performance expectations.

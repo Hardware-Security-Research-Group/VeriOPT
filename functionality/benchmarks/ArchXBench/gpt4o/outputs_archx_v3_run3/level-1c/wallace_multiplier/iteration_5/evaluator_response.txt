@@ -1,0 +1,139 @@
+The error messages indicate two key issues: multiple drivers for the `carry` net and non-constant indexing for the `sum` and `carry` arrays. Let's evaluate these issues and suggest fixes:
+
+### Evaluation and Suggested Fixes
+
+1. **Multiple Drivers for `carry`:**
+   - **Evaluation:** The error "Unresolved net/uwire carry cannot have multiple drivers" suggests that the `carry` array is being driven by multiple assignments, possibly due to the use of both `assign` statements and procedural assignments.
+   - **Fix:** Ensure that `carry` (and `sum`) are consistently driven by either continuous assignments (`assign`) or procedural assignments (e.g., `always` blocks), but not both. Convert the logic to use only procedural assignments if necessary.
+
+2. **Non-Constant Indexing for Arrays:**
+   - **Evaluation:** The error about non-constant array indices indicates that the synthesis tool cannot resolve the loop variables as constants within the current context.
+   - **Fix:** Ensure that all array accesses use constant indices, or refactor the logic to ensure loop variables are resolved correctly. Use `for` loops within `always` blocks where necessary, ensuring that the indices are constant during the synthesis process.
+
+### Plan for Implementation:
+
+- **Consistent Driving of `carry` and `sum`:**
+  - Use only procedural assignments to drive `carry` and `sum` within an `always` block. Avoid mixing `assign` statements with procedural logic.
+
+- **Refactor Indexing Logic:**
+  - Use `always` blocks with `for` loops to ensure indices are constant within the synthesis tool's context.
+
+Let's implement these fixes in the Verilog code:
+
+```verilog
+module wallace_tree_mult #(
+    parameter WIDTH = 8  // Operand bit width (default: 8)
+) (
+    input [WIDTH-1:0] A,  // Operand A
+    input [WIDTH-1:0] B,  // Operand B
+    output [2*WIDTH-1:0] Y  // Product output
+);
+
+    // Step 1: Partial Product Generation
+    // Generate partial products for each bit of the multiplicand and multiplier
+    wire [WIDTH-1:0] partial_products[WIDTH-1:0];
+    genvar i, j;
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : PP_GEN
+            for (j = 0; j < WIDTH; j = j + 1) begin : BIT_GEN
+                assign partial_products[i][j] = A[i] & B[j];
+            end
+        end
+    endgenerate
+
+    // Step 2: Reduction using Carry-Save Adders (CSA)
+    // Group partial products into columns and reduce them using full and half adders
+    reg [2*WIDTH-1:0] sum[WIDTH:0];  // Sum of each CSA stage
+    reg [2*WIDTH-1:0] carry[WIDTH:0];  // Carry of each CSA stage
+
+    // Initialize sum and carry arrays
+    initial begin
+        integer k;
+        for (k = 0; k <= WIDTH; k = k + 1) begin
+            sum[k] = 0;
+            carry[k] = 0;
+        end
+    end
+
+    // Reduction logic using procedural assignments
+    always @(*) begin
+        integer stage, bit;
+        for (stage = 0; stage < WIDTH; stage = stage + 1) begin
+            for (bit = 0; bit < 2*WIDTH; bit = bit + 1) begin
+                if (bit < WIDTH) begin
+                    // Use full adders for valid bit positions
+                    full_adder FA (
+                        .a(sum[stage][bit]),
+                        .b(carry[stage][bit]),
+                        .c(partial_products[bit][stage]),
+                        .sum(sum[stage+1][bit]),
+                        .carry(carry[stage+1][bit+1])
+                    );
+                end else begin
+                    // Propagate existing values for out-of-bound indices
+                    sum[stage+1][bit] = sum[stage][bit];
+                    carry[stage+1][bit] = carry[stage][bit];
+                end
+            end
+        end
+    end
+
+    // Step 3: Final Addition using Carry-Propagate Adder (CPA)
+    // Use a ripple carry adder to sum the final two rows
+    wire [2*WIDTH-1:0] final_sum;
+    wire carry_out;
+    ripple_carry_adder #(2*WIDTH) CPA (
+        .a(sum[WIDTH]),
+        .b(carry[WIDTH]),
+        .cin(1'b0),  // Fix: Explicitly specify cin as 1-bit
+        .sum(final_sum),
+        .cout(carry_out)
+    );
+
+    // Assign the final product to the output
+    assign Y = final_sum;
+
+endmodule
+
+// Full Adder Module
+module full_adder (
+    input a,    // First bit input
+    input b,    // Second bit input
+    input c,    // Third bit input (carry-in)
+    output sum, // Sum output
+    output carry // Carry output
+);
+    assign sum = a ^ b ^ c;
+    assign carry = (a & b) | (b & c) | (c & a);
+endmodule
+
+// Ripple Carry Adder Module
+module ripple_carry_adder #(parameter WIDTH = 8) (
+    input [WIDTH-1:0] a,  // First operand
+    input [WIDTH-1:0] b,  // Second operand
+    input cin,            // Carry-in
+    output [WIDTH-1:0] sum, // Sum output
+    output cout           // Carry-out
+);
+    wire [WIDTH:0] carry;
+    assign carry[0] = cin;
+
+    genvar i;
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : RCA_GEN
+            full_adder FA (
+                .a(a[i]),
+                .b(b[i]),
+                .c(carry[i]),
+                .sum(sum[i]),
+                .carry(carry[i+1])
+            );
+        end
+    endgenerate
+    assign cout = carry[WIDTH];
+endmodule
+```
+
+### Key Fixes Implemented:
+- **Consistent Driving of `carry` and `sum`:** Converted to use only procedural assignments within an `always` block to avoid multiple driver issues.
+- **Constant Indexing for Arrays:** Refactored the logic to use procedural loops with constant indices to resolve non-constant indexing errors.

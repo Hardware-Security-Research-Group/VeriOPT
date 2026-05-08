@@ -1,0 +1,94 @@
+The simulation output indicates that there are mismatches in the `done` signal 151 times out of 400 samples, with the first mismatch occurring at time 210 ps. This suggests that the `TopModule` is not correctly signaling the `done` output in synchronization with the expected behavior defined by the `RefModule`.
+
+Here are some possible issues and suggestions for fixes:
+
+1. **State Transition Timing:**
+   - The FSM transitions may not be correctly aligned with the expected timing. Specifically, the `done` signal should be asserted exactly one cycle after the third byte is detected.
+
+2. **Addressing the `done` Signal Assertion:**
+   - Ensure the `done` signal is asserted correctly in the cycle immediately after the `BYTE_3` state and reset in the following cycle.
+   - Consider adding a delay mechanism that ensures `done` is only asserted for one clock cycle.
+
+3. **Reset Behavior:**
+   - Verify that the reset logic is correctly implemented and that the `done` signal resets properly with the `reset` signal.
+
+4. **Edge Cases:**
+   - Make sure that the FSM handles edge cases where transitions might not reset the `done` signal appropriately.
+
+### Suggested Fixes:
+
+We'll adjust the output logic to ensure the `done` signal is correctly asserted and de-asserted. Below are the changes to implement:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+    // State Declaration
+    typedef enum logic [1:0] {
+        IDLE = 2'b00,   // Waiting for the first byte with in[3]=1
+        BYTE_1 = 2'b01, // First byte detected
+        BYTE_2 = 2'b10, // Second byte detected
+        BYTE_3 = 2'b11  // Third byte detected, message complete
+    } state_t;
+
+    // Register Declaration
+    state_t state;
+    reg assert_done; // Intermediate signal to control done assertion
+
+    // State Transition Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset condition: Set state to IDLE and clear signals
+            state <= IDLE;
+            done <= 1'b0;
+            assert_done <= 1'b0;
+        end else begin
+            // State Transitions
+            case (state)
+                IDLE: begin
+                    // Wait for the first byte with in[3]=1
+                    if (in[3] == 1'b1) begin
+                        state <= BYTE_1;
+                    end
+                end
+                BYTE_1: begin
+                    // Transition to BYTE_2 unconditionally
+                    state <= BYTE_2;
+                end
+                BYTE_2: begin
+                    // Transition to BYTE_3 unconditionally
+                    state <= BYTE_3;
+                end
+                BYTE_3: begin
+                    // Signal done and return to IDLE
+                    assert_done <= 1'b1;
+                    state <= IDLE;
+                end
+            endcase
+        end
+    end
+
+    // Output Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            done <= 1'b0;
+        end else begin
+            // Set done based on assert_done, then immediately clear it
+            done <= assert_done;
+            assert_done <= 1'b0;
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fix:
+1. Introduced an intermediate register `assert_done` to manage the `done` signal assertion.
+2. Set `assert_done` in the `BYTE_3` state and used it to control the `done` signal in the subsequent cycle.
+3. Ensured that `assert_done` is cleared in every cycle to prevent continuous assertion of `done`.
+
+These adjustments should help align the `done` signal with the expected behavior from the testbench. Make sure to verify the changes against the testbench to confirm that the mismatches are resolved.

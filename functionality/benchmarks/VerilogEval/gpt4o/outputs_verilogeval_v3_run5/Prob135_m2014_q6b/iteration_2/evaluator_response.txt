@@ -1,0 +1,113 @@
+The error message indicates that the `reset_n` signal is being used in the `TopModule`, but it is not defined or connected in the testbench. This suggests that the reset logic was added without providing the necessary input port for the reset signal. Additionally, the `clk` signal is also not connected in the testbench, which is another potential issue.
+
+### Suggested Fixes:
+
+1. **Add Reset and Clock Ports:**
+   - Add input ports for `clk` and `reset_n` in the `TopModule` to accommodate the clock and reset signals.
+
+2. **Modify the Testbench:**
+   - Update the instantiation of `TopModule` in the testbench to connect the `clk` and `reset_n` signals accordingly.
+
+### Revised Implementation:
+
+Add input ports for `clk` and `reset_n` to the `TopModule`.
+
+```verilog
+module TopModule (
+    input clk,          // Clock signal
+    input reset_n,      // Active low reset signal
+    input [2:0] y,      // Current state input
+    input w,            // Input signal
+    output reg Y1       // Output signal
+);
+
+    // Parameters for state encoding
+    parameter STATE_A = 3'b000;
+    parameter STATE_B = 3'b001;
+    parameter STATE_C = 3'b010;
+    parameter STATE_D = 3'b011;
+    parameter STATE_E = 3'b100;
+    parameter STATE_F = 3'b101;
+
+    // Registers for current and next state
+    reg [2:0] state;
+    reg [2:0] next_state;
+
+    // Clock and reset logic to initialize and update state
+    always @(posedge clk or negedge reset_n) begin
+        if (!reset_n)
+            state <= STATE_A; // Initialize state to A
+        else
+            state <= next_state; // Update state based on next state logic
+    end
+
+    // State transition logic
+    always @(*) begin
+        case (state)
+            STATE_A: begin
+                if (w == 0)
+                    next_state = STATE_B;
+                else
+                    next_state = STATE_A;
+            end
+            STATE_B: begin
+                if (w == 0)
+                    next_state = STATE_C;
+                else
+                    next_state = STATE_D;
+            end
+            STATE_C: begin
+                if (w == 0)
+                    next_state = STATE_E;
+                else
+                    next_state = STATE_D;
+            end
+            STATE_D: begin
+                if (w == 0)
+                    next_state = STATE_F;
+                else
+                    next_state = STATE_A;
+            end
+            STATE_E: begin
+                if (w == 0)
+                    next_state = STATE_E;
+                else
+                    next_state = STATE_D;
+            end
+            STATE_F: begin
+                if (w == 0)
+                    next_state = STATE_C;
+                else
+                    next_state = STATE_D;
+            end
+            default: next_state = STATE_A; // Default state
+        endcase
+    end
+
+    // Output logic for Y1
+    always @(*) begin
+        Y1 = state[1]; // Assign the middle bit of the state to Y1
+    end
+
+endmodule
+```
+
+### Testbench Modifications:
+Ensure that the testbench provides the `clk` and `reset_n` signals to `TopModule`:
+
+- Connect `clk` to the clock input of `TopModule`.
+- Provide a reset signal, `reset_n`, which initializes the state machine at the start of the simulation. 
+
+Update the instantiation in the testbench:
+
+```verilog
+TopModule top_module1 (
+    .clk(clk),            // Connect clock
+    .reset_n(1'b1),       // Provide active-high reset (change as needed)
+    .y(y),
+    .w(w),
+    .Y1(Y1_dut)
+);
+```
+
+Make sure to initialize `reset_n` correctly to simulate the reset condition effectively.

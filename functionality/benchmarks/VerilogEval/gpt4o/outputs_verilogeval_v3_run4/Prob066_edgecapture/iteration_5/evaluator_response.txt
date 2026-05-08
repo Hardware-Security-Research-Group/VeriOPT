@@ -1,0 +1,64 @@
+The persistent mismatches in the simulation output indicate that the current implementation is still not correctly capturing the transitions from `1` to `0` for each bit in the 32-bit input as expected. Let's evaluate the issues and suggest potential fixes:
+
+### Problem Analysis
+1. **Transition Detection Logic:**
+   - The task is to detect a `1 -> 0` transition on each bit independently and keep the corresponding output bit set to `1` until reset.
+
+2. **Output Persistence:**
+   - Once a transition is detected and the output bit is set to `1`, it should remain `1` until a reset occurs.
+
+### Issues Identified
+1. **Bit Transition Capture:**
+   - The current logic uses a bitwise operation to capture transitions, but it may not be correctly identifying transitions for all bits, especially if there are rapid changes.
+
+2. **Potential Overlaps in Logic:**
+   - The combination of operations might not be effectively distinguishing between transitions and maintaining the state as intended.
+
+### Suggested Fixes
+1. **Refine Transition Detection:**
+   - Ensure the transition detection logic is robust enough to handle rapid changes and correctly identify `1 -> 0` transitions.
+
+2. **Simplify and Clearly Define Logic:**
+   - Simplify the logic to clearly separate transition detection and state maintenance to avoid any overlaps or unintended behavior.
+
+### Fix Implementation
+
+Below is an updated version of the Verilog code with the suggested enhancements:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [31:0] in,
+    output reg [31:0] out
+);
+
+// Register to store the previous state of input 'in'
+reg [31:0] prev_in;
+
+// Sequential logic for detection and capture
+always @(posedge clk) begin
+    if (reset) begin
+        out <= 32'b0;      // Reset the output register to 0
+        prev_in <= 32'b0;  // Reset the prev_in to 0
+    end else begin
+        // Refined Logic: Update 'out' based on transitions detected from 'prev_in' to 'in'
+        integer i;
+        for (i = 0; i < 32; i = i + 1) begin
+            // Detect a 1 -> 0 transition
+            if (prev_in[i] == 1'b1 && in[i] == 1'b0) begin
+                out[i] <= 1'b1;  // Set the corresponding bit in 'out' to 1
+            end
+        end
+        prev_in <= in;  // Update 'prev_in' with the current value of 'in'
+    end
+end
+
+endmodule
+```
+
+### Explanation
+- **Individual Bit Logic:** This implementation uses a loop to check each bit individually for a `1 -> 0` transition, setting the corresponding bit in `out` to `1`.
+- **Preserve State:** By iterating over each bit, the logic ensures that each transition is detected independently and preserves the state across clock cycles.
+
+This should address the mismatches and ensure the transition detection behaves as expected. Please rerun the simulation to verify the effectiveness of these changes.

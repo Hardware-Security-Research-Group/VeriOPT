@@ -1,0 +1,151 @@
+The error logs indicate persistent mismatches in the outputs `shift_ena`, `counting`, and `done`. These mismatches suggest that there are still issues with the FSM's logic or state transitions. Let's evaluate the potential causes of the mismatches and propose necessary fixes.
+
+### Potential Issues and Fixes
+
+1. **`shift_ena` Mismatch:**
+   - **Issue:** The `shift_ena` signal might not be asserted consistently for exactly 4 cycles after detecting the pattern 1101.
+   - **Fix:** Carefully check the logic that controls the `shift_counter` and ensure that `shift_ena` is asserted across all 4 cycles. It is crucial to ensure that `shift_ena` remains high for the entire duration of `SHIFT` state until the counter reaches 4.
+
+2. **`counting` Mismatch:**
+   - **Issue:** The `counting` signal might not be asserted correctly when the FSM should wait for `done_counting`.
+   - **Fix:** Ensure that `counting` is asserted immediately when entering the `COUNT` state and is only deasserted when transitioning to the `DONE` state.
+
+3. **`done` Mismatch:**
+   - **Issue:** The `done` signal might not be asserted accurately when the timer finishes.
+   - **Fix:** Ensure that `done` is only asserted during the `DONE` state and that the FSM transitions back to `IDLE` only after `ack` is received.
+
+### Suggested Code Fixes
+Here's a more detailed breakdown of the code changes needed:
+
+- **Ensure `shift_ena` is asserted for exactly 4 cycles without premature deassertion.**
+- **Confirm that `counting` and `done` are correctly asserted based on state transitions.**
+
+### Revised Code Suggestions
+Let's provide a revised version of the FSM logic:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input data,
+    input done_counting,
+    input ack,
+    output reg shift_ena,
+    output reg counting,
+    output reg done
+);
+
+// Define state encoding
+localparam IDLE = 3'b000,
+           DETECT_1 = 3'b001,
+           DETECT_11 = 3'b010,
+           DETECT_110 = 3'b011,
+           DETECT_1101 = 3'b100,
+           SHIFT = 3'b101,
+           COUNT = 3'b110,
+           DONE = 3'b111;
+
+// Declare necessary registers
+reg [2:0] state, next_state;
+reg [2:0] shift_counter;
+
+// State transition logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= IDLE; // Reset state to IDLE
+    end else begin
+        state <= next_state; // Transition to the next state
+    end
+end
+
+// Define state transition conditions
+always @(*) begin
+    case (state)
+        IDLE: begin
+            if (data) next_state = DETECT_1;
+            else next_state = IDLE;
+        end
+
+        DETECT_1: begin
+            if (data) next_state = DETECT_11;
+            else next_state = IDLE;
+        end
+
+        DETECT_11: begin
+            if (~data) next_state = DETECT_110;
+            else next_state = IDLE;
+        end
+
+        DETECT_110: begin
+            if (data) next_state = DETECT_1101;
+            else next_state = IDLE;
+        end
+
+        DETECT_1101: begin
+            next_state = SHIFT; // Transition to SHIFT state immediately
+        end
+
+        SHIFT: begin
+            if (shift_counter == 3'b011) next_state = COUNT; // Transition after 4 cycles
+            else next_state = SHIFT;
+        end
+
+        COUNT: begin
+            if (done_counting) next_state = DONE;
+            else next_state = COUNT;
+        end
+
+        DONE: begin
+            if (ack) next_state = IDLE;
+            else next_state = DONE;
+        end
+        
+        default: next_state = IDLE;
+    endcase
+end
+
+// Output logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        shift_ena <= 0;
+        counting <= 0;
+        done <= 0;
+        shift_counter <= 0;
+    end else begin
+        case (state)
+            DETECT_1101: begin
+                shift_counter <= 0; // Initialize shift_counter when entering SHIFT state
+            end
+            SHIFT: begin
+                shift_ena <= 1; // Assert shift_ena during SHIFT state
+                if (shift_counter < 3'b100) begin
+                    shift_counter <= shift_counter + 1; // Increment shift_counter
+                end else begin
+                    shift_counter <= 0;
+                    shift_ena <= 0; // Deassert shift_ena after 4 cycles
+                end
+            end
+            
+            COUNT: begin
+                shift_ena <= 0;
+                counting <= 1; // Assert counting during COUNT state
+            end
+            
+            DONE: begin
+                counting <= 0;
+                done <= 1; // Assert done during DONE state
+            end
+            
+            default: begin
+                shift_ena <= 0;
+                counting <= 0;
+                done <= 0;
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+By making sure `shift_ena` is asserted for exactly 4 cycles and ensuring consistent assertion of signals in their respective states, the FSM should behave more accurately according to the problem requirements.

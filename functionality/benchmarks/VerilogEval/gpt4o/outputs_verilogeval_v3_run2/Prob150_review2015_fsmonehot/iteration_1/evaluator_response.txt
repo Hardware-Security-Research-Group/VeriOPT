@@ -1,0 +1,126 @@
+The simulation output indicates that there is a mismatch in the `S_next` signal. This suggests that there may be an issue with the logic determining the `S_next` signal within the `TopModule`. Let's evaluate the possible causes and propose fixes:
+
+### Observations:
+1. **Mismatch in `S_next`:** The error log indicates a mismatch in the `S_next` output, which suggests that the logic for transitioning to the state `S` may not be correctly implemented.
+
+### Possible Causes:
+- The logic that determines when the `next_state` should be `S` might not be correctly capturing all conditions necessary for a transition back to the `S` state.
+
+### Proposed Fixes:
+1. **Review the State Transition Logic for `S_next`:**
+   - Ensure that `S_next` is correctly asserted when transitioning to state `S`. The logic might be missing a condition or have an incorrect condition.
+
+2. **Verify State Transition Conditions:**
+   - Ensure that transitions to `S` are correctly captured, especially from the `Wait` state when `ack` is `1`.
+   - Verify that all initial conditions leading to state `S` are correctly implemented.
+
+Let's focus on the state transition logic for `S` and ensure that the `next_state` logic correctly asserts `S_next` under all conditions that should lead to the state `S`.
+
+### Code Fix:
+We'll review and potentially adjust the state transition logic to ensure that it aligns with the described state machine and correct any oversight in the logic that determines transitions to `S`.
+
+```verilog
+module TopModule (
+    input wire d,
+    input wire done_counting,
+    input wire ack,
+    input wire [9:0] state,
+    output wire B3_next,
+    output wire S_next,
+    output wire S1_next,
+    output wire Count_next,
+    output wire Wait_next,
+    output wire done,
+    output wire counting,
+    output wire shift_ena
+);
+
+    // State Encoding using One-Hot Encoding
+    parameter S     = 10'b0000000001;
+    parameter S1    = 10'b0000000010;
+    parameter S11   = 10'b0000000100;
+    parameter S110  = 10'b0000001000;
+    parameter B0    = 10'b0000010000;
+    parameter B1    = 10'b0000100000;
+    parameter B2    = 10'b0001000000;
+    parameter B3    = 10'b0010000000;
+    parameter Count = 10'b0100000000;
+    parameter Wait  = 10'b1000000000;
+
+    // State Transition Logic
+    reg [9:0] next_state;
+
+    always @(*) begin
+        case (state)
+            S: begin
+                if (d == 1)
+                    next_state = S1;
+                else
+                    next_state = S;
+            end
+            S1: begin
+                if (d == 1)
+                    next_state = S11;
+                else
+                    next_state = S;
+            end
+            S11: begin
+                if (d == 1)
+                    next_state = S11;
+                else
+                    next_state = S110;
+            end
+            S110: begin
+                if (d == 1)
+                    next_state = B0;
+                else
+                    next_state = S;
+            end
+            B0: begin
+                next_state = B1;
+            end
+            B1: begin
+                next_state = B2;
+            end
+            B2: begin
+                next_state = B3;
+            end
+            B3: begin
+                next_state = Count;
+            end
+            Count: begin
+                if (done_counting == 1)
+                    next_state = Wait;
+                else
+                    next_state = Count;
+            end
+            Wait: begin
+                if (ack == 1)
+                    next_state = S;  // Ensure transition to S from Wait is correctly captured
+                else
+                    next_state = Wait;
+            end
+            default: next_state = S;
+        endcase
+    end
+
+    // Output Logic
+    assign shift_ena = (state == B0) || (state == B1) || (state == B2) || (state == B3);
+    assign counting  = (state == Count);
+    assign done      = (state == Wait);
+
+    // Implement Next-State Logic Outputs
+    assign B3_next    = (next_state == B3);
+    assign S_next     = (next_state == S);  // Ensure S_next is asserted correctly for transitions back to S
+    assign S1_next    = (next_state == S1);
+    assign Count_next = (next_state == Count);
+    assign Wait_next  = (next_state == Wait);
+
+endmodule
+```
+
+### Follow-up:
+- Verify this updated logic with the testbench to ensure that the mismatch for `S_next` is resolved.
+- Ensure that the logic correctly handles all transitions to state `S`, particularly from `Wait` when `ack` is `1`.
+
+This correction should address the mismatch and ensure the state machine transitions correctly according to the specified requirements.

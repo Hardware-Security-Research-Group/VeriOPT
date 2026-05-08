@@ -1,0 +1,124 @@
+The testbench output indicates several issues that need to be addressed:
+
+### Issues Identified:
+
+1. **Reset Logic Issue:**
+   - The message "Your reset should be synchronous, but doesn't appear to be" indicates that the reset logic may need to be changed to be synchronous with the clock. The current implementation uses an asynchronous reset, which might not align with the testbench's expectations.
+
+2. **Mismatch on `dfr`:**
+   - There are 1364 mismatches for `dfr`, indicating that the logic for determining when to assert `dfr` is not correctly implemented. This suggests that the transition conditions are not comprehensive or incorrect.
+
+3. **Mismatch on `fr2`:**
+   - A single mismatch for `fr2` suggests a specific condition where `fr2` should be asserted but isn't, or vice versa.
+
+### Suggested Fixes:
+
+1. **Change Reset Logic to Synchronous:**
+   - Implement a synchronous reset by making the reset logic respond to the clock signal. This will likely involve removing the reset from the sensitivity list and incorporating it within the clock edge.
+
+2. **Re-evaluate `dfr` Logic:**
+   - Review the conditions under which `dfr` is set. Ensure it captures all necessary upward transitions between states:
+     - From `STATE_LOW` to `STATE_MID_LOW`, `STATE_MID_HIGH`, or `STATE_HIGH`.
+     - From `STATE_MID_LOW` to `STATE_MID_HIGH` or `STATE_HIGH`.
+     - From `STATE_MID_HIGH` to `STATE_HIGH`.
+   - Consider debugging or adding temporary logging to track state transitions and `dfr` activations.
+
+3. **Review `fr2` Logic:**
+   - Investigate the conditions around time 55 to determine why `fr2` is mismatching. Ensure `fr2` is asserted correctly when the water level is below the lowest sensor.
+
+### Implementing Fixes:
+
+Let's adjust the Verilog code to incorporate these suggestions:
+
+```verilog
+module TopModule (
+    input clk,         // Clock signal
+    input reset,       // Active-high synchronous reset
+    input [2:0] s,     // 3-bit input from sensors
+    output reg fr2,    // Output for flow rate control
+    output reg fr1,    // Output for flow rate control
+    output reg fr0,    // Output for flow rate control
+    output reg dfr     // Output for supplemental flow control
+);
+
+    // State encoding using local parameters
+    localparam STATE_HIGH = 2'b00;
+    localparam STATE_MID_HIGH = 2'b01;
+    localparam STATE_MID_LOW = 2'b10;
+    localparam STATE_LOW = 2'b11;
+
+    // Registers to hold current and previous states
+    reg [1:0] current_state, previous_state;
+
+    // State transition logic with synchronous reset
+    always @(posedge clk) begin
+        if (reset) begin
+            // Fix: Synchronous reset logic
+            current_state <= STATE_LOW;
+            previous_state <= STATE_LOW;
+            fr0 <= 1;
+            fr1 <= 1;
+            fr2 <= 1;
+            dfr <= 1;  // Ensure dfr is also asserted on reset
+        end else begin
+            // Capture previous state
+            previous_state <= current_state;
+
+            // Determine the current state based on input sensors
+            case (s)
+                3'b111: current_state <= STATE_HIGH;      // All sensors high
+                3'b011: current_state <= STATE_MID_HIGH;  // Two sensors high
+                3'b001: current_state <= STATE_MID_LOW;   // One sensor high
+                3'b000: current_state <= STATE_LOW;       // No sensors high
+                default: current_state <= current_state;  // Remain in the current state
+            endcase
+        end
+    end
+
+    // Output logic based on current and previous states
+    always @(*) begin
+        // Default all outputs to zero
+        fr0 = 0;
+        fr1 = 0;
+        fr2 = 0;
+        dfr = 0;
+
+        // Set outputs based on current state
+        case (current_state)
+            STATE_HIGH: begin
+                // No outputs asserted
+            end
+            STATE_MID_HIGH: begin
+                fr0 = 1;  // Nominal flow rate
+            end
+            STATE_MID_LOW: begin
+                fr0 = 1;
+                fr1 = 1;  // Increased flow rate
+            end
+            STATE_LOW: begin
+                fr0 = 1;
+                fr1 = 1;
+                fr2 = 1;  // Ensure fr2 is asserted in STATE_LOW
+            end
+        endcase
+
+        // Set supplemental flow control based on state changes
+        // Fix: Adjusted conditions for asserting dfr
+        if ((previous_state == STATE_LOW && current_state != STATE_LOW) ||
+            (previous_state == STATE_MID_LOW && current_state > STATE_MID_LOW) ||
+            (previous_state == STATE_MID_HIGH && current_state == STATE_HIGH)) begin
+            dfr = 1;
+        end else begin
+            dfr = 0;
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Synchronous Reset Logic:** The reset logic now responds to the clock signal, ensuring a synchronous reset.
+- **`dfr` Logic Fix:** Adjusted the conditions for asserting `dfr` to ensure it activates during any upward transition in the water level.
+
+Please test this revised code again with the testbench to verify if the issues have been resolved.

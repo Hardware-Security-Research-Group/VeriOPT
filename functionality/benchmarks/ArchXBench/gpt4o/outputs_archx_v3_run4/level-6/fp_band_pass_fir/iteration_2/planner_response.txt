@@ -1,0 +1,57 @@
+To tackle the problem of designing a floating-point band-pass FIR filter in Verilog, we need a structured plan. We'll break the solution into manageable steps, taking into account the design specifications and constraints provided. Here’s a detailed plan to implement the `fp_bandpass_fir` module:
+
+### Parameters and Registers
+
+1. **Parameters:**
+   - `TAP_CNT = 63` - Number of filter taps.
+   - `PIPE_DEPTH` - Pipeline depth for multiply/add operations.
+
+2. **Registers and Wires:**
+   - `shift_reg [0:TAP_CNT-1]` - A shift register to store the last `TAP_CNT` samples.
+   - `mult_result [0:TAP_CNT-1]` - Array to hold results from multipliers.
+   - `adder_tree_result` - Holds the result from the adder tree.
+   - `counter` - To track the number of valid samples after reset.
+   - `valid_out_reg` - Register to hold the valid_out signal.
+
+### Implementation Steps
+
+**Step 1: Module Declaration**
+- Declare the module `fp_bandpass_fir` with input and output ports as specified in the design signature.
+
+**Step 2: Shift Register Logic**
+- Implement a shift register of length `TAP_CNT` to store the latest samples:
+  - On each clock cycle, shift the data through the register.
+  - Use zero-extension (0.0) for the first `TAP_CNT−1` cycles after reset.
+
+**Step 3: Multiplication Logic**
+- For each tap, multiply `shift_reg[i]` by `coeffs_mem[i]` using pipelined IEEE-754 multipliers.
+- Store each multiplication result in `mult_result[i]`.
+
+**Step 4: Addition Logic**
+- Use a pipelined tree of IEEE-754 adders to accumulate all `TAP_CNT` products from `mult_result`.
+- Store the final result in `adder_tree_result`.
+
+**Step 5: Valid Output Logic**
+- Implement a counter to ensure `valid_out` is asserted only after enough samples have filled the pipeline:
+  - Increment the counter on each valid input.
+  - Assert `valid_out` when the counter reaches `TAP_CNT - 1 + PIPE_DEPTH`.
+
+**Step 6: Output Assignment**
+- Assign the accumulated result from the adder tree to `data_out`.
+- Ensure `data_out` holds a valid floating-point result only when `valid_out` is asserted.
+
+**Step 7: Reset Logic**
+- Implement synchronous reset logic to initialize the shift register, counter, and `valid_out_reg`.
+
+**Step 8: Optional Features (if required)**
+- Implement runtime coefficient updates.
+- Allow parameterization of multiplier/adder pipeline depth.
+- Implement UNITY_GAIN mode for bypassing filtering.
+
+### Additional Considerations
+
+- Ensure all floating-point operations are IEEE-754 compliant.
+- Maintain the input and output in hex format throughout the design.
+- Prepare for testing with a comprehensive testbench that converts inputs and outputs between hex and float.
+
+By following these steps, we will create an efficient and parameterizable FIR filter capable of performing band-pass filtering on streaming floating-point data. Now, the next role is to translate this plan into Verilog code, ensuring that each step is implemented accurately and documented with comments.

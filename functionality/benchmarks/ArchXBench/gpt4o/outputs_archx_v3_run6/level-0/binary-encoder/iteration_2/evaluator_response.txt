@@ -1,0 +1,45 @@
+The test results indicate that the `binary_encoder_8to3` module fails to propagate `X` states correctly when the input contains unknown (`X`) bits. Specifically, when `in` is `8'bxxxxxxx1`, the output should be `3'bxxx`, but it is incorrectly producing `3'b000`.
+
+### Evaluation
+1. **Propagation of `X` States**:
+   - The logic to propagate `X` states does not cover scenarios where the entire input may not be `X`, but part of it is. This is causing the logic to proceed to the encoding section instead of propagating the `X` state.
+
+2. **Conditional Check for `X` States**:
+   - The current check `|in === 1'bx` is not sufficient to detect `X` states if only some bits are unknown. We need to ensure that if any bit of the input is `X`, the output should also reflect this uncertainty.
+
+### Suggested Fixes
+- Modify the logic to use a bitwise OR-reduction to check for `X` states across all bits in the input. This ensures that if any part of the input is `X`, the output is set to `3'bxxx`.
+
+### Updated Code
+```verilog
+module binary_encoder_8to3 (
+    input  [7:0] in,
+    output reg [2:0] out
+);
+
+always @(*) begin
+    // Fix: Perform bitwise reduction to detect any X state in the input
+    if (^in === 1'bx) begin
+        out = 3'bxxx;
+    end else begin
+        // One-hot encoding logic
+        case (in)
+            8'b00000001: out = 3'b000; // Input is one-hot at bit 0
+            8'b00000010: out = 3'b001; // Input is one-hot at bit 1
+            8'b00000100: out = 3'b010; // Input is one-hot at bit 2
+            8'b00001000: out = 3'b011; // Input is one-hot at bit 3
+            8'b00010000: out = 3'b100; // Input is one-hot at bit 4
+            8'b00100000: out = 3'b101; // Input is one-hot at bit 5
+            8'b01000000: out = 3'b110; // Input is one-hot at bit 6
+            8'b10000000: out = 3'b111; // Input is one-hot at bit 7
+            default: out = 3'b000; // Default to 0 if not valid one-hot
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+- **Bitwise Reduction**: The use of `^in === 1'bx` performs a bitwise XOR reduction across all bits of the input. If any bit is `X`, the result will be `X`, hence the output will correctly be set to `3'bxxx`.
+- This change ensures that any uncertainty in the input is appropriately propagated to the output in all test scenarios.

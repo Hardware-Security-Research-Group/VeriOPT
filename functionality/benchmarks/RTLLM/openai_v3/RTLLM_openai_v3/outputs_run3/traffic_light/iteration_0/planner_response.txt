@@ -1,0 +1,146 @@
+To implement the traffic light controller as described in the problem statement, we'll follow the steps outlined below:
+
+### Implementation Steps
+
+1. **Declare the module**:
+   - Define the module `traffic_light` with the specified input and output ports.
+
+2. **Define Parameters**:
+   - Define parameters for the state enumeration: `idle`, `s1_red`, `s2_yellow`, `s3_green`.
+
+3. **Declare Registers and Wires**:
+   - Declare an 8-bit register `cnt` for the internal counter.
+   - Declare a 2-bit register `state` to represent the current state of the traffic light controller.
+   - Declare 1-bit registers `p_red`, `p_yellow`, and `p_green` for the next values of the traffic signals.
+
+4. **State Transition Logic**:
+   - Create the first `always` block for state transitions, sensitive to the positive edge of `clk` or negative edge of `rst_n`.
+   - Implement a case statement for different states:
+     - **idle**: Initialize signals to 0 and transition to `s1_red`.
+     - **s1_red**: Set `red` signal to 1. Wait for `cnt == 3` to transition to `s3_green`, otherwise remain in `s1_red`.
+     - **s2_yellow**: Set `yellow` signal to 1. Wait for `cnt == 3` to transition to `s1_red`, otherwise remain in `s2_yellow`.
+     - **s3_green**: Set `green` signal to 1. Wait for `cnt == 3` to transition to `s2_yellow`, otherwise remain in `s3_green`.
+
+5. **Counter Logic**:
+   - Create the second `always` block for counter logic, sensitive to the positive edge of `clk` or negative edge of `rst_n`.
+   - Implement logic to adjust the counter based on conditions:
+     - Reset the counter to 10 if `rst_n` is not active.
+     - If `pass_request` is active and `green` is active, set counter to 10.
+     - Set counter to 60 if the green signal is inactive and `p_green` was active.
+     - Set counter to 5 if the yellow signal is inactive and `p_yellow` was active.
+     - Set counter to 10 if the red signal is inactive and `p_red` was active.
+     - Otherwise, decrement the counter normally.
+
+6. **Assign Counter to Output**:
+   - Use an `assign` statement to assign the value of the internal counter (`cnt`) to the output `clock`.
+
+7. **Output Signal Logic**:
+   - Create the final `always` block for output signal logic, sensitive to the positive edge of `clk` or negative edge of `rst_n`.
+   - Assign the previous state values (`p_red`, `p_yellow`, `p_green`) to the output signals (`red`, `yellow`, `green`).
+
+Now, let's implement the code based on these steps:
+
+```verilog
+`timescale 1ns/1ns
+
+module traffic_light (
+    input rst_n, 
+    input clk, 
+    input pass_request,
+    output reg [7:0] clock,
+    output reg red,
+    output reg yellow,
+    output reg green
+);
+
+parameter idle = 2'd0,
+          s1_red = 2'd1,
+          s2_yellow = 2'd2,
+          s3_green = 2'd3;
+
+reg [7:0] cnt;
+reg [1:0] state;
+reg p_red, p_yellow, p_green;
+
+// State transition logic
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        state <= idle;
+        p_red <= 1'b0;
+        p_green <= 1'b0;
+        p_yellow <= 1'b0;
+    end else begin
+        case (state)
+            idle: begin
+                p_red <= 1'b0;
+                p_green <= 1'b0;
+                p_yellow <= 1'b0;
+                state <= s1_red;
+            end
+            s1_red: begin
+                p_red <= 1'b1;
+                p_green <= 1'b0;
+                p_yellow <= 1'b0;
+                if (cnt == 3) 
+                    state <= s3_green;
+                else
+                    state <= s1_red;
+            end
+            s2_yellow: begin
+                p_red <= 1'b0;
+                p_green <= 1'b0;
+                p_yellow <= 1'b1;
+                if (cnt == 3) 
+                    state <= s1_red;
+                else
+                    state <= s2_yellow;
+            end
+            s3_green: begin
+                p_red <= 1'b0;
+                p_green <= 1'b1;
+                p_yellow <= 1'b0;
+                if (cnt == 3) 
+                    state <= s2_yellow;
+                else
+                    state <= s3_green;
+            end
+        endcase
+    end
+end
+
+// Counter logic
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n)
+        cnt <= 8'd10;
+    else if (pass_request && green && (cnt > 10))
+        cnt <= 8'd10;
+    else if (!green && p_green)
+        cnt <= 8'd60;
+    else if (!yellow && p_yellow)
+        cnt <= 8'd5;
+    else if (!red && p_red)
+        cnt <= 8'd10;    
+    else
+        cnt <= cnt - 1;
+end
+
+// Assign counter to output clock
+assign clock = cnt;
+
+// Output signal logic
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        yellow <= 1'b0;
+        red <= 1'b0;
+        green <= 1'b0;
+    end else begin
+        yellow <= p_yellow;
+        red <= p_red;
+        green <= p_green;
+    end
+end
+
+endmodule
+```
+
+This implementation covers the design as per the problem statement, with each step explicitly connected to the code logic.

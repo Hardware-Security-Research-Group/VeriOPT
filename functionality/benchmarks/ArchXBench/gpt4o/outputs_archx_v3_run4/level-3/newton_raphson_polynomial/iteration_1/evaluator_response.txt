@@ -1,0 +1,149 @@
+The errors reported during the elaboration of the testbench indicate that the parameters `FRAC` and `MAX_ITER` are not found in the `newton_raphson_poly_fixedpoint` module. This suggests that the module's parameter names `FRAC_BITS` and `ITER_LIMIT` should be aligned with the testbench's expectations. Here's what needs to be done to resolve these errors:
+
+### Evaluation of Errors:
+
+1. **Parameter Mismatch**:
+   - The testbench is trying to set `FRAC` and `MAX_ITER` when instantiating the DUT.
+   - These parameters are defined as `FRAC_BITS` and `ITER_LIMIT` in the `newton_raphson_poly_fixedpoint` module.
+
+### Suggested Fixes:
+
+1. **Align Parameter Names**:
+   - Change the parameter names in the `newton_raphson_poly_fixedpoint` module to match those expected by the testbench.
+   - Alternatively, if you want to keep the original parameter names in the module, update the testbench to use the correct parameter names.
+
+### Implementation of Fixes:
+
+Here is the updated Verilog code for the `newton_raphson_poly_fixedpoint` module with parameter name adjustments:
+
+```verilog
+`timescale 1ns/1ns
+
+// Helper module for fixed-point division to calculate reciprocal
+module fixed_point_div#(parameter WIDTH = 16, parameter FRAC_BITS = 8)(
+    input [WIDTH-1:0] numerator,
+    input [WIDTH-1:0] denominator,
+    output reg [WIDTH-1:0] result
+);
+    always @(*) begin
+        // Ensure denominator is not zero to avoid division by zero
+        if (denominator != 0) begin
+            // Perform division and scale by shifting to adjust for fixed-point format
+            result = (numerator << FRAC_BITS) / denominator;
+        end else begin
+            result = 0; // Handle division by zero case
+        end
+    end
+endmodule
+
+module newton_raphson_poly_fixedpoint#(
+    parameter WIDTH = 16,
+    parameter FRAC = 8, // Changed from FRAC_BITS to FRAC
+    parameter MAX_ITER = 100 // Changed from ITER_LIMIT to MAX_ITER
+)(
+    input clk,
+    input rst,
+    input start,
+    input [WIDTH-1:0] x_init,
+    input [WIDTH-1:0] coeff0,
+    input [WIDTH-1:0] coeff1,
+    input [WIDTH-1:0] coeff2,
+    input [WIDTH-1:0] coeff3,
+    output reg [WIDTH-1:0] root,
+    output reg ready,
+    output reg valid
+);
+
+    // Internal Parameters
+    typedef enum reg [1:0] {IDLE, CALC, VERIFY, DONE} state_t;
+    reg [1:0] state;
+
+    // Registers for current computation
+    reg [WIDTH-1:0] x_current;
+    reg [WIDTH-1:0] p_value;
+    reg [WIDTH-1:0] p_prime_value;
+    wire [WIDTH-1:0] inv_p_prime;
+    reg [6:0] iteration_count; // Sufficient bits for MAX_ITER
+
+    // Instantiate fixed-point division module for reciprocal calculation
+    fixed_point_div #(.WIDTH(WIDTH), .FRAC_BITS(FRAC)) div_inst (
+        .numerator({WIDTH{1'b1}}), // Numerator = 1 in fixed-point
+        .denominator(p_prime_value),
+        .result(inv_p_prime)
+    );
+
+    // FSM and computation logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset Logic
+            state <= IDLE;
+            ready <= 0;
+            valid <= 0;
+            root <= 0;
+            x_current <= 0;
+            iteration_count <= 0;
+        end else begin
+            case(state)
+                IDLE: begin
+                    // Wait for start signal
+                    if (start) begin
+                        x_current <= x_init;
+                        iteration_count <= 0;
+                        ready <= 0;
+                        valid <= 0;
+                        state <= CALC;
+                    end
+                end
+
+                CALC: begin
+                    // Polynomial Evaluation using Horner's method
+                    p_value = coeff3;
+                    p_value = (p_value * x_current) >> FRAC;
+                    p_value = (p_value + coeff2) * x_current >> FRAC;
+                    p_value = (p_value + coeff1) * x_current >> FRAC;
+                    p_value = p_value + coeff0;
+
+                    // Derivative Evaluation
+                    p_prime_value = (coeff3 * 3 * x_current) >> FRAC;
+                    p_prime_value = (p_prime_value + (coeff2 << 1)) * x_current >> FRAC;
+                    p_prime_value = p_prime_value + coeff1;
+
+                    // Newton-Raphson Update
+                    x_current = x_current - ((p_value * inv_p_prime) >> FRAC);
+
+                    // Check for convergence or iteration limit
+                    if (iteration_count >= MAX_ITER) begin
+                        state <= VERIFY;
+                    end else begin
+                        iteration_count <= iteration_count + 1;
+                    end
+                end
+
+                VERIFY: begin
+                    // Verify |p(x)| < tolerance (e.g., 2^-FRAC)
+                    if (p_value < (1 << FRAC)) begin
+                        valid <= 1;
+                    end else begin
+                        valid <= 0;
+                    end
+                    root <= x_current;
+                    ready <= 1;
+                    state <= DONE;
+                end
+
+                DONE: begin
+                    // Wait for reset
+                    if (!start) begin
+                        state <= IDLE;
+                    end
+                end
+            endcase
+        end
+    end
+endmodule
+```
+
+### Summary
+
+- Updated the parameter names in the `newton_raphson_poly_fixedpoint` module to match those expected by the testbench: `FRAC` and `MAX_ITER`.
+- This change will ensure that the parameters are correctly passed from the testbench to the module during instantiation.

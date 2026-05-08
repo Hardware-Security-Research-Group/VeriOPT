@@ -1,0 +1,58 @@
+Implementing the low-pass FIR filter as described involves multiple stages, including managing data streams, handling coefficients, and processing the filter logic. Below are the detailed implementation steps a planner should consider:
+
+### Implementation Steps:
+
+#### Parameters, Registers, and Wires
+
+1. **Parameters:**
+   - `DATA_W`: Width of the input data.
+   - `TAP_CNT`: Number of FIR taps.
+   - `GAIN_W`: Width for gain to accommodate bit growth.
+   - `COEFFS`: Array containing the FIR coefficients.
+
+2. **Registers and Wires:**
+   - `shift_reg[TAP_CNT-1:0][DATA_W-1:0]`: Shift register array for holding recent input samples.
+   - `coeff_reg[TAP_CNT/2-1:0]`: Register to store the coefficients (exploiting symmetry).
+   - `mac_result`: Intermediate result from the multiply-accumulate operation.
+   - `valid_pipeline`: Pipeline registers to manage valid signal propagation through the filter stages.
+
+#### Implementation Steps
+
+1. **Module Declaration:**
+   - Declare the module `lowpass_fir` with input and output ports as specified.
+
+2. **Shift Register Logic:**
+   - **Step 2a:** On every clock cycle where `valid_in` is high, shift the input data into the `shift_reg` array.
+   - **Step 2b:** Implement a shift register to store the most recent `TAP_CNT` samples.
+
+3. **Coefficient Handling:**
+   - **Step 3a:** Load the coefficients into `coeff_reg`. If coefficients are fixed, hard-code them. If they are programmable, load them into memory/registers.
+
+4. **Multiply-Accumulate Logic:**
+   - **Step 4a:** For each tap, multiply the corresponding sample in `shift_reg` by the coefficient in `coeff_reg`.
+   - **Step 4b:** Exploit the symmetry of FIR taps to reduce the number of multiplications by half.
+   - **Step 4c:** Accumulate the results of these multiplications into `mac_result`.
+
+5. **Output Logic:**
+   - **Step 5a:** After processing all taps, store the result in `mac_result`.
+   - **Step 5b:** Extend `mac_result` to accommodate bit growth and assign it to `data_out`.
+   - **Step 5c:** Implement optional saturation or rounding logic on `mac_result` if required.
+
+6. **Valid Signal Propagation:**
+   - **Step 6a:** Use a pipeline of registers `valid_pipeline` to propagate the `valid_in` signal through the stages of the filter.
+   - **Step 6b:** Once the pipeline is full, set `valid_out` high to indicate that `data_out` is valid.
+
+7. **Reset Logic:**
+   - **Step 7a:** Implement synchronous reset logic to clear the `shift_reg`, `mac_result`, and `valid_pipeline`.
+
+8. **Optional Features:**
+   - **Step 8a:** Implement run-time decimation logic to down-sample the output by 2 or 4, if required.
+   - **Step 8b:** Add a port for reloading coefficients at run-time with proper handshake signals.
+   - **Step 8c:** Include a clock-enable input to gate the clock for power savings.
+
+9. **Testing and Verification:**
+   - **Step 9a:** Create a testbench to verify the FIR filter functionality with various input patterns and coefficients.
+   - **Step 9b:** Check for correct handling of edge cases, such as maximum and minimum input values.
+   - **Step 9c:** Validate optional features if they are implemented.
+
+This plan outlines the steps necessary to implement the low-pass FIR filter module, focusing on the functional aspects of a streaming DSP pipeline with potential for further optimizations and configurability.

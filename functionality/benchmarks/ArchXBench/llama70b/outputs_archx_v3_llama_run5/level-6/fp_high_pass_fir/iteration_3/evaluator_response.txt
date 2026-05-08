@@ -1,0 +1,62 @@
+The errors are due to several issues in the code:
+
+1. **Invalid module instantiation**: The `fp_highpass_fir` module is instantiated in the testbench, but the `coeffs_mem_in` input is not connected to the module.
+2. **Syntax error in instance port expression(s)**: The error is caused by the line `dut.coeffs[j] = coeffs[j];` in the testbench. The `coeffs` is an array of 32-bit registers, but it is being used as a single 32-bit register.
+3. **Syntax error in assignment statement l-value**: The error is caused by the line `output = sum;` in the `fp_adder_tree` module. The `output` is a real type, but it is being assigned a value of type `real` using a continuous assignment.
+4. **Errors in port declarations**: The error is caused by the declaration of the `coeffs_mem_in` input in the `fp_highpass_fir` module. The `coeffs_mem_in` input is an array of 32-bit registers, but it is not being used correctly in the module.
+
+To fix these errors, the following changes need to be made:
+
+1. **Add coeffs_mem_in input to the testbench**: The `coeffs_mem_in` input needs to be added to the testbench and connected to the `fp_highpass_fir` module.
+2. **Change the instantiation of the fp_highpass_fir module**: The instantiation of the `fp_highpass_fir` module needs to be changed to include the `coeffs_mem_in` input.
+3. **Change the type of output in the fp_adder_tree module**: The type of `output` in the `fp_adder_tree` module needs to be changed to `real` to match the type of the assignment.
+4. **Change the declaration of coeffs_mem_in input**: The declaration of the `coeffs_mem_in` input in the `fp_highpass_fir` module needs to be changed to correctly declare it as an array of 32-bit registers.
+
+Here are the corrected lines of code:
+
+```verilog
+// In the fp_highpass_fir module
+module fp_highpass_fir #(
+    parameter TAP_CNT    = 31,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input   [31:0]          data_in,         // IEEE-754 float, hex
+    input   [31:0]          coeffs_mem_in [0:TAP_CNT-1], // coefficient memory input
+    output                  valid_out,
+    output  [31:0]          data_out         // IEEE-754 float, hex
+);
+
+// In the testbench
+fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .coeffs_mem_in  (coeffs), // coefficient memory input
+    .valid_out (valid_out),
+    .data_out  (data_out)
+);
+
+// In the fp_adder_tree module
+module fp_adder_tree #(
+    parameter WIDTH = 32,
+    parameter DEPTH = 2
+) (
+    input   [WIDTH-1:0] inputs [0:DEPTH-1],
+    output  [WIDTH-1:0] output
+);
+    reg [WIDTH-1:0] sum;
+    always @(*) begin
+        sum = 0;
+        for (int i = 0; i < DEPTH; i++) begin
+            sum = sum + inputs[i];
+        end
+        output = sum;
+    end
+endmodule
+```

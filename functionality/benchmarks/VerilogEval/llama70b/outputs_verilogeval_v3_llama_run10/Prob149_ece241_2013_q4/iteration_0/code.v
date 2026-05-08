@@ -1,0 +1,64 @@
+// Step 1: Define the Module Interface
+module TopModule (
+    input  clk,
+    input  reset,
+    input  [2:0] s,
+    output reg fr2,
+    output reg fr1,
+    output reg fr0,
+    output reg dfr
+);
+
+// Step 2: Determine the Water Level and Sensor States
+reg [2:0] prev_s; // previous sensor state
+always @(posedge clk or posedge reset) begin
+    // Step 3: Define the Nominal Flow Rate and Supplemental Flow Valve Logic
+    if (reset) begin
+        // Initialize outputs to maximum flow rate
+        fr2 <= 1'b1;
+        fr1 <= 1'b1;
+        fr0 <= 1'b1;
+        dfr <= 1'b1;
+        prev_s <= 3'b000;
+    end else begin
+        // Determine the water level based on the sensor inputs
+        if (s[2] == 1'b1) begin
+            // Above s[2]: no flow rate
+            fr2 <= 1'b0;
+            fr1 <= 1'b0;
+            fr0 <= 1'b0;
+            dfr <= 1'b0;
+        end else if (s[1] == 1'b1) begin
+            // Between s[2] and s[1]: fr0 asserted
+            fr2 <= 1'b0;
+            fr1 <= 1'b0;
+            fr0 <= 1'b1;
+            dfr <= 1'b0;
+        end else if (s[0] == 1'b1) begin
+            // Between s[1] and s[0]: fr0 and fr1 asserted
+            fr2 <= 1'b0;
+            fr1 <= 1'b1;
+            fr0 <= 1'b1;
+            dfr <= 1'b0;
+        end else begin
+            // Below s[0]: fr0, fr1, and fr2 asserted
+            fr2 <= 1'b1;
+            fr1 <= 1'b1;
+            fr0 <= 1'b1;
+            dfr <= 1'b0;
+        end
+        
+        // Determine the supplemental flow valve logic
+        if (prev_s < s) begin
+            // If the sensor change indicates that the previous level was lower than the current level, assert dfr
+            dfr <= 1'b1;
+        end else begin
+            dfr <= 1'b0;
+        end
+        
+        // Update previous sensor state
+        prev_s <= s;
+    end
+end
+
+endmodule

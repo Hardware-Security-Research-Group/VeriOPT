@@ -1,0 +1,141 @@
+The test results indicate pervasive issues with the Kogge-Stone Adder implementation, as evidenced by the `X` values in the `Sum` and `Cout` signals. This suggests uninitialized or improperly propagated signals in the design. Let's address these issues with specific suggestions for fixes.
+
+### Key Issues and Fixes
+
+1. **Uninitialized Signals:**
+   - The presence of `X` values suggests that some signals might not be properly initialized or are not driven to a known state. Ensure all registers and wires are initialized correctly.
+
+2. **Carry Signal Propagation:**
+   - Check the logic used in the prefix tree stages for generating and propagating carry signals. Ensure that each stage correctly computes the carries based on previous stages.
+
+3. **Black Cell Logic:**
+   - Verify that the black cell logic correctly implements the generation and propagation of carry signals. Errors in the logic could result in incorrect carry computation and lead to `X` values.
+
+4. **Sum Calculation:**
+   - Ensure that the sum bits are correctly calculated using the propagate and carry signals. Incorrect connections could result in `X` values.
+
+5. **Final Carry-Out Calculation:**
+   - Confirm that the final `Cout` is calculated accurately, using the last stage of the prefix tree carries.
+
+### Suggested Code Fixes
+
+1. **Review Initialization:**
+   - Ensure that all internal signals are initialized to known values at the start. Although the current design is combinational, initializing signals in the testbench environment may help.
+
+2. **Check Black Cell Instantiations:**
+   - Double-check each instantiation of the `black_cell` to ensure it receives the correct inputs. The logic inside the black cell should be verified for correct generation and propagation of signals.
+
+3. **Debugging Strategy:**
+   - Implement debugging steps to trace the signal propagation through each stage of the prefix tree. This will help identify where signals might be failing to propagate correctly.
+
+4. **Re-evaluate Prefix Tree Logic:**
+   - Double-check the logic for each stage of the prefix tree. Ensure that the logic for generating and propagating carry signals is consistent with the Kogge-Stone architecture.
+
+### Example Code Adjustments
+
+Below is a snippet with additional comments for clarity in debugging:
+
+```verilog
+module ksa_32bit (
+    input  [31:0] A,
+    input  [31:0] B,
+    input         Cin,
+    output [31:0] Sum,
+    output        Cout
+);
+
+    wire [31:0] G, P;
+    wire [31:0] C;
+
+    wire [31:0] G_stage [0:4];
+    wire [31:0] P_stage [0:4];
+
+    genvar i;
+    generate
+        for (i = 0; i < 32; i = i + 1) begin : gen_prop_calc
+            assign G[i] = A[i] & B[i];
+            assign P[i] = A[i] ^ B[i];
+        end
+    endgenerate
+
+    assign G_stage[0] = G;
+    assign P_stage[0] = P;
+
+    generate
+        for (i = 1; i < 32; i = i + 1) begin: stage1
+            if (i >= 1) begin
+                black_cell bc1(G_stage[0][i], P_stage[0][i], G_stage[0][i-1], P_stage[0][i-1], G_stage[1][i], P_stage[1][i]);
+            end else begin
+                assign G_stage[1][i] = G_stage[0][i];
+                assign P_stage[1][i] = P_stage[0][i];
+            end
+        end
+    endgenerate
+
+    generate
+        for (i = 2; i < 32; i = i + 1) begin: stage2
+            if (i >= 2) begin
+                black_cell bc2(G_stage[1][i], P_stage[1][i], G_stage[1][i-2], P_stage[1][i-2], G_stage[2][i], P_stage[2][i]);
+            end else begin
+                assign G_stage[2][i] = G_stage[1][i];
+                assign P_stage[2][i] = P_stage[1][i];
+            end
+        end
+    endgenerate
+
+    generate
+        for (i = 4; i < 32; i = i + 1) begin: stage3
+            if (i >= 4) begin
+                black_cell bc3(G_stage[2][i], P_stage[2][i], G_stage[2][i-4], P_stage[2][i-4], G_stage[3][i], P_stage[3][i]);
+            end else begin
+                assign G_stage[3][i] = G_stage[2][i];
+                assign P_stage[3][i] = P_stage[2][i];
+            end
+        end
+    endgenerate
+
+    generate
+        for (i = 8; i < 32; i = i + 1) begin: stage4
+            if (i >= 8) begin
+                black_cell bc4(G_stage[3][i], P_stage[3][i], G_stage[3][i-8], P_stage[3][i-8], G_stage[4][i], P_stage[4][i]);
+            end else begin
+                assign G_stage[4][i] = G_stage[3][i];
+                assign P_stage[4][i] = P_stage[3][i];
+            end
+        end
+    endgenerate
+
+    assign C[0] = Cin;
+    generate
+        for (i = 1; i < 32; i = i + 1) begin : carry_out_calc
+            assign C[i] = G_stage[4][i-1] | (P_stage[4][i-1] & C[i-1]);
+        end
+    endgenerate
+
+    generate
+        for (i = 0; i < 32; i = i + 1) begin : sum_calc
+            assign Sum[i] = P[i] ^ C[i];
+        end
+    endgenerate
+
+    assign Cout = G_stage[4][31] | (P_stage[4][31] & C[31]);
+
+endmodule
+
+module black_cell(
+    input  G1,
+    input  P1,
+    input  G2,
+    input  P2,
+    output G_out,
+    output P_out
+);
+    assign G_out = G1 | (P1 & G2);
+    assign P_out = P1 & P2;
+endmodule
+```
+
+### Next Steps
+- **Test each stage independently**: Confirm signal propagation at each level to identify where signals might be failing.
+- **Simulate with a wave viewer**: This allows you to track the signal changes and see exactly where the logic might be breaking down.
+- **Verify sum and carry logic**: Ensure that all connections and calculations align with expected results from manual calculations for smaller bit combinations.

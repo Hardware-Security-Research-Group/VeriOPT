@@ -1,0 +1,68 @@
+As a reviewer, I have checked the code and found that the programmer has implemented most of the fixes suggested by the evaluator. However, I have identified a few issues:
+
+1. **Predict_taken signal**: The programmer has added a reset condition to the predict_taken signal, which is a good fix. However, the predict_taken signal is still not being updated correctly when the train_valid signal is high and the train_taken signal is low.
+2. **Global_history register**: The programmer has added a reset condition to the global_history register, which is a good fix. However, the global_history register is still not being updated correctly when the train_valid signal is high and the train_mispredicted signal is low.
+3. **PHT update logic**: The programmer has not changed the PHT update logic, which is still not correct. The PHT should be updated based on the train_taken signal and the train_mispredicted signal.
+
+To fix these issues, I suggest the following modifications:
+
+* Update the predict_taken signal based on the train_taken signal when the train_valid signal is high, regardless of the value of the train_mispredicted signal.
+* Update the global_history register based on the train_history signal when the train_valid signal is high and the train_mispredicted signal is high.
+* Update the PHT based on the train_taken signal and the train_mispredicted signal, using the following logic:
+	+ If the train_taken signal is high and the train_mispredicted signal is low, update the PHT to strongly taken.
+	+ If the train_taken signal is low and the train_mispredicted signal is low, update the PHT to weakly not taken.
+	+ If the train_mispredicted signal is high, update the PHT to strongly not taken.
+
+Here is an example of how the modified code could look:
+```verilog
+// Update the predict_taken signal
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        predict_taken_reg <= 1'b0; // Reset predict_taken to 0
+    end else if (train_valid) begin
+        predict_taken_reg <= train_taken; // Update predict_taken based on train_taken
+    end else begin
+        predict_taken_reg <= (predict_pht == 2'b11 || predict_pht == 2'b10); // Update predict_taken based on predict_pht
+    end
+end
+
+// Update the global_history register
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        global_history <= 7'b0; // Reset global_history to 0
+    end else if (predict_valid) begin
+        if (predict_taken) begin
+            global_history <= {global_history[5:0], 1'b1}; // Shift in a 1 if predicted taken
+        end else begin
+            global_history <= {global_history[5:0], 1'b0}; // Shift in a 0 if predicted not taken
+        end
+    end else if (train_valid) begin
+        if (train_mispredicted) begin
+            global_history <= train_history; // Recover global_history to its previous state
+        end else if (train_taken) begin
+            global_history <= {train_history[5:0], 1'b1}; // Update global_history
+        end else begin
+            global_history <= {train_history[5:0], 1'b0}; // Update global_history
+        end
+    end
+end
+
+// Update the PHT
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        // Reset the PHT
+        for (int i = 0; i < TABLE_SIZE; i++) begin
+            pht[i] <= 2'b01; // Initialize to weakly taken
+        end
+    end else if (train_valid) begin
+        if (train_taken && !train_mispredicted) begin
+            pht[train_index] <= 2'b11; // Update PHT to strongly taken
+        end else if (!train_taken && !train_mispredicted) begin
+            pht[train_index] <= 2'b01; // Update PHT to weakly not taken
+        end else if (train_mispredicted) begin
+            pht[train_index] <= 2'b00; // Update PHT to strongly not taken
+        end
+    end
+end
+```
+These modifications should fix the issues and ensure that the predict_taken signal, global_history register, and PHT are updated correctly.

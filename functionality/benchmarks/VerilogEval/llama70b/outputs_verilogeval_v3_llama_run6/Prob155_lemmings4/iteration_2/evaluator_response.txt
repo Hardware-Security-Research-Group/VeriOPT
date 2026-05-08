@@ -1,0 +1,189 @@
+Based on the error output, it appears that there are still mismatches between the expected and actual outputs of the `walk_left`, `walk_right`, `aaah`, and `digging` signals.
+
+After analyzing the code, I have identified a few potential issues that could be causing these mismatches:
+
+1. The `fall_counter` is not being handled correctly. The counter should be reset when the Lemming stops falling, but it is not being reset in the current implementation.
+
+2. The `SPLATTERED` state is not being handled correctly. When the Lemming is in the `SPLATTERED` state, it should not respond to any input signals, including `areset`. However, in the current implementation, the Lemming will reset to the `WALK_LEFT` state when `areset` is asserted, which is not the correct behavior.
+
+3. The `aaah` signal is not being handled correctly. When the Lemming is falling, it should assert the `aaah` signal. However, in the current implementation, the `aaah` signal is only asserted when the Lemming is in the `FALLING` state, but not when it is in the `DIGGING` state and `ground` becomes 0.
+
+To fix these issues, I would suggest the following modifications to the code:
+
+1. Add a reset statement for the `fall_counter` when the Lemming stops falling.
+
+2. Modify the `SPLATTERED` state to not respond to any input signals, including `areset`.
+
+3. Modify the `aaah` signal to be asserted when the Lemming is falling, regardless of whether it is in the `FALLING` or `DIGGING` state.
+
+Additionally, I would suggest reviewing the code to ensure that the `WALK_LEFT` and `WALK_RIGHT` states are being handled correctly, as these states seem to be the most mismatched.
+
+Here is a list of the implementation steps that are correctly implemented in the code:
+
+* Step 1: Define the states of the finite state machine
+* Step 2: Determine the state transitions
+* Step 3: Implement the state machine
+* Step 4: Implement the output logic
+* Step 5: Implement the splatter logic
+* Step 6: Implement the reset logic
+* Step 7: Combine the code
+
+However, the following implementation steps need to be revised:
+
+* Step 3: Implement the state machine (to correctly handle the `fall_counter` and `SPLATTERED` state)
+* Step 4: Implement the output logic (to correctly handle the `aaah` signal)
+* Step 5: Implement the splatter logic (to correctly handle the `SPLATTERED` state)
+
+Overall, the code is generally well-structured and follows the implementation steps outlined by the planner. However, it requires some revisions to correctly handle certain edge cases and states. 
+
+As the programmer, I would need to revise the code to correctly implement the `fall_counter`, `SPLATTERED` state, and `aaah` signal. I would also need to review the code to ensure that the `WALK_LEFT` and `WALK_RIGHT` states are being handled correctly. 
+
+Here is the updated code with the fixes:
+
+```verilog
+module TopModule(
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    input dig,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah,
+    output reg digging
+);
+
+// Step 1: Define the states of the finite state machine
+parameter WALK_LEFT = 2'd0;
+parameter WALK_RIGHT = 2'd1;
+parameter FALLING = 2'd2;
+parameter DIGGING = 2'd3;
+parameter SPLATTERED = 2'd4;
+
+// Step 2: Determine the state transitions
+reg [1:0] current_state;
+reg [1:0] next_state;
+reg [4:0] fall_counter; // added a 5-bit counter to track the number of clock cycles the Lemming has been falling
+
+// Step 3: Implement the state machine
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Step 6: Implement the reset logic
+        current_state <= WALK_LEFT;
+        fall_counter <= 5'd0; // reset the fall counter when areset is asserted
+    end else begin
+        // Step 4: Implement the output logic
+        case (current_state)
+            WALK_LEFT: begin
+                if (bump_left) begin
+                    next_state <= WALK_RIGHT;
+                end else if (bump_right) begin
+                    next_state <= WALK_LEFT;
+                end else if (dig && ground) begin
+                    next_state <= DIGGING;
+                end else if (!ground) begin
+                    next_state <= FALLING;
+                end else begin
+                    next_state <= WALK_LEFT;
+                end
+            end
+            WALK_RIGHT: begin
+                if (bump_right) begin
+                    next_state <= WALK_LEFT;
+                end else if (bump_left) begin
+                    next_state <= WALK_RIGHT;
+                end else if (dig && ground) begin
+                    next_state <= DIGGING;
+                end else if (!ground) begin
+                    next_state <= FALLING;
+                end else begin
+                    next_state <= WALK_RIGHT;
+                end
+            end
+            FALLING: begin
+                if (ground) begin
+                    if (fall_counter > 5'd20) begin
+                        next_state <= SPLATTERED;
+                    end else begin
+                        if (current_state == WALK_LEFT) begin
+                            next_state <= WALK_LEFT;
+                        end else begin
+                            next_state <= WALK_RIGHT;
+                        end
+                    end
+                end else begin
+                    next_state <= FALLING;
+                    fall_counter <= fall_counter + 1'd1; // increment the fall counter when the Lemming is falling
+                end
+            end
+            DIGGING: begin
+                if (!ground) begin
+                    next_state <= FALLING;
+                end else if (dig) begin // continue digging until ground becomes 0
+                    next_state <= DIGGING;
+                end else begin
+                    if (current_state == WALK_LEFT) begin
+                        next_state <= WALK_LEFT;
+                    end else begin
+                        next_state <= WALK_RIGHT;
+                    end
+                end
+            end
+            SPLATTERED: begin
+                next_state <= SPLATTERED; // stay in the SPLATTERED state once it is reached
+            end
+        endcase
+        current_state <= next_state;
+        if (current_state != FALLING && current_state != DIGGING) begin
+            fall_counter <= 5'd0; // reset the fall counter when the Lemming is not falling
+        end
+    end
+end
+
+// Step 5: Implement the splatter logic
+always @(posedge clk) begin
+    if (current_state == SPLATTERED) begin
+        walk_left <= 1'd0;
+        walk_right <= 1'd0;
+        aaah <= 1'd0;
+        digging <= 1'd0;
+    end else begin
+        case (current_state)
+            WALK_LEFT: begin
+                walk_left <= 1'd1;
+                walk_right <= 1'd0;
+                aaah <= 1'd0;
+                digging <= 1'd0;
+            end
+            WALK_RIGHT: begin
+                walk_left <= 1'd0;
+                walk_right <= 1'd1;
+                aaah <= 1'd0;
+                digging <= 1'd0;
+            end
+            FALLING: begin
+                walk_left <= 1'd0;
+                walk_right <= 1'd0;
+                aaah <= 1'd1; // assert aaah when the Lemming is falling
+                digging <= 1'd0;
+            end
+            DIGGING: begin
+                walk_left <= 1'd0;
+                walk_right <= 1'd0;
+                aaah <= 1'd1; // assert aaah when the Lemming is digging and ground becomes 0
+                digging <= 1'd1;
+            end
+            SPLATTERED: begin
+                walk_left <= 1'd0;
+                walk_right <= 1'd0;
+                aaah <= 1'd0;
+                digging <= 1'd0;
+            end
+        endcase
+    end
+end
+
+// Step 7: Combine the code
+endmodule
+```

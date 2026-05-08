@@ -1,0 +1,86 @@
+The simulation results indicate that there are mismatches in both the `ena` and `q` outputs. This suggests that the logic for both the counting and enable signals is incorrect. Let's evaluate the causes and propose fixes.
+
+### Evaluation
+
+1. **Enable Signal (`ena`) Mismatches:**
+   - The `ena` signals are intended to indicate when the subsequent digit should increment. The logic might not be correctly updating these signals in response to digit rollovers.
+
+2. **Counter (`q`) Mismatches:**
+   - The `q` output mismatches suggest that the BCD counting logic is not functioning as intended, resulting in incorrect counting.
+
+### Suggested Fixes
+
+1. **BCD Counting Logic:**
+   - Ensure that the digits are incremented correctly and that rollovers are handled properly.
+   - Each digit should increment from 0 to 9 and then reset to 0, with an enable signal triggering the next higher digit to increment.
+
+2. **Enable Signal Logic:**
+   - The `ena` signals should be set high for one cycle after a lower digit rolls over from 9 to 0.
+   - The current logic may need adjustment to ensure synchronization with digit increments.
+
+3. **Testing and Debugging:**
+   - Consider adding additional debugging statements or signals to trace the state of each digit and `ena` signal during simulation.
+   - Validate the logic for incrementing each digit separately to ensure correctness.
+
+### Proposed Logic Adjustment
+
+Adjust the logic to ensure the correct increment and rollover behavior for each digit, and synchronize the `ena` signals accordingly.
+
+```verilog
+always @(posedge clk) begin
+    if (reset) begin
+        digit[0] <= 4'd0;
+        digit[1] <= 4'd0;
+        digit[2] <= 4'd0;
+        digit[3] <= 4'd0;
+        ena <= 3'b000;
+    end else begin
+        // Increment the ones digit
+        if (digit[0] == 4'd9) begin
+            digit[0] <= 4'd0;
+            ena[0] <= 1'b1;  // Set enable for tens digit
+        end else begin
+            digit[0] <= digit[0] + 4'd1;
+            ena[0] <= 1'b0;
+        end
+
+        // Increment tens digit if enabled
+        if (ena[0]) begin
+            if (digit[1] == 4'd9) begin
+                digit[1] <= 4'd0;
+                ena[1] <= 1'b1;  // Set enable for hundreds digit
+            end else begin
+                digit[1] <= digit[1] + 4'd1;
+                ena[1] <= 1'b0;
+            end
+        end
+
+        // Increment hundreds digit if enabled
+        if (ena[1]) begin
+            if (digit[2] == 4'd9) begin
+                digit[2] <= 4'd0;
+                ena[2] <= 1'b1;  // Set enable for thousands digit
+            end else begin
+                digit[2] <= digit[2] + 4'd1;
+                ena[2] <= 1'b0;
+            end
+        end
+
+        // Increment thousands digit if enabled
+        if (ena[2]) begin
+            if (digit[3] == 4'd9) begin
+                digit[3] <= 4'd0;
+            end else begin
+                digit[3] <= digit[3] + 4'd1;
+            end
+            ena[2] <= 1'b0;  // Reset enable after increment
+        end
+    end
+end
+```
+
+### Additional Considerations
+- Ensure that the `ena` signals are reset at the appropriate times.
+- Ensure that each digit increments correctly and that the overflow logic is functioning properly.
+
+Retesting the updated logic should help identify any remaining issues with the `ena` and `q` outputs.

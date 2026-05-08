@@ -1,0 +1,66 @@
+The error messages are indicating that there is an issue with the part select expressions in the code. 
+
+The problem lies in these lines:
+
+```verilog
+sum_reg[i] <= {a_reg[(i+1)*8-1:(i)*8], sum_reg[i-1][7:0]} + {b_reg[(i+1)*8-1:(i)*8], carry_reg[i-1]};
+carry_reg[i] <= ({a_reg[(i+1)*8-1:(i)*8], sum_reg[i-1][7:0]} + {b_reg[(i+1)*8-1:(i)*8], carry_reg[i-1]}) > (1<<(8*(i+1))-1);
+```
+
+The issue is that the part select expressions `(i+1)*8-1:(i)*8` and `(i)*8` are not constant, because `i` is a variable in the loop.
+
+To fix this issue, we need to change the way we are accessing the bits of `a_reg` and `b_reg`. 
+
+One possible solution is to use a temporary variable to hold the current byte of `a_reg` and `b_reg`, and then use that variable in the calculation.
+
+Here is the modified code:
+
+```verilog
+reg [7:0] a_byte, b_byte;
+reg [7:0] sum_byte;
+reg carry;
+
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        a_reg <= 'd0;
+        b_reg <= 'd0;
+        for (int i = 0; i < STG_WIDTH; i++) begin
+            sum_reg[i] <= 'd0;
+            carry_reg[i] <= 1'd0;
+        end
+        i_en_reg <= 1'd0;
+        o_en_reg <= 1'd0;
+    end else begin
+        if (i_en) begin
+            a_reg <= adda;
+            b_reg <= addb;
+        end
+
+        for (int i = 0; i < STG_WIDTH; i++) begin
+            if (i == 0) begin
+                a_byte = a_reg[7:0];
+                b_byte = b_reg[7:0];
+                sum_byte = a_byte + b_byte;
+                carry = (a_byte + b_byte) > 255;
+            end else begin
+                a_byte = a_reg[(i+1)*8-1:(i)*8];
+                b_byte = b_reg[(i+1)*8-1:(i)*8];
+                sum_byte = a_byte + b_byte + carry_reg[i-1];
+                carry = (a_byte + b_byte + carry_reg[i-1]) > 255;
+            end
+            sum_reg[i] <= sum_byte;
+            carry_reg[i] <= carry;
+        end
+
+        i_en_reg <= i_en;
+        o_en_reg <= i_en_reg && (carry_reg[STG_WIDTH-1] == 1'd0);
+    end
+end
+
+assign result = {carry_reg[STG_WIDTH-1], sum_reg[STG_WIDTH-1]};
+assign o_en = o_en_reg;
+```
+
+In this modified code, we are using temporary variables `a_byte`, `b_byte`, `sum_byte`, and `carry` to hold the current byte of `a_reg` and `b_reg`, and the sum and carry of the current byte. We are then using these variables in the calculation of `sum_reg` and `carry_reg`. 
+
+This should fix the error messages and allow the code to compile correctly.

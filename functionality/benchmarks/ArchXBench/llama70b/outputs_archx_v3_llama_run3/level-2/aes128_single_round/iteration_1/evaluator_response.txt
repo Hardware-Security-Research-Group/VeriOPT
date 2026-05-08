@@ -1,0 +1,53 @@
+The error message "Timeout" typically indicates that the testbench has run for a certain amount of time without completing, which can be due to an infinite loop or a long-running simulation.
+
+After analyzing the provided testbench, I notice that the testbench is designed to run 50 tests, and each test involves waiting for the `done` signal to be asserted. However, there is no upper limit on the number of clock cycles that the testbench will wait for the `done` signal.
+
+To fix this issue, you can add a timeout mechanism to the testbench. Here's an example of how you can modify the testbench to include a timeout:
+
+```verilog
+// ...
+
+// Test procedure
+initial begin
+    rst = 1; start = 0;
+    state_in = 128'd0; round_key = 128'd0;
+    #15;
+    rst = 0;
+    for(testnum = 0; testnum < 50; testnum = testnum + 1) begin
+        // ...
+
+        // Start the DUT round
+        state_in   = in_state_tb;
+        round_key  = key_tb;
+        start      = 1;
+        @(posedge clk);
+        start = 0;
+
+        // Wait for done signal to be asserted with a timeout
+        t = 0;
+        while(done == 0 && t < 100) begin
+            @(posedge clk);
+            t = t + 1;
+        end
+
+        if(t >= 100) begin
+            $display("[ERROR] Test %0d: Timeout waiting for done signal", testnum);
+            fail_count = fail_count + 1;
+        end else if(state_out === expected) begin
+            $display("[PASS] Test %0d: state_in=%h, key=%h, state_out=%h", testnum, in_state_tb, key_tb, state_out);
+            pass_count = pass_count + 1;
+        end else begin
+            $display("[FAIL] Test %0d: state_in=%h, key=%h, Expected=%h, Got=%h", testnum, in_state_tb, key_tb, expected, state_out);
+            fail_count = fail_count + 1;
+        end
+
+        @(posedge clk);
+    end
+    $display("Testbench Summary: %0d Passed, %0d Failed", pass_count, fail_count);
+    $finish;
+end
+
+// ...
+```
+
+In this modified testbench, the `while` loop waits for the `done` signal to be asserted or for a maximum of 100 clock cycles. If the `done` signal is not asserted within 100 clock cycles, the testbench will display an error message and increment the `fail_count`.

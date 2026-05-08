@@ -1,0 +1,122 @@
+The persistent mismatches, particularly with the `done` signal, indicate that there might be fundamental issues with the logic and timing of the state transitions and the management of the output signals. Let's evaluate the potential underlying issues and propose necessary fixes:
+
+### Potential Underlying Issues:
+
+1. **State Transition and Timing:**
+   - The timing of the state transitions may not be aligned correctly with the input conditions, particularly in the transition between the `BYTE3` state and the assertion of the `done` signal.
+
+2. **Signal Propagation Delays:**
+   - The `done` signal might be propagating incorrectly through the FSM due to misalignment with the clock or incorrect state logic.
+
+3. **Handling of `out_bytes`:**
+   - `out_bytes` might not be fully synchronized with the `done` signal, leading to mismatches when the data is sampled.
+
+4. **Overlapping Conditions:**
+   - The conditions for state transitions might overlap or be incorrectly specified, causing the FSM to transition improperly.
+
+### Proposed Fixes:
+
+1. **Review and Adjust State Transition Conditions:**
+   - Ensure all state transitions are properly conditioned and that each state correctly represents the expected behavior.
+
+2. **Synchronize `done` Signal:**
+   - Ensure that the `done` signal is asserted and de-asserted in synchronization with the `out_bytes` update, ensuring that both are valid simultaneously.
+
+3. **Refactor Buffer Management:**
+   - Verify that the buffer is updated correctly and that the output logic reliably reflects the buffer content when `done` is asserted.
+
+4. **Re-evaluate the FSM Logic:**
+   - Double-check the logic for each state to ensure it matches the intended design, particularly focusing on signal assertions and updates.
+
+5. **Debugging and Monitoring:**
+   - Add monitoring signals to capture the state and transitions to help identify where timing mismatches or incorrect state transitions occur.
+
+### Suggested Code Adjustments:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+// State Encoding
+localparam IDLE = 2'b00;  // Waiting for the start of a message
+localparam BYTE1 = 2'b01; // First byte of the message
+localparam BYTE2 = 2'b10; // Second byte of the message
+localparam BYTE3 = 2'b11; // Third byte of the message
+
+// State Register Logic
+reg [1:0] state, next_state;
+
+// Next State Logic
+always @(*) begin
+    case (state)
+        IDLE: begin
+            if (in[3] == 1'b1)
+                next_state = BYTE1;
+            else
+                next_state = IDLE;
+        end
+        BYTE1: begin
+            next_state = BYTE2;
+        end
+        BYTE2: begin
+            next_state = BYTE3;
+        end
+        BYTE3: begin
+            next_state = IDLE;
+        end
+        default: begin
+            next_state = IDLE;
+        end
+    endcase
+end
+
+// Output and Buffer Logic
+reg [23:0] buffer; // Register to store the received message
+
+always @(posedge clk) begin
+    if (reset) begin
+        // Proper reset of all signals
+        state <= IDLE;
+        buffer <= 24'b0;
+        done <= 1'b0;
+        out_bytes <= 24'b0;
+    end else begin
+        state <= next_state;
+
+        // Manage the buffer and outputs based on the current state
+        case (state)
+            BYTE1: begin
+                buffer[23:16] <= in; // Store first byte
+                done <= 1'b0;        // Ensure done is cleared until completion
+            end
+            BYTE2: begin
+                buffer[15:8] <= in; // Store second byte
+                done <= 1'b0;       // Ensure done is cleared until completion
+            end
+            BYTE3: begin
+                buffer[7:0] <= in;  // Store third byte
+                done <= 1'b1;       // Signal that the message is complete
+                out_bytes <= buffer; // Update out_bytes accurately
+            end
+            default: begin
+                done <= 1'b0;       // Ensure done is cleared in other states
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Adjustments:
+
+- **State Transition and Output Logic:** The code ensures that `out_bytes` is synchronized with the `done` signal, reflecting the buffer content correctly.
+- **Proper Reset and Signal Management:** The logic ensures that all signals are properly reset and managed, reducing the chance of incorrect state transitions.
+- **Flexible Monitoring:** Consider adding debug signals to track the state and buffer contents to aid in diagnosing persistent issues.
+
+The above adjustments should address the identified issues, but thorough testing and debugging will be crucial to confirming the effectiveness of these changes.

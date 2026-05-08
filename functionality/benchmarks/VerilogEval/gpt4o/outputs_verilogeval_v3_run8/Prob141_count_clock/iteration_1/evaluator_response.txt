@@ -1,0 +1,35 @@
+The error log highlights that there are mismatches specifically with the `pm` signal, while the hours (`hh`), minutes (`mm`), and seconds (`ss`) outputs are functioning correctly. The mismatch in the `pm` signal suggests that the logic for toggling the AM/PM indicator is incorrect or not synchronized properly.
+
+### Evaluation and Fix Suggestions
+
+1. **AM/PM Toggle Logic**:
+   - The current implementation toggles the `pm` signal when the hour transitions from `11` to `12`. However, the logic might not be correctly handling the transition conditions or synchronizing with the clock edge.
+
+2. **Synchronization and Edge Sensitivity**:
+   - Ensure that the toggle of `pm` happens exactly when the hour counter (`hh`) rolls over from `11` (BCD `8'b0001_0001`) to `12` (BCD `8'b0001_0010`), which indicates a transition from AM to PM or vice versa.
+
+3. **Fix Implementation**:
+   - Review and refine the logic condition that toggles the `pm` signal to ensure it's executed correctly at the right time.
+
+Here's a potential fix for the `pm` toggle logic:
+
+```verilog
+// Fix: Ensure the pm toggle is correctly synchronized
+always @(posedge clk) begin
+    if (reset) begin
+        pm <= 1'b0; // Reset to AM
+    end else if (ena) begin
+        // Logic to toggle PM correctly
+        if (hh == 8'b0001_0010 && mm == 8'b0101_1001 && ss == 8'b0101_1001) begin
+            pm <= ~pm; // Toggle PM when hour is 12, minutes and seconds are 59
+        end
+    end
+end
+```
+
+### Explanation
+
+- **Reset Logic**: The `pm` signal is reset to `1'b0` (AM) on reset.
+- **Toggle Logic**: The `pm` signal is toggled when `hh` equals `12`, `mm` equals `59`, and `ss` equals `59`, ensuring it happens at the correct time when both minutes and seconds are at their maximum value before rolling over.
+
+By adjusting the toggle logic to consider both minutes and seconds at their maximum values, we ensure the `pm` signal only toggles at the precise moment it should, reducing mismatches.

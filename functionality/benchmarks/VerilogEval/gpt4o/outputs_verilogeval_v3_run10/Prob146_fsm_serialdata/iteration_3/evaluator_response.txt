@@ -1,0 +1,112 @@
+The simulation output indicates that there are still mismatches in the `out_byte` and `done` signals. The persistent mismatches suggest that there might be a lingering issue with the FSM's handling of state transitions, particularly around the timing of the `done` signal and the capturing of `out_byte`. Let's go through some potential issues and solutions:
+
+### Potential Issues:
+
+1. **Premature `done` Signal Assertion:**
+   - The `done` signal might be asserted too early or too late. Ensure that `done` is only asserted when a complete, valid byte is successfully received, including a valid stop bit.
+
+2. **Incorrect Data Capturing:**
+   - The `out_byte` may be capturing incorrect data due to timing or order of bit shifts. Verify that the `shift_reg` correctly reflects the received byte before transitioning to the `DONE` state.
+
+3. **Timing of State Transitions:**
+   - Ensure that the state transitions occur precisely at the right time, particularly when moving from `DATA` to `STOP` and from `STOP` to `DONE`.
+
+4. **Stop Bit Handling:**
+   - Double-check the logic that verifies the stop bit and ensure it accurately captures the required `1` bit before moving to the `DONE` state.
+
+### Suggested Code Fixes:
+
+Let's refine the code with additional logic to address these issues:
+
+```verilog
+module TopModule (
+    input wire clk,
+    input wire in,
+    input wire reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+// Parameters for state encoding
+parameter IDLE  = 3'b000;
+parameter START = 3'b001;
+parameter DATA  = 3'b010;
+parameter STOP  = 3'b011;
+parameter DONE  = 3'b100;
+
+// Registers to hold the current state and data
+reg [2:0] state;
+reg [2:0] bit_count;
+reg [7:0] shift_reg;
+
+// State Machine Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset Logic
+        state <= IDLE;
+        bit_count <= 3'b000;
+        shift_reg <= 8'b00000000;
+        done <= 1'b0;
+        out_byte <= 8'b00000000;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (in == 1'b0) begin
+                    // Detect start bit
+                    state <= START;
+                end
+                done <= 1'b0; // Ensure done is de-asserted
+            end
+
+            START: begin
+                if (in == 1'b0) begin
+                    // Confirm start bit, move to DATA state
+                    state <= DATA;
+                    bit_count <= 3'b000;
+                end else begin
+                    // If not start bit, return to IDLE
+                    state <= IDLE;
+                end
+            end
+
+            DATA: begin
+                // Shift in the data bits
+                shift_reg <= {in, shift_reg[7:1]};
+                bit_count <= bit_count + 1;
+                if (bit_count == 3'b111) begin
+                    // After 8 bits, move to STOP state
+                    state <= STOP;
+                end
+            end
+
+            STOP: begin
+                if (in == 1'b1) begin
+                    // Correct stop bit, move to DONE state
+                    state <= DONE;
+                end else begin
+                    // Incorrect stop bit, return to IDLE
+                    state <= IDLE;
+                end
+            end
+
+            DONE: begin
+                // Assert done and output the received byte
+                done <= 1'b1;
+                out_byte <= shift_reg;
+                // Return to IDLE to process the next byte
+                state <= IDLE;
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Additional Fixes and Considerations:
+
+- **Ensure `done` is only asserted when transitioning from `STOP` to `DONE` with valid data.**
+- **Verify the sequence of state transitions and make sure that they align with the expected protocol logic.**
+- **Consider adding a delay or check mechanism to confirm the stop bit's stability before asserting `done`.**
+
+These refinements should help address the remaining mismatches and ensure the module operates correctly with the given testbench.

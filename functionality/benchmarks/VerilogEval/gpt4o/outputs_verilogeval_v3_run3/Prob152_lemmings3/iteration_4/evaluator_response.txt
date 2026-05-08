@@ -1,0 +1,85 @@
+The error report indicates persistent mismatches in the `walk_left` and `walk_right` signals, with no issues in `aaah` and `digging` outputs. The consistent mismatches suggest that the logic handling walking states is still not fully aligned with the expected behavior.
+
+### Evaluation of Errors
+
+1. **Persistent Mismatches in Walking States:**
+   - The `walk_left` and `walk_right` signals continue to show significant mismatches, indicating that the transitions related to walking directions are not correctly implemented or are missing specific conditions.
+   - The first mismatches occur early in the simulation, which might point to initial conditions or basic transition logic errors.
+
+### Potential Causes
+
+- **Incorrect State Transition Logic:** There might be an error in how state transitions are handled, particularly when switching directions or responding to bumps.
+- **Misinterpretation of Requirements:** The logic for handling bumps and direction changes might not fully capture the intended behavior, especially in edge cases or simultaneous conditions.
+- **Reset and Initial State Handling:** There might be issues with how initial states are set or how the FSM responds to the reset signal, affecting early transitions.
+
+### Suggested Fixes
+
+1. **Refine State Transition Logic:**
+   - Review the conditions for transitioning between states, particularly for walking and direction changes. Ensure that the logic covers all scenarios, including simultaneous bumps and transitions from digging/falling back to walking.
+   - Verify the priority of actions, ensuring that bumps correctly dictate direction changes over other inputs when necessary.
+
+2. **Evaluate Output Logic:**
+   - Double-check the output logic to ensure it reflects the correct walking direction based on the current state. Ensure that `walk_left` and `walk_right` are set correctly according to the state transitions.
+
+3. **Review and Correct Initial Conditions:**
+   - Ensure the FSM initializes correctly on reset, setting the correct initial state and ensuring that all state variables are reset appropriately.
+
+### Implementation Suggestions
+
+To address these issues, consider the following modifications:
+
+```verilog
+always @(*) begin
+    case (current_state)
+        WALK_LEFT: begin
+            if (!ground)
+                next_state = FALL_LEFT; // Start falling
+            else if (dig && ground)
+                next_state = DIG_LEFT; // Start digging
+            else if (bump_left || bump_right) // Handle bumps
+                next_state = WALK_RIGHT; // Change direction if any bump
+            else
+                next_state = WALK_LEFT; // Continue walking left
+        end
+        WALK_RIGHT: begin
+            if (!ground)
+                next_state = FALL_RIGHT; // Start falling
+            else if (dig && ground)
+                next_state = DIG_RIGHT; // Start digging
+            else if (bump_right || bump_left) // Handle bumps
+                next_state = WALK_LEFT; // Change direction if any bump
+            else
+                next_state = WALK_RIGHT; // Continue walking right
+        end
+        FALL_LEFT: begin
+            if (ground)
+                next_state = WALK_LEFT; // Resume walking left
+            else
+                next_state = FALL_LEFT; // Continue falling
+        end
+        FALL_RIGHT: begin
+            if (ground)
+                next_state = WALK_RIGHT; // Resume walking right
+            else
+                next_state = FALL_RIGHT; // Continue falling
+        end
+        DIG_LEFT: begin
+            if (!ground)
+                next_state = FALL_LEFT; // Start falling
+            else
+                next_state = DIG_LEFT; // Continue digging
+        end
+        DIG_RIGHT: begin
+            if (!ground)
+                next_state = FALL_RIGHT; // Start falling
+            else
+                next_state = DIG_RIGHT; // Continue digging
+        end
+        default: next_state = WALK_LEFT; // Default state
+    endcase
+end
+```
+
+### Conclusion
+
+Implement these changes and re-test the design. Further debugging and adjustments might be necessary to fully align the logic with the expected behavior, especially for handling complex input scenarios and transitions.

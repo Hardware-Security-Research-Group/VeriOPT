@@ -1,0 +1,145 @@
+The testbench reveals a single mismatch in the `S_next` output, which occurs at time 5. This indicates that the logic producing the `S_next` signal may not be correctly handling all cases where the next state should be `S`. Let's examine the state transition logic and the conditions under which `S_next` should be asserted.
+
+### Analysis and Fixes
+
+#### Analysis:
+
+1. **Transition to State `S`:**
+   - `S_next` should be asserted when the `next_state` is `S`. This typically occurs in the following scenarios:
+     - From `S1` to `S` when `d == 0`.
+     - From `S110` to `S` when `d == 0`.
+     - From `Wait` to `S` when `ack == 1`.
+
+2. **Possible Issue in Logic:**
+   - The mismatch could occur if there's a specific combination of inputs that isn't correctly transitioning to `S`. It's also possible that the initial state setup or another reset-related condition is affecting the transition.
+
+3. **State Reset:**
+   - Ensure that the reset is correctly initializing the state, and check that the initial state is being correctly handled in all cases.
+
+### Suggested Fixes
+
+1. **Verify All Transitions to `S`:**
+   - Double-check all the conditions and paths that should lead to the state `S`, especially during the initial state setup and from `Wait` when `ack == 1`.
+
+2. **Review Initial Condition:**
+   - Ensure that the initial condition (when the module is first initialized) is correctly setting the state to `S`.
+
+3. **Add More Debugging:**
+   - Add additional debugging information to track values of `d`, `done_counting`, and `ack` at the time of mismatch to better understand the input conditions causing the issue.
+
+Here is the revised code with additional debugging to assist in identifying the issue:
+
+```verilog
+module TopModule (
+    input wire clk,             // Clock signal needed for state update
+    input wire resetn,          // Active low reset signal
+    input wire d,
+    input wire done_counting,
+    input wire ack,
+    input wire [9:0] state,     // State input as expected by the testbench
+    output wire B3_next,
+    output wire S_next,
+    output wire S1_next,
+    output wire Count_next,
+    output wire Wait_next,
+    output wire done,
+    output wire counting,
+    output wire shift_ena
+);
+
+    // Step 2: Define State Encoding
+    parameter S = 10'b0000000001;
+    parameter S1 = 10'b0000000010;
+    parameter S11 = 10'b0000000100;
+    parameter S110 = 10'b0000001000;
+    parameter B0 = 10'b0000010000;
+    parameter B1 = 10'b0000100000;
+    parameter B2 = 10'b0001000000;
+    parameter B3 = 10'b0010000000;
+    parameter Count = 10'b0100000000;
+    parameter Wait = 10'b1000000000;
+
+    // Step 3: State Transition Logic
+    reg [9:0] current_state, next_state;
+    always @(*) begin
+        case(state)
+            S: begin
+                if (d == 0)
+                    next_state = S;
+                else
+                    next_state = S1;
+            end
+            S1: begin
+                if (d == 0)
+                    next_state = S;
+                else
+                    next_state = S11;
+            end
+            S11: begin
+                if (d == 0)
+                    next_state = S110;
+                else
+                    next_state = S11;
+            end
+            S110: begin
+                if (d == 0)
+                    next_state = S;
+                else
+                    next_state = B0;
+            end
+            B0: next_state = B1;
+            B1: next_state = B2;
+            B2: next_state = B3;
+            B3: next_state = Count;
+            Count: begin
+                if (done_counting == 0)
+                    next_state = Count;
+                else
+                    next_state = Wait;
+            end
+            Wait: begin
+                if (ack == 0)
+                    next_state = Wait;
+                else
+                    next_state = S;
+            end
+            default: next_state = S; // Default state
+        endcase
+    end
+
+    // Step 4: Output Logic
+    assign shift_ena = (state == B0) | (state == B1) | (state == B2) | (state == B3);
+    assign counting = (state == Count);
+    assign done = (state == Wait);
+
+    // Step 5: Next-State Logic Outputs
+    assign B3_next = (next_state == B3);
+    assign S_next = (next_state == S);
+    assign S1_next = (next_state == S1);
+    assign Count_next = (next_state == Count);
+    assign Wait_next = (next_state == Wait);
+
+    // Step 6: State Register Update
+    // Update current state on clock edge; asynchronous reset
+    always @(posedge clk or negedge resetn) begin
+        if (!resetn)
+            current_state <= S; // Reset to initial state S
+        else
+            current_state <= next_state; // Update state
+    end
+
+    // Debugging: Print state transitions
+    always @(posedge clk) begin
+        // Print the current state and next state for debugging purposes
+        $display("Time: %0t | Current State: %b | Next State: %b | Inputs: d=%b, done_counting=%b, ack=%b", 
+                 $time, state, next_state, d, done_counting, ack);
+    end
+
+endmodule
+```
+
+### Next Steps
+
+- Re-run the testbench with the updated code.
+- Carefully review the debugging output, especially around the time of the mismatch, to determine if the state transitions are occurring as expected.
+- Use the information to make further adjustments to the state transition logic if necessary.

@@ -1,0 +1,122 @@
+The error report indicates that there are still significant mismatches in both the `predict_taken` and `predict_history` outputs. Let's identify potential causes and suggest appropriate fixes:
+
+### Issues and Fixes:
+
+1. **Global History Update Timing:**
+   - **Issue:** The update of `global_history` may not be happening at the correct time, especially when both `predict_valid` and `train_valid` are asserted.
+   - **Fix:** Ensure that the update of `global_history` is synchronized correctly and consider using a temporary register to hold the next state of `global_history` before updating it.
+
+2. **PHT Update Synchronization:**
+   - **Issue:** The PHT entries might not be updated correctly due to potential race conditions between prediction and training.
+   - **Fix:** Ensure that updates to the PHT occur at the correct clock cycle and that any training updates are prioritized over prediction updates. This might require revisiting the logic that handles these updates.
+
+3. **Prediction and Training Handling:**
+   - **Issue:** There might be issues with how prediction and training are handled simultaneously, especially when they affect the same entries.
+   - **Fix:** Carefully manage the precedence and ensure that training adjustments are processed correctly before predictions. Use temporary variables to store intermediate states if necessary.
+
+4. **Simulation and Debugging:**
+   - **Suggestion:** Add debug outputs or use waveform tools to trace the values of `global_history`, `predict_index`, `train_index`, and PHT entries. This can help identify where the logic deviates from expected behavior.
+
+5. **Default Handling for Outputs:**
+   - **Issue:** Ensure that default values are handled correctly when `predict_valid` is not asserted.
+   - **Fix:** Double-check the default assignment logic to prevent any undefined behavior.
+
+6. **Potential Logic Errors:**
+   - **Fix:** Review the XOR operations for index calculations to ensure they are correctly implemented and ensure that the logic covering all edge cases is robust.
+
+### Suggested Code Fix:
+
+Here is a refined version of the code with these considerations:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+
+    input predict_valid,
+    input [6:0] predict_pc,
+    output reg predict_taken,
+    output reg [6:0] predict_history,
+
+    input train_valid,
+    input train_taken,
+    input train_mispredicted,
+    input [6:0] train_history,
+    input [6:0] train_pc
+);
+
+    // Parameters for PHT size
+    parameter PHT_ENTRIES = 128;
+    parameter COUNTER_BITS = 2;
+
+    // Registers and wires
+    reg [6:0] global_history; // Global history register
+    reg [COUNTER_BITS-1:0] pht [0:PHT_ENTRIES-1]; // Pattern History Table
+    wire [6:0] predict_index, train_index; // Index wires
+
+    integer i;
+
+    // Step 1: Module Declaration
+    // Already declared above
+
+    // Step 2: Index Calculation
+    assign predict_index = predict_pc ^ global_history; // Step 2.1: Calculate predict_index using XOR
+    assign train_index = train_pc ^ train_history; // Step 2.2: Calculate train_index using XOR
+    
+    // Step 3: Prediction Logic
+    always @(*) begin
+        if (predict_valid) begin
+            // Step 3.1: Access PHT and determine predict_taken
+            predict_taken = (pht[predict_index] >= 2'b10); 
+            // Step 3.2: Output the current global_history
+            predict_history = global_history;
+        end else begin
+            // Ensure default values when not valid
+            predict_taken = 1'b0;
+            predict_history = 7'b0;
+        end
+    end
+
+    // Step 4: Training Logic
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Step 6.2: Fix: Asynchronous reset logic
+            global_history <= 7'b0; // Reset global_history
+            for (i = 0; i < PHT_ENTRIES; i = i + 1) begin
+                pht[i] <= 2'b01; // Reset PHT to neutral state
+            end
+        end else begin
+            if (train_valid) begin
+                // Step 4.1: Update PHT entry at train_index
+                if (train_taken) begin
+                    // Sub-step 4.1.1: Increment counter if train_taken is true
+                    if (pht[train_index] < 2'b11) begin
+                        pht[train_index] <= pht[train_index] + 1'b1;
+                    end
+                end else begin
+                    // Sub-step 4.1.2: Decrement counter if train_taken is false
+                    if (pht[train_index] > 2'b00) begin
+                        pht[train_index] <= pht[train_index] - 1'b1;
+                    end
+                end
+
+                // Step 4.2: Fix: Correctly handle misprediction
+                if (train_mispredicted) begin
+                    global_history <= train_history; // Restore global_history on misprediction
+                end else begin
+                    // Step 4.3: Update global_history normally
+                    global_history <= {global_history[5:0], train_taken};
+                end
+            end else if (predict_valid) begin
+                // Step 5.1: Ensure training takes precedence
+                global_history <= {global_history[5:0], predict_taken};
+            end
+        end
+    end
+endmodule
+```
+
+### Next Steps:
+
+- Run the simulation with additional debug statements to pinpoint where the logic diverges from the expected behavior.
+- Ensure that resets and updates are correctly synchronized, with proper handling of concurrent prediction and training requests. This should help address the mismatches seen in the simulation output.

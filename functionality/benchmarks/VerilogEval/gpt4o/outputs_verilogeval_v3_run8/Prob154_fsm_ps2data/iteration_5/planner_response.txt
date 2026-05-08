@@ -1,0 +1,107 @@
+To implement the `TopModule` for detecting message boundaries in a byte stream, we'll need to follow a structured approach. Let's break down the problem and plan the implementation steps accordingly.
+
+### Parameters and Registers:
+1. **Parameters:**
+   - `IDLE`, `BYTE1`, `BYTE2`, `BYTE3`: Enumeration values representing different states of the finite state machine (FSM).
+
+2. **Registers and Wires:**
+   - `state`: A register to hold the current state of the FSM.
+   - `byte1`, `byte2`, `byte3`: Registers to store the received bytes.
+   - `done_reg`: A register to output the `done` signal.
+   - `out_bytes_reg`: A register to hold the 24-bit message output.
+
+### Implementation Steps:
+
+#### Step 1: Declare the Module
+- Define the module `TopModule` with input and output ports as specified in the problem statement.
+
+#### Step 2: Define the State Machine
+- Declare a register `state` to keep track of the current state of the FSM.
+- Use parameters to define the states `IDLE`, `BYTE1`, `BYTE2`, `BYTE3`.
+
+#### Step 3: Implement State Transitions
+- Inside an `always` block sensitive to the positive edge of `clk` and synchronous with `reset`, implement the state transition logic.
+  
+  - **State: IDLE**
+    - Transition to `BYTE1` when `in[3]` is 1, indicating the start of a message.
+  
+  - **State: BYTE1**
+    - Store the current byte in `byte1`.
+    - Transition to `BYTE2` to capture the next byte.
+  
+  - **State: BYTE2**
+    - Store the current byte in `byte2`.
+    - Transition to `BYTE3` to capture the final byte of the message.
+  
+  - **State: BYTE3**
+    - Store the current byte in `byte3`.
+    - Set `done_reg` to 1 to signal that a complete message has been received.
+    - Transition back to `IDLE` for the next message.
+
+#### Step 4: Output Logic
+- Use another `always` block for combinational logic to handle outputs:
+  - Assign the concatenated 24-bit message from `byte1`, `byte2`, and `byte3` to `out_bytes_reg` whenever `done_reg` is asserted.
+  - Set `done` to the value of `done_reg`.
+
+#### Step 5: Reset Logic
+- Ensure that on reset, the state is set to `IDLE`, `done_reg` is set to 0, and all byte registers are cleared.
+
+### Example Code Structure:
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+// Step 2: State Declaration
+parameter IDLE = 2'b00, BYTE1 = 2'b01, BYTE2 = 2'b10, BYTE3 = 2'b11;
+reg [1:0] state;
+
+// Byte storage registers
+reg [7:0] byte1, byte2, byte3;
+
+// Step 3: State Transitions
+always @(posedge clk) begin
+    if (reset) begin
+        state <= IDLE;
+        done <= 1'b0;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (in[3] == 1) begin
+                    state <= BYTE1;
+                end
+            end
+            BYTE1: begin
+                byte1 <= in;
+                state <= BYTE2;
+            end
+            BYTE2: begin
+                byte2 <= in;
+                state <= BYTE3;
+            end
+            BYTE3: begin
+                byte3 <= in;
+                done <= 1'b1;
+                state <= IDLE;
+            end
+        endcase
+    end
+end
+
+// Step 4: Output Logic
+always @(*) begin
+    if (done) begin
+        out_bytes = {byte1, byte2, byte3};
+    end else begin
+        out_bytes = 24'bx; // Don't care state
+    end
+end
+
+endmodule
+```
+
+This plan and example code outline should guide you in implementing the `TopModule` to meet the specified requirements.

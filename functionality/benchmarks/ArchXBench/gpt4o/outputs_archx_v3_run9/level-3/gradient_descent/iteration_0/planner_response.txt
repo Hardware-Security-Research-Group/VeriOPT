@@ -1,0 +1,72 @@
+To plan the implementation of the `gradient_descent_poly` module, we need to break down the problem statement into manageable steps, considering both the algorithmic and hardware design aspects. Here's the detailed plan for implementing the module:
+
+### Parameters and Registers
+
+1. **Parameters:**
+   - `n`: Bit-width of inputs and outputs (e.g., 16-bit, 32-bit).
+   - `m`: Number of fractional bits in the fixed-point representation.
+
+2. **Registers:**
+   - `state`: Register to track the current state of the FSM (IDLE, CALC, DONE).
+   - `x_reg`: Register to hold the current value of `x` for the gradient descent computation.
+   - `f_prime`: Register to store the computed derivative `f'(x)`.
+   - `update_value`: Register to store the result of `alpha * f'(x)`.
+   - `iteration_count`: Register to count the number of iterations performed.
+   - `converged`: Flag to indicate if the convergence condition is met.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+
+- **Declare the module** `gradient_descent_poly` with the specified input and output ports.
+
+#### Step 2: Define the FSM States
+
+- **Enumerate the FSM states**: IDLE, CALC, DONE.
+
+#### Step 3: FSM Logic
+
+- **IDLE State:**
+  - Wait for the `start` signal.
+  - Latch the initial input `x` into `x_reg`.
+  - Reset `iteration_count` and `converged`.
+  - Transition to the CALC state on `start` assertion.
+
+- **CALC State:**
+  - **Compute the derivative** `f'(x)` using the formula:
+    - `f'(x) = ((2 * a * x_reg) >>> m) + b`
+  - **Calculate the update value** using the formula:
+    - `update_value = (alpha * f_prime) >>> m`
+  - **Update `x_reg`** with the new value:
+    - `x_reg = x_reg - update_value`
+  - **Check convergence**:
+    - If the change in `x` (i.e., `update_value`) is below a threshold or `iteration_count` reaches `MAX_ITER`, set `converged`.
+  - **Increment `iteration_count`**.
+  - **Transition to DONE** if converged, otherwise continue CALC.
+
+- **DONE State:**
+  - **Output `x_next`** with the final value of `x_reg`.
+  - **Assert `ready` signal**.
+  - **Wait for reset** to transition back to IDLE.
+
+#### Step 4: Reset Logic
+
+- **Synchronously reset** internal registers (`state`, `x_reg`, `iteration_count`, etc.) on `rst` assertion.
+
+#### Step 5: Input and Output Logic
+
+- **Latch inputs** (e.g., `x`, `alpha`, `a`, `b`) on `start` and hold them constant during the calculation.
+- **Drive outputs** `x_next` and `ready` based on the FSM state.
+
+#### Step 6: Fixed-Point Arithmetic Handling
+
+- **Ensure correct scaling** during multiplication by extending bit-width to `n+m` and using right shifts (>>>) to scale back.
+- **Use signed arithmetic** for operations to handle negative values correctly.
+
+### Additional Considerations
+
+- **Convergence Criteria**: Define a suitable threshold for convergence and a maximum iteration count `MAX_ITER`.
+- **Overflow Handling**: Ensure registers are wide enough to handle intermediate results without overflow.
+- **Precision and Range**: Balance between precision and range by adjusting `n` and `m`.
+
+This plan outlines the necessary steps to implement the module, ensuring that it accurately performs gradient descent using fixed-point arithmetic while adhering to the design constraints.

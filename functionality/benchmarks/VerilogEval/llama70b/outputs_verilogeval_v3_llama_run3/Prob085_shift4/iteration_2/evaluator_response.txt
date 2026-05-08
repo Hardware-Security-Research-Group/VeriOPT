@@ -1,0 +1,132 @@
+After evaluating the error log, it appears that the main issue lies in the reset functionality of the TopModule. The testbench indicates that the reset does not seem to be working correctly, which is causing the mismatches between the TopModule output and the RefModule output.
+
+Upon reviewing the code again, I notice that the reset logic is implemented as follows:
+
+```verilog
+always @(negedge areset) begin
+    // Reset q_reg to zero when areset is low
+    q_reg <= 4'd0;
+end
+```
+
+The issue here is that the reset logic is only triggered when the `areset` signal goes low. However, the testbench is expecting the reset to be asynchronous, meaning it should reset the `q_reg` to zero immediately when `areset` is low, regardless of the clock edge.
+
+To fix this issue, the reset logic should be modified to be asynchronous, but also to ensure that the `q_reg` is reset to zero when `areset` is low, and the rest of the logic should be triggered by the positive edge of the clock.
+
+Here is the corrected code:
+
+```verilog
+// Step 1: Declare the Module
+module TopModule(
+    input clk,
+    input areset,
+    input load,
+    input ena,
+    input [3:0] data,
+    output reg [3:0] q
+);
+
+// Step 2: Initialize the Registers
+reg [3:0] q_reg = 4'd0;
+
+// Step 3: Implement the Asynchronous Reset
+always @(negedge areset or posedge clk) begin
+    if (~areset) begin 
+        // Reset q_reg to zero when areset is low
+        q_reg <= 4'd0;
+    end else if (posedge clk) begin
+        // Step 4: Implement the Load Functionality
+        // Step 5: Implement the Enable (Shift) Functionality
+        if (load) begin 
+            // Load data into q_reg when load is high
+            q_reg <= data;
+        end else if (ena) begin 
+            // Shift the contents of q_reg one bit to the right
+            q_reg <= {1'b0, q_reg[3:1]};
+        end
+    end
+end
+
+// Step 7: Assign the Output
+always @(*) begin
+    // Assign the value of q_reg to the output q
+    q = q_reg;
+end
+
+endmodule
+```
+
+However, this will not work because we cannot use both `negedge` and `posedge` in the same sensitivity list.
+
+A better approach would be to use a separate `always` block for the asynchronous reset, like so:
+
+```verilog
+// Step 3: Implement the Asynchronous Reset
+always @(negedge areset) begin
+    // Reset q_reg to zero when areset is low
+    q_reg <= 4'd0;
+end
+
+// Step 4 & 5: Implement the Load and Enable Functionality
+always @(posedge clk) begin
+    if (areset) begin
+        // Step 4: Implement the Load Functionality
+        if (load) begin 
+            // Load data into q_reg when load is high
+            q_reg <= data;
+        end else if (ena) begin 
+            // Step 5: Implement the Enable (Shift) Functionality
+            // Shift the contents of q_reg one bit to the right
+            q_reg <= {1'b0, q_reg[3:1]};
+        end
+    end
+end
+```
+
+This way, the reset is handled asynchronously, and the rest of the logic is handled synchronously. 
+
+Here is the complete corrected code:
+
+```verilog
+// Step 1: Declare the Module
+module TopModule(
+    input clk,
+    input areset,
+    input load,
+    input ena,
+    input [3:0] data,
+    output reg [3:0] q
+);
+
+// Step 2: Initialize the Registers
+reg [3:0] q_reg = 4'd0;
+
+// Step 3: Implement the Asynchronous Reset
+always @(negedge areset) begin
+    // Reset q_reg to zero when areset is low
+    q_reg <= 4'd0;
+end
+
+// Step 4 & 5: Implement the Load and Enable Functionality
+always @(posedge clk) begin
+    if (areset) begin
+        // Step 4: Implement the Load Functionality
+        if (load) begin 
+            // Load data into q_reg when load is high
+            q_reg <= data;
+        end else if (ena) begin 
+            // Step 5: Implement the Enable (Shift) Functionality
+            // Shift the contents of q_reg one bit to the right
+            q_reg <= {1'b0, q_reg[3:1]};
+        end
+    end
+end
+
+// Step 7: Assign the Output
+always @(*) begin
+    // Assign the value of q_reg to the output q
+    q = q_reg;
+end
+
+endmodule
+```

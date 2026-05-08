@@ -1,0 +1,98 @@
+The errors indicate that there are still mismatches between the `TopModule` and the `RefModule`. The mismatches occurring at time 210 ps suggest that the FSM might not be handling certain conditions correctly. Let's re-evaluate the design and suggest potential fixes:
+
+### Potential Issues and Fixes:
+
+1. **State Transition Timing:**
+   - The FSM might be transitioning states at the incorrect times, possibly due to incorrect logic conditions or timing in the state machine.
+
+2. **Output Assertion Timing:**
+   - The `done` signal should be correctly asserted and de-asserted based on the state transitions. Verify that it is asserted only when the third byte is correctly identified and the FSM transitions to the `IDLE` state.
+
+3. **Reset Logic:**
+   - Ensure that the reset logic correctly initializes all necessary registers and states. It needs to handle any asynchronous behavior correctly.
+
+### Suggested Fixes:
+
+1. **Correct State Transition Logic:**
+   - Ensure that the transitions from `BYTE_1` through `BYTE_3` are correctly tied to the input stream.
+   - Specifically, ensure transitions occur only when `in[3]` is high for the initial byte and handle transitions for subsequent bytes.
+
+2. **Adjust Output Logic:**
+   - The `done` signal should be asserted in the cycle immediately after transitioning from `BYTE_3` to `IDLE`.
+
+3. **Debugging Aids:**
+   - Add intermediate signals or debug statements to track the current state and transitions in the code to facilitate further debugging.
+
+Here is the modified code with additional debugging and corrections:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output done
+);
+
+    // Parameters for state encoding
+    parameter IDLE = 2'b00;
+    parameter BYTE_1 = 2'b01;
+    parameter BYTE_2 = 2'b10;
+    parameter BYTE_3 = 2'b11;
+
+    // Registers for state tracking
+    reg [1:0] state;
+    reg [1:0] next_state;
+    reg done_reg;
+
+    // State Register Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            state <= IDLE; // Reset state to IDLE
+        end else begin
+            state <= next_state; // Update state to next_state
+        end
+    end
+
+    // Next State Logic
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (in[3] == 1'b1)
+                    next_state = BYTE_1; // Transition to BYTE_1 if in[3] is 1
+                else
+                    next_state = IDLE; // Remain in IDLE
+            end
+            BYTE_1: begin
+                next_state = BYTE_2; // Transition to BYTE_2
+            end
+            BYTE_2: begin
+                next_state = BYTE_3; // Transition to BYTE_3
+            end
+            BYTE_3: begin
+                next_state = IDLE; // Transition back to IDLE
+            end
+            default: next_state = IDLE; // Default case to handle unforeseen scenarios
+        endcase
+    end
+
+    // Output Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            done_reg <= 0; // Reset done_reg to 0
+        end else if (state == BYTE_3) begin
+            done_reg <= 1; // Assert done in the cycle after BYTE_3
+        end else begin
+            done_reg <= 0; // Otherwise, set done_reg to 0
+        end
+    end
+
+    // Assign output
+    assign done = done_reg; // Assign the value of done_reg to the output port done
+
+endmodule
+```
+
+### Next Steps:
+- Rerun the testbench with this updated code.
+- Use waveform analysis tools if needed to observe state transitions and verify the timing of the `done` signal.
+- If mismatches persist, consider adding further logging or assertions to capture state transitions and conditions in more detail.

@@ -1,0 +1,68 @@
+Based on the error output from the testbench, we observe that there are 1356 mismatched samples out of 4041 samples. The first mismatch occurs at time 160 ps. This indicates that there might be issues in either the shifting logic or the control logic for when to load or shift.
+
+Let's evaluate the potential causes and suggest fixes:
+
+1. **Load Logic:**
+   - Ensure that the `load` signal takes precedence over the `ena` signal. If `load` is active, the shift register should load the `data` input regardless of the `ena` signal.
+
+2. **Shifting Logic:**
+   - Verify that the shifting operations are correctly implemented, especially the arithmetic right shift which should preserve the sign bit for signed operations.
+
+3. **Reset Condition:**
+   - Check if the register is properly reset to ensure no residual values affect the operations.
+
+### Suggested Fixes:
+
+1. **Correct the Load and Enable Logic:**
+   - Make sure the load operation is prioritized over shift operations. The current implementation might not correctly prioritize the load when both `load` and `ena` are high. Ensure that load takes precedence.
+
+2. **Verify Arithmetic Right Shift:**
+   - Ensure the arithmetic right shift maintains the sign bit. The `>>>` operator should handle this, but verify its behavior in simulation.
+
+3. **Review Test Conditions:**
+   - Re-evaluate any edge cases that might not be handled well, such as transitioning directly from a load to a shift.
+
+### Code Fix:
+
+```verilog
+module TopModule (
+    input clk,             // Clock input
+    input load,            // Load signal
+    input ena,             // Enable signal for shifting
+    input [1:0] amount,    // Amount and direction of shift
+    input [63:0] data,     // Data input for loading
+    output reg [63:0] q    // 64-bit output of the shift register
+);
+
+// Register to hold the current value of the shift register
+reg [63:0] q_reg;
+
+// Always block for synchronous operations
+always @(posedge clk) begin
+    // Corrected: Ensure load has precedence over enable
+    if (load) begin
+        // Load the 64-bit input data into the shift register
+        q_reg <= data;
+    end
+    else if (ena) begin
+        // Shift operations
+        case (amount)
+            2'b00: q_reg <= q_reg << 1;   // Shift left by 1 bit
+            2'b01: q_reg <= q_reg << 8;   // Shift left by 8 bits
+            2'b10: q_reg <= q_reg >>> 1;  // Arithmetic shift right by 1 bit
+            2'b11: q_reg <= q_reg >>> 8;  // Arithmetic shift right by 8 bits
+        endcase
+    end
+end
+
+// Output Assignment
+always @(*) begin
+    // Assign the value of the internal register to the output
+    q = q_reg;
+end
+
+endmodule
+```
+
+**Re-evaluation:**
+- Re-run the testbench with these changes to determine if the mismatches have been resolved. If issues persist, further debugging might be needed to isolate specific scenarios causing mismatches.

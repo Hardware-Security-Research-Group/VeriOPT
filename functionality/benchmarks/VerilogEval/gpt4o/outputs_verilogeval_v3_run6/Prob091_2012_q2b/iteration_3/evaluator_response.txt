@@ -1,0 +1,86 @@
+The errors from the testbench indicate that there are still mismatches in the outputs `Y1` and `Y3` when compared to the reference module. The relatively high number of mismatches suggests there may still be issues with the transition logic or the handling of certain state transitions. Let's evaluate the potential issues and propose corrections.
+
+### Evaluation of Errors
+
+1. **Mismatch in Transition Logic:**
+   - There might be an error in how transitions are handled for certain states, particularly how outputs are derived based on the state and input `w`.
+
+2. **Handling of Non-One-Hot Inputs:**
+   - It is possible that the logic does not robustly handle invalid state encodings or non-one-hot inputs, leading to errors.
+
+### Necessary Fixes
+
+To address these issues, we need to:
+
+1. **Reassess and Correct Transition Logic:**
+   - Ensure that the transition logic for each state aligns with the FSM's expected behavior, particularly focusing on the conditions under which `Y1` and `Y3` are set.
+
+2. **Reevaluate Output Logic:**
+   - Carefully review the conditions for setting `Y1` and `Y3` to ensure they are accurately derived from the FSM state transitions.
+
+### Suggested Fixes in the Code
+
+Let's adjust the logic for `Y1` and `Y3`:
+
+```verilog
+module TopModule(
+    input [5:0] y,  // Current state (one-hot encoded)
+    input w,        // Input signal
+    output reg Y1,  // Output for state flip-flop y[1]
+    output reg Y3   // Output for state flip-flop y[3]
+);
+
+// State Parameters
+parameter A = 6'b000001; // State A
+parameter B = 6'b000010; // State B
+parameter C = 6'b000100; // State C
+parameter D = 6'b001000; // State D
+parameter E = 6'b010000; // State E
+parameter F = 6'b100000; // State F
+
+always @(*) begin
+    // Default assignments to ensure outputs are only set when required
+    Y1 = 1'b0;
+    Y3 = 1'b0;
+
+    // Corrected State Transition Logic for Y1 and Y3
+    case (y)
+        A: begin
+            if (w) Y1 = 1'b1; // Transition from A to B
+        end
+        B: begin
+            if (w) Y1 = 1'b1; // Transition from B to C
+            else Y3 = 1'b1;   // Transition from B to D
+        end
+        C: begin
+            if (w) Y1 = 1'b0; // Stay in C if w=1, transition to D if w=0
+            else Y3 = 1'b1;   // Transition from C to D
+        end
+        D: begin
+            if (w) Y1 = 1'b0; // Transition from D to F on w=1
+            else Y1 = 1'b0;   // Transition from D to A on w=0
+        end
+        E: begin
+            // E remains in E on `w=1`, transition to D on `w=0`
+            if (!w) Y3 = 1'b1; // Transition from E to D on w=0
+        end
+        F: begin
+            if (w) Y1 = 1'b1; // Transition from F to C on w=1
+            else Y3 = 1'b1;   // Transition from F to D on w=0
+        end
+        default: begin
+            // Handle unexpected or non-one-hot inputs safely
+            Y1 = 1'b0; // Ensure safe outputs for unexpected states
+            Y3 = 1'b0; // Ensure safe outputs for unexpected states
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Summary of Changes:
+- **Revised Transition Logic:** Updated the conditions for setting `Y1` and `Y3` based on a more careful review of the FSM.
+- **Proper Handling of Non-One-Hot States:** The default case handles unexpected states, ensuring safety.
+
+These fixes should address the mismatches by more accurately reflecting the FSM transitions in the output logic.

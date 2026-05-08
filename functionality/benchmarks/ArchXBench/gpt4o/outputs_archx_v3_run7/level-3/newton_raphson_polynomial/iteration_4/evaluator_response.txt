@@ -1,0 +1,135 @@
+The error logs indicate that the calculated roots are significantly off from the expected roots, with large discrepancies in many test cases. This suggests there might be a fundamental issue with how the Newton-Raphson iteration is being implemented or with the fixed-point arithmetic. Let's evaluate potential causes and suggest necessary fixes:
+
+### Potential Issues and Suggested Fixes:
+
+1. **Parameter Mismatch:**
+   - **Issue:** The testbench is using `WIDTH = 16` and `FRAC = 8`, while the module is set to `WIDTH = 32` and `FRAC = 16`. This discrepancy can lead to incorrect scaling and interpretation of fixed-point numbers.
+   - **Fix:** Align the parameters used in the testbench and the design module. If the testbench requires `WIDTH = 16` and `FRAC = 8`, adjust the module parameters accordingly.
+
+2. **Fixed-Point Arithmetic:**
+   - **Issue:** The fixed-point arithmetic might not be properly handling the precision and scaling needed for accurate calculations.
+   - **Fix:** Ensure each arithmetic operation is correctly scaled. Re-evaluate the usage of shifts and multiplication to maintain precision.
+
+3. **Iterative Update Logic:**
+   - **Issue:** The iterative update logic for `x_current` might not be accurately calculating the next guess due to arithmetic errors.
+   - **Fix:** Verify the calculation of `next_x` and ensure that `p_value` and `p_prime_value` are computed accurately using fixed-point arithmetic.
+
+4. **Overflow and Underflow Handling:**
+   - **Issue:** There might be overflow or underflow occurring in the calculations, leading to large deviations.
+   - **Fix:** Implement checks for overflow and underflow in arithmetic operations and adjust scaling as necessary.
+
+### Suggested Code Fixes:
+
+- **Align Parameters:**
+  Ensure that the parameters `WIDTH` and `FRAC` used in the testbench match those in the module. For example, use `WIDTH = 16` and `FRAC = 8` if these are the testbench settings.
+
+- **Correct Arithmetic Operations:**
+  Re-evaluate the arithmetic operations, especially in the evaluation of `p(x)` and `p'(x)`, to ensure they are scaled correctly and handle fixed-point precision accurately.
+
+Here is a revised version of key parts of the code with potential fixes:
+
+```verilog
+// Main module for Newton-Raphson polynomial root finding
+module newton_raphson_poly_fixedpoint #(parameter WIDTH = 16, parameter FRAC = 8, parameter MAX_ITER = 100)(
+    input clk,
+    input rst,
+    input start,
+    input [WIDTH-1:0] x_init,
+    input [WIDTH-1:0] coeff0,
+    input [WIDTH-1:0] coeff1,
+    input [WIDTH-1:0] coeff2,
+    input [WIDTH-1:0] coeff3,
+    output reg [WIDTH-1:0] root,
+    output reg ready,
+    output reg valid
+);
+
+    // Define FSM states
+    localparam IDLE = 2'b00, CALC = 2'b01, VERIFY = 2'b10, DONE = 2'b11;
+    reg [1:0] state;
+
+    // Registers and wires for calculations
+    reg [WIDTH-1:0] x_current;
+    reg [WIDTH-1:0] p_value;
+    reg [WIDTH-1:0] p_prime_value;
+    wire [WIDTH-1:0] inv_p_prime;
+    wire [WIDTH-1:0] next_x;
+    reg [7:0] iteration_count; // Assuming MAX_ITER < 256
+
+    // Instantiate helper modules for fixed-point operations
+    fixed_point_mult #(WIDTH, FRAC) mult_p_prime(.a(p_value), .b(inv_p_prime), .result(next_x));
+    fixed_point_div #(WIDTH, FRAC) div_p_prime(.numerator(1 << FRAC), .denominator(p_prime_value), .result(inv_p_prime));
+
+    // FSM and State Management
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            state <= IDLE;
+            iteration_count <= 0;
+            ready <= 0;
+            valid <= 0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    if (start) begin
+                        x_current <= x_init;
+                        iteration_count <= 0;
+                        state <= CALC;
+                    end
+                end
+
+                CALC: begin
+                    // Evaluate p(x) using Horner's method
+                    p_value <= coeff0 + ((coeff1 * x_current) >> FRAC) + 
+                               (((coeff2 * ((x_current * x_current) >> FRAC)) >> FRAC)) + 
+                               (((coeff3 * (((x_current * x_current) >> FRAC) * x_current)) >> FRAC) >> FRAC);
+
+                    // Evaluate p'(x)
+                    p_prime_value <= coeff1 + 
+                                     ((2 * coeff2 * x_current) >> FRAC) + 
+                                     (((3 * coeff3 * (x_current * x_current)) >> FRAC) >> FRAC);
+
+                    // Avoid division by zero
+                    if (p_prime_value != 0) begin
+                        // Update x_current using Newton-Raphson iteration
+                        x_current <= x_current - next_x;
+                    end
+
+                    iteration_count <= iteration_count + 1;
+
+                    // Check for convergence or max iterations
+                    if (iteration_count >= MAX_ITER || (p_value < (1 << (FRAC-2)) && p_value >= -(1 << (FRAC-2)))) begin
+                        state <= VERIFY;
+                    end
+                end
+
+                VERIFY: begin
+                    // Verify if |p(x)| is within tolerance
+                    if ((p_value < (1 << (FRAC-2)) && p_value >= -(1 << (FRAC-2)))) begin
+                        valid <= 1;
+                    end
+                    state <= DONE;
+                end
+
+                DONE: begin
+                    ready <= 1;
+                    // Wait in DONE state until reset
+                end
+            endcase
+        end
+    end
+
+    // Output the root when ready
+    always @(posedge clk) begin
+        if (state == DONE) begin
+            root <= x_current;
+        end
+    end
+
+endmodule
+```
+
+### Key Changes:
+- **Align Parameters:** Adjusted `WIDTH` and `FRAC` to match the testbench settings.
+- **Corrected Arithmetic Operations:** Ensured arithmetic operations are correctly scaled and aligned to maintain precision.
+
+These changes should help improve the accuracy of the Newton-Raphson iteration and the overall fixed-point arithmetic precision.

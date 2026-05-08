@@ -1,0 +1,40 @@
+The error message indicates that all 48 test cases failed, with the `sum` output being `XXXXXXXX` (i.e., all unknown values) in each case.
+
+The issue is likely due to the fact that the `wclk` signal is not being driven in the testbench. The `carry_select_adder_32bit` module is expecting a clock signal on the `wclk` input, but it's not being provided.
+
+To fix this, you need to add a clock generator to the testbench to drive the `wclk` signal. Here's an example of how you can do this:
+
+```verilog
+initial begin
+    wclk = 0;
+    forever #5 wclk = ~wclk;
+end
+```
+
+This will generate a clock signal with a period of 10 time units.
+
+Additionally, you should also add a delay between each test case to allow the `carry_select_adder_32bit` module to settle before checking the output. You can do this by adding a `#10` delay after each test case:
+
+```verilog
+for (i = 0; i < N_PATTERN; i = i + 1) begin
+    A   = testA[i];
+    B   = testB[i];
+    cin = testCin[i];
+    #10; // Add a delay to allow the module to settle
+    full          = A + B + cin;
+    expected_sum  = full[31:0];
+    expected_cout = full[32];
+
+    if ({cout, sum} === {expected_cout, expected_sum}) begin
+        $display("[PASS] Pattern %0d: A=0x%08h B=0x%08h cin=%b → sum=0x%08h, cout=%b",
+                 i, A, B, cin, sum, cout);
+        pass_count = pass_count + 1;
+    end else begin
+        $display("[FAIL] Pattern %0d: A=0x%08h B=0x%08h cin=%b → Expected sum=0x%08h, cout=%b; Got sum=0x%08h, cout=%b",
+                 i, A, B, cin, expected_sum, expected_cout, sum, cout);
+        fail_count = fail_count + 1;
+    end
+end
+```
+
+With these changes, the testbench should be able to drive the `wclk` signal and allow the `carry_select_adder_32bit` module to settle before checking the output.

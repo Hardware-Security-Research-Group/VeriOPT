@@ -1,0 +1,118 @@
+To implement the `TopModule` as described in the problem statement, we need to break down the requirements into logical steps and determine the necessary components. Here's how we can plan the implementation:
+
+### Parameters and Registers/Wires
+
+1. **Parameters:**
+   - Define the states for the finite state machine (FSM):
+     - `IDLE`: Waiting for the start of a message.
+     - `BYTE1`: First byte of the message has been detected.
+     - `BYTE2`: Second byte of the message has been detected.
+     - `BYTE3`: Third byte of the message has been detected, message complete.
+
+2. **Registers and Wires:**
+   - `state`: Register to hold the current state of the FSM.
+   - `out_bytes`: Register to hold the 24-bit message output.
+   - `byte_counter`: Register to count the number of bytes received.
+   - `data_reg`: Register to store incoming bytes temporarily.
+   - `done_reg`: Register to indicate message completion.
+
+### Implementation Steps
+
+**Step 1: Module Declaration**
+
+- Declare the module `TopModule` with input and output ports as specified.
+
+**Step 2: FSM State Declaration**
+
+- Define the states for the FSM using local parameters or an enumeration.
+
+**Step 3: State Transition Logic**
+
+- Implement an always block triggered on the positive edge of `clk` and synchronous reset (`reset`).
+- Inside this block:
+  - If `reset` is active, set the FSM state to `IDLE`, clear `out_bytes`, `done_reg`, and `byte_counter`.
+  - Otherwise, implement a case statement for state transitions:
+    - **IDLE State:**
+      - If `in[3]` is 1, transition to `BYTE1` state and store `in` in `data_reg`.
+    - **BYTE1 State:**
+      - Transition to `BYTE2` state on the next clock cycle and shift `data_reg` into the `out_bytes`.
+    - **BYTE2 State:**
+      - Transition to `BYTE3` state and shift `data_reg` into the `out_bytes`.
+    - **BYTE3 State:**
+      - Complete the message, shift `data_reg` into `out_bytes`, set `done_reg` to 1, and then return to `IDLE` state on the next cycle.
+
+**Step 4: Output Logic**
+
+- Implement an always block to set `done` to the value of `done_reg`.
+- Connect `out_bytes` to be driven by the internal `out_bytes` register.
+
+**Step 5: Register and Output Assignments**
+
+- Ensure `data_reg` temporarily holds `in` during each byte reception.
+- Assign `out_bytes` to the concatenated data from the three-byte message.
+- Use a simple shift and concatenation strategy to build `out_bytes` efficiently.
+
+### Code Skeleton
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+// State Definitions
+localparam IDLE = 2'b00;
+localparam BYTE1 = 2'b01;
+localparam BYTE2 = 2'b10;
+localparam BYTE3 = 2'b11;
+
+// Registers
+reg [1:0] state;
+reg [7:0] data_reg;
+reg done_reg;
+
+// State Transition Logic
+always @(posedge clk) begin
+    if (reset) begin
+        state <= IDLE;
+        out_bytes <= 24'b0;
+        done_reg <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (in[3]) begin
+                    state <= BYTE1;
+                    data_reg <= in;
+                end
+            end
+            BYTE1: begin
+                state <= BYTE2;
+                out_bytes[23:16] <= data_reg;
+                data_reg <= in;
+            end
+            BYTE2: begin
+                state <= BYTE3;
+                out_bytes[15:8] <= data_reg;
+                data_reg <= in;
+            end
+            BYTE3: begin
+                out_bytes[7:0] <= data_reg;
+                done_reg <= 1;
+                state <= IDLE;
+            end
+        endcase
+    end
+end
+
+// Output Logic
+always @(posedge clk) begin
+    done <= done_reg;
+end
+
+endmodule
+```
+
+This plan outlines the implementation strategy for the `TopModule` to handle the FSM and output the required signals. Each step is explained with detailed logic to achieve the desired functionality.

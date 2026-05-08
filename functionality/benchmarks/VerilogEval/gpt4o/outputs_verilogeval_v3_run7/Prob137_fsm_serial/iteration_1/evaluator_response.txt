@@ -1,0 +1,105 @@
+### Evaluation of Errors
+
+The testbench indicates that there are 92 mismatches in the `done` signal's output compared to the reference module, with the first mismatch occurring at time 110 ps. This suggests that there might be a flaw in the FSM logic, particularly in the way it transitions between states or in how the `done` signal is handled.
+
+### Potential Causes of Errors
+
+1. **State Transition Timing:**
+   - The FSM might not be transitioning correctly between states, especially from `STOP` back to `IDLE`, which may cause the `done` signal to be asserted incorrectly.
+
+2. **Done Signal Handling:**
+   - The `done` signal might be held high for too long or triggered prematurely. It should only be set high once the stop bit is correctly detected and should be reset immediately after.
+
+3. **Stop Bit Detection:**
+   - There may be issues in detecting the stop bit properly, especially if noise or unexpected transitions are affecting the `in` signal during the `STOP` state.
+
+### Suggested Fixes
+
+1. **Review State Transitions:**
+   - Ensure that the FSM transitions correctly, particularly from the `STOP` state back to the `IDLE` state only when a valid stop bit is detected.
+
+2. **Refine Done Signal Logic:**
+   - Modify the logic setting the `done` signal to ensure it is only asserted for a single clock cycle when a valid byte is received, and reset immediately in the next clock cycle.
+
+3. **Implement a Debounce Mechanism:**
+   - Consider implementing a simple debounce mechanism for the `in` signal during the `STOP` state to ensure stable stop bit detection.
+
+### Revised Code
+
+Here is the revised code with suggested fixes:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input in,
+    output reg done
+);
+
+// State Machine Declaration
+localparam IDLE = 2'b00;
+localparam START = 2'b01;
+localparam DATA = 2'b10;
+localparam STOP = 2'b11;
+
+// Declare Registers
+reg [1:0] state;           // Current state of the FSM
+reg [3:0] bit_count;       // Counter for the number of data bits
+reg [7:0] data_reg;        // Register to store the received data bits
+
+// Initialize FSM
+always @(posedge clk) begin
+    if (reset) begin
+        // On reset, initialize the FSM to the IDLE state and clear registers
+        state <= IDLE;
+        bit_count <= 4'd0;
+        data_reg <= 8'd0;
+        done <= 1'b0;
+    end else begin
+        case (state)
+            IDLE: begin
+                // IDLE State: Wait for the start bit
+                done <= 1'b0; // Reset done flag
+                if (in == 1'b0) begin
+                    // Start bit detected (0), transition to START state
+                    state <= START;
+                end
+            end
+            START: begin
+                // START State: Transition to DATA state
+                state <= DATA;
+                bit_count <= 4'd0;  // Reset bit count
+            end
+            DATA: begin
+                // DATA State: Capture data bits
+                data_reg[bit_count] <= in;  // Capture incoming data bit
+                bit_count <= bit_count + 1'd1;
+                if (bit_count == 4'd7) begin
+                    // Once 8 bits are received, transition to STOP state
+                    state <= STOP;
+                end
+            end
+            STOP: begin
+                // STOP State: Verify the stop bit
+                if (in == 1'b1) begin
+                    // Correct stop bit detected (1)
+                    done <= 1'b1; // Set done flag high
+                    state <= IDLE; // Transition back to IDLE
+                end else if (in == 1'b0) begin
+                    // Stay in STOP state until a correct stop bit is detected
+                    done <= 1'b0; // Ensure done flag is reset
+                end
+            end
+            default: state <= IDLE; // Default state
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Changes Made
+
+- **State Transitions:** Ensured that the FSM waits in the `STOP` state until a valid stop bit (`in == 1`) is detected before transitioning back to `IDLE`.
+- **Done Signal Logic:** The `done` signal is asserted only when a valid byte has been received and is reset immediately after transitioning back to `IDLE`. This prevents the `done` signal from being held high longer than necessary.
+- **Debounce Mechanism:** Although not explicitly added in this version, you may consider adding logic to ensure stop bit stability if noise is an issue. This could involve a simple counter to confirm the stability of the `in` signal during the `STOP` state.

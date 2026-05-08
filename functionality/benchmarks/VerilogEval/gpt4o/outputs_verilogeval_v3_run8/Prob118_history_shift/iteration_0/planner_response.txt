@@ -1,0 +1,68 @@
+To implement the `TopModule` as specified in the problem statement, we need to carefully design the module to manage the global history shift register and handle both prediction updates and misprediction rollbacks. Below are the implementation steps:
+
+### Parameters, Registers, and Wires:
+1. **Registers:**
+   - `history_reg`: A 32-bit register that holds the current branch history.
+   
+2. **Wires:**
+   - None additional for this implementation.
+
+### Implementation Steps:
+
+**Step 1: Module Declaration**
+- Declare the module `TopModule` with the specified input and output ports.
+
+**Step 2: Asynchronous Reset Logic**
+- Implement logic to asynchronously reset the `history_reg` to zero when `areset` is asserted.
+
+**Step 3: Misprediction Handling**
+- Implement logic to check if a misprediction (`train_mispredicted = 1`) occurs.
+  - If true, load `history_reg` with the concatenation of `train_history` (31 bits) and `train_taken` (1 bit) to replace the current branch history with the history before the mispredicted branch.
+
+**Step 4: Prediction Handling**
+- If a prediction (`predict_valid = 1`) occurs and there is no misprediction:
+  - Shift the `history_reg` left by one bit.
+  - Insert `predict_taken` into the least significant bit (LSB) of `history_reg`.
+
+**Step 5: Priority Logic**
+- Ensure that the misprediction logic takes precedence over the prediction logic in case both are true simultaneously.
+
+**Step 6: Output Assignment**
+- Assign the current value of `history_reg` to the output `predict_history`.
+
+### Verilog Implementation:
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input predict_valid,
+    input predict_taken,
+    input train_mispredicted,
+    input train_taken,
+    input [31:0] train_history,
+    output reg [31:0] predict_history
+);
+
+    reg [31:0] history_reg;
+
+    // Step 2: Asynchronous Reset Logic
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Reset history_reg to 0
+            history_reg <= 32'b0;
+        end else if (train_mispredicted) begin
+            // Step 3: Misprediction Handling
+            history_reg <= {train_history[30:0], train_taken};
+        end else if (predict_valid) begin
+            // Step 4: Prediction Handling
+            history_reg <= {history_reg[30:0], predict_taken};
+        end
+    end
+
+    // Step 6: Output Assignment
+    assign predict_history = history_reg;
+
+endmodule
+```
+
+This plan outlines the necessary steps to implement the module as per the requirements. Each step is designed to ensure that the module correctly handles predictions, mispredictions, and the asynchronous reset condition.

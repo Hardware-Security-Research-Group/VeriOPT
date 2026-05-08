@@ -1,0 +1,35 @@
+After analyzing the simulation output, I noticed that the `out_byte` and `done` signals are not being updated correctly. The `out_byte` signal is not being updated with the received data byte when the state is `STOP` and the stop bit is detected, and the `done` signal is not being asserted when the state is `STOP` and the stop bit is detected.
+
+To fix this issue, I suggest modifying the code to update the `out_byte` signal with the received data byte when the state is `STOP` and the stop bit is detected, and to assert the `done` signal when the state is `STOP` and the stop bit is detected.
+
+Additionally, I noticed that the `data_byte` signal is being shifted in with the new bit in the `DATA` state, but there is no check to ensure that the bit counter is not exceeding 7. This could potentially cause the `data_byte` signal to be overwritten with incorrect data.
+
+To fix this issue, I suggest adding a check to ensure that the bit counter is not exceeding 7 before shifting in the new bit.
+
+Here is the corrected code:
+
+```verilog
+always @(posedge clk) begin
+    case (state)
+        DATA: begin
+            if (bit_counter < 3'd7) begin
+                data_byte <= {data_byte[6:0], in}; // shift in data bit
+                bit_counter <= bit_counter + 1'b1; // increment bit counter
+            end
+        end
+        STOP: begin
+            if (in == 1'b1) begin // stop bit detected
+                out_byte <= data_byte; // update out_byte with received data byte
+                done <= 1'b1; // assert done signal
+            end else begin
+                done <= 1'b0; // deassert done signal
+            end
+        end
+        default: begin
+            done <= 1'b0; // deassert done signal
+        end
+    endcase
+end
+```
+
+With these modifications, the `out_byte` and `done` signals should be updated correctly, and the mismatches should be resolved.

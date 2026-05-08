@@ -1,0 +1,61 @@
+To implement the `conv2d` module for the streaming stencil pipeline, we'll break down the design into several key components and outline the implementation steps. This will ensure a systematic approach to developing the module. Here's a detailed plan:
+
+### Parameters and Data Types
+- **DATA_W**: Bit width of input pixel.
+- **IMG_WIDTH**: Image line length (pixels).
+- **KERNEL_SIZE**: Odd kernel dimension (3–7).
+- **GAIN_W**: Bit growth to avoid overflow.
+
+### Registers and Wires
+- **line_buffers**: Array of shift registers or single-port RAMs to store `(KERNEL_SIZE-1)` lines.
+- **window_register**: Shift register to hold the current window of pixels.
+- **accumulator**: Register to accumulate the dot product results.
+- **coefficient_registers**: Storage for kernel coefficients.
+- **valid_pipeline**: Pipeline register(s) to track pixel validity.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+- **Declare the `conv2d` module** with the input and output ports as specified.
+
+#### Step 2: Buffer and Window Setup
+- **Instantiate line buffers**: Use single-port RAMs or shift-register FIFOs to store `(KERNEL_SIZE-1)` lines of the image.
+  - **Inputs**: `clk`, `rst`, `valid_in`, `pixel_in`.
+  - **Outputs**: Buffered lines to feed into the window register.
+
+- **Create a window register**: Shift register to assemble the complete `(KERNEL_SIZE x KERNEL_SIZE)` window.
+  - **Shift pixels** as they arrive, maintaining a sliding window.
+
+#### Step 3: Dot Product Calculation
+- **Load coefficients**: Store kernel coefficients in `coefficient_registers`.
+- **Perform matrix-vector multiplication**:
+  - For each pixel in the window, multiply by the corresponding coefficient.
+  - **Accumulate results** in `accumulator` with a width of `DATA_W+GAIN_W+⌈log2(KERNEL_SIZE²)⌉`.
+
+#### Step 4: Output Logic
+- **Control valid signal**: Use a `valid_pipeline` to ensure `valid_out` is asserted only when a valid convolved pixel is ready.
+- **Calculate pixel_out**: 
+  - Apply any necessary rounding to the accumulated result.
+  - Assign to `pixel_out`.
+
+#### Step 5: Edge Handling
+- **Implement padding logic**:
+  - Inject zeros or replicate border pixels during the initial and final `(KERNEL_SIZE-1)/2` lines and columns.
+  - Manage wrap or stall logic for line-buffer addressing.
+
+#### Step 6: Parameterization
+- **Support arbitrary resolutions**:
+  - Use `IMG_WIDTH` to parameterize buffer lengths.
+  - Ensure correct addressing across line boundaries.
+
+#### Step 7: Reset and Initialization
+- **Synchronous reset logic**:
+  - Clear all line buffers, window registers, and accumulators on reset.
+  - Initialize `valid_pipeline` to zero.
+
+### Additional Design Considerations
+- **Pipeline Efficiency**: Ensure the pipeline is balanced for 1-pixel-per-clock throughput.
+- **Rounding and Saturation**: Consider implementing optional rounding and saturation logic if required by the application.
+- **Testing and Verification**: Plan for comprehensive testing, including edge cases with different kernel sizes and image dimensions.
+
+This implementation plan provides a structured approach to designing the `conv2d` module, ensuring that all design specifications and constraints are met.

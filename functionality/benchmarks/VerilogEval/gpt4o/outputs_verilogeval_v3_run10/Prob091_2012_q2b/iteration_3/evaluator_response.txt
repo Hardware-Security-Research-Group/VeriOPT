@@ -1,0 +1,80 @@
+The error messages and simulation output indicate that the current implementation still fails when given semi-random inputs, even though it works correctly for one-hot inputs. This suggests that the handling of non-one-hot input states in the state transition logic may not be robust enough to account for all possible invalid input states.
+
+### Error Analysis:
+1. **One-hot Inputs**: The circuit works correctly for one-hot encoded inputs, confirming that the state transition logic for valid states is correct.
+2. **Semi-random Inputs**: The circuit fails for semi-random inputs, suggesting that the FSM logic is not correctly handling arbitrary or invalid states.
+
+### Suggested Fixes:
+1. **Improved Handling of Invalid States**:
+   - Ensure that the FSM logic correctly identifies and handles all invalid input states, possibly by explicitly checking for one-hot encoding and resetting to a known state if invalid.
+
+2. **Robust State Transition Logic**:
+   - Make sure that the FSM logic is designed to handle transitions from any state, whether valid or not, to a safe state. This can be done by adding additional checks to verify that the input `y` is a valid one-hot state before executing any transitions.
+
+3. **Consideration of Alternate Valid Outputs**:
+   - Since the testbench comment mentions accepting `Y3 = (~y[3] & ~y[0]) & ~w` as a valid answer, consider implementing alternate logic for `Y3` that handles these conditions.
+
+### Revised Implementation Plan:
+- Add logic to verify that the input `y` is a valid one-hot encoded state. If `y` is invalid, reset the FSM to `STATE_A`.
+- Consider alternate logic for `Y3` to account for the alternate valid condition mentioned in the testbench.
+
+### Revised Verilog Code:
+Here is an updated version of the Verilog code with the suggested fixes:
+
+```verilog
+module TopModule (
+    input [5:0] y,  // State input using one-hot encoding
+    input w,        // Input signal for state transition
+    output reg Y1,  // Output signal for state flip-flop y[1]
+    output reg Y3   // Output signal for state flip-flop y[3]
+);
+
+    // Define state constants using one-hot encoding
+    parameter STATE_A = 6'b000001;
+    parameter STATE_B = 6'b000010;
+    parameter STATE_C = 6'b000100;
+    parameter STATE_D = 6'b001000;
+    parameter STATE_E = 6'b010000;
+    parameter STATE_F = 6'b100000;
+
+    // Declare a register to hold the current state
+    reg [5:0] current_state;
+
+    // Reset logic: Initialize current_state to STATE_A
+    initial begin
+        current_state = STATE_A;
+    end
+
+    // State transition logic
+    always @(*) begin
+        // Check if the input y is a valid one-hot state
+        if (y == STATE_A || y == STATE_B || y == STATE_C || y == STATE_D || y == STATE_E || y == STATE_F) begin
+            current_state = y;  // Update current_state with valid input
+        end else begin
+            current_state = STATE_A;  // Default to STATE_A for invalid input
+        end
+
+        // State transitions based on current_state and input w
+        case (current_state)
+            STATE_A: current_state = (w == 1) ? STATE_B : STATE_A;
+            STATE_B: current_state = (w == 1) ? STATE_C : STATE_D;
+            STATE_C: current_state = (w == 1) ? STATE_E : STATE_D;
+            STATE_D: current_state = (w == 1) ? STATE_F : STATE_A;
+            STATE_E: current_state = (w == 1) ? STATE_E : STATE_D;
+            STATE_F: current_state = (w == 1) ? STATE_C : STATE_D;
+            default: current_state = STATE_A;  // Default to STATE_A for safety
+        endcase
+    end
+
+    // Output logic
+    always @(*) begin
+        // Assign Y1 to the value of current_state[1]
+        Y1 = current_state[1];
+        // Assign Y3 to the value of current_state[3]
+        Y3 = current_state[3] & ~w;  // Fix: Consider alternate valid condition for Y3
+    end
+
+endmodule
+```
+
+This revised code includes improved handling of invalid states and considers alternate logic for `Y3` based on the testbench comments. This should help address the issues identified during testing.

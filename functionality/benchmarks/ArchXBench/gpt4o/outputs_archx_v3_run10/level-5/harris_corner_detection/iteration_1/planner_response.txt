@@ -1,0 +1,59 @@
+To tackle the Harris Corner Detection module design, we need to break down the problem into manageable stages and steps. Here's a detailed plan to implement this design:
+
+### Parameters and Registers/Wires Declaration
+
+- **Parameters:**
+  - `IMG_WIDTH`, `IMG_HEIGHT`: Dimensions of the image.
+  - `PIXEL_W`, `GRAD_W`, `RESP_W`, `K_W`: Bit widths for pixel input, gradient output, response calculation, and Harris constant \( k \).
+
+- **Registers/Wires:**
+  - `ix`, `iy`: Gradient values in X and Y directions.
+  - `ix2`, `iy2`, `ixy`: Products of gradients.
+  - `R`: Harris response value.
+  - Buffers for window storage and pipelining.
+
+### Implementation Steps
+
+#### Stage 1: Gradient Computation using Sobel Operators
+1. **Window Buffering**: Implement line buffers to store rows of image data, enabling a 3x3 window for Sobel operations.
+   - **Substep**: Shift registers or line buffers for row storage.
+   
+2. **Sobel Operator Application**: Calculate \( I_x \) and \( I_y \) using the 3x3 Sobel kernels.
+   - **Substep**: Convolution with Gx and Gy kernels.
+   - **Substep**: Accumulate results to get `ix` and `iy`.
+   
+3. **Pipeline Buffering**: Buffer `ix` and `iy` for subsequent stages.
+
+#### Stage 2: Gradient Products and Gaussian Smoothing
+4. **Gradient Products**: Compute \( I_x^2 \), \( I_y^2 \), and \( I_x \cdot I_y \).
+   - **Substep**: Multiply `ix` by itself for `ix2`, `iy` for `iy2`, and `ix` times `iy` for `ixy`.
+   
+5. **Gaussian Smoothing**: Apply a 3x3 Gaussian filter on `ix2`, `iy2`, and `ixy`.
+   - **Substep**: Similar window buffering and convolution as in Stage 1.
+   - **Substep**: Accumulate results for smoothed gradient products.
+
+#### Stage 3: Harris Response Calculation
+6. **Determinant and Trace Calculation**:
+   - **Substep**: Calculate determinant: `det = ix2 * iy2 - ixy * ixy`.
+   - **Substep**: Calculate trace: `trace = ix2 + iy2`.
+   
+7. **Harris Response**: Compute \( R = \text{det} - k \cdot \text{trace}^2 \).
+   - **Substep**: Use fixed-point arithmetic for precision.
+   - **Substep**: Buffer `R` for decision stage.
+
+#### Stage 4: Thresholding and Output Decision
+8. **Threshold Comparison**: Compare \( R \) with `threshold`.
+   - **Substep**: Output `is_corner = 1` if \( R > \text{threshold} \), else `0`.
+
+9. **Valid Signal Propagation**: Ensure `valid_out` follows the pipeline latency.
+   - **Substep**: Delay `valid_in` signal through pipeline stages to synchronize with `is_corner`.
+
+10. **Final Output**: Connect all stages to provide `is_corner` and `valid_out`.
+
+### Additional Considerations
+- Ensure proper synchronization between stages using buffers and registers.
+- Optimize for area and performance by using fixed-point arithmetic.
+- Consider resource sharing and reuse where applicable.
+- Validate the pipeline timing to ensure 1 pixel per cycle processing after the pipeline fills.
+
+This plan outlines the necessary steps to implement the Harris Corner Detection in a pipelined fashion, ensuring each stage is clearly defined and integrated into the module.

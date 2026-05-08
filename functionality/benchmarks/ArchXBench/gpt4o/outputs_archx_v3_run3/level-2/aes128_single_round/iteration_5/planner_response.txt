@@ -1,0 +1,141 @@
+To implement the single-round AES-128 encryption module, we will break down the design into a series of logical steps. These steps will guide us through the process of creating a finite state machine (FSM) that performs the required AES operations sequentially. Below are the detailed implementation steps:
+
+### Parameters and Registers
+
+1. **Define Parameters:**
+   - Define state parameters for the FSM: `IDLE`, `SUBBYTES`, `SHIFTROWS`, `MIXCOLUMNS`, `ADDROUND`, `DONE`.
+   - Define constants for AES operations, such as the S-box for SubBytes and coefficients for MixColumns.
+
+2. **Internal Registers:**
+   - `state_reg`: A 128-bit register to hold the current state of the data block.
+   - `round_reg`: A 128-bit register to store intermediate results.
+   - `fsm_state`: A register to keep track of the current state of the FSM.
+   - `done_reg`: A register to indicate completion of the AES round.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+- Declare the `aes128_single_round` module with specified input and output ports.
+
+#### Step 2: FSM Initialization
+- Initialize the FSM in the `IDLE` state on reset.
+- Zero out all internal registers for a clean start.
+
+#### Step 3: SubBytes Operation
+- **SubBytes State:**
+  - Use a case statement to implement the S-box lookup for each byte in the state.
+  - Transition from `IDLE` to `SUBBYTES` when `start` signal is asserted.
+
+#### Step 4: ShiftRows Operation
+- **ShiftRows State:**
+  - Implement cyclic left shifts on the rows of the state matrix.
+  - Transition from `SUBBYTES` to `SHIFTROWS`.
+
+#### Step 5: MixColumns Operation
+- **MixColumns State:**
+  - Implement GF(2^8) matrix multiplication on each column using helper functions for multiplication.
+  - Transition from `SHIFTROWS` to `MIXCOLUMNS`.
+
+#### Step 6: AddRound-Key Operation
+- **AddRound-Key State:**
+  - Perform a bitwise XOR between the state and the round key.
+  - Transition from `MIXCOLUMNS` to `ADDROUND`.
+
+#### Step 7: Completion and Output
+- **Done State:**
+  - Latch the result into `state_out`.
+  - Assert the `done` signal indicating completion.
+  - Transition from `ADDROUND` to `DONE`, then back to `IDLE`.
+
+#### Step 8: Control Logic
+- Implement control logic to automatically handle state transitions based on clock cycles and operation completion.
+- Include logic to handle synchronous reset.
+
+#### Step 9: Helper Functions
+- Implement helper functions for:
+  - `xtime`: Multiply by x in GF(2^8).
+  - `mul2`, `mul3`: GF(2^8) multiplication for MixColumns.
+
+### Pseudocode Structure
+
+```verilog
+module aes128_single_round (
+    input clk,
+    input rst,
+    input [127:0] state_in,
+    input [127:0] round_key,
+    input start,
+    output reg [127:0] state_out,
+    output reg done
+);
+
+    // Define parameters for FSM states
+    parameter IDLE = 3'd0, SUBBYTES = 3'd1, SHIFTROWS = 3'd2, MIXCOLUMNS = 3'd3, ADDROUND = 3'd4, DONE = 3'd5;
+    
+    // Internal registers
+    reg [127:0] state_reg, round_reg;
+    reg [2:0] fsm_state;
+    reg done_reg;
+    
+    // Initialize FSM and registers on reset
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            fsm_state <= IDLE;
+            state_reg <= 128'd0;
+            round_reg <= 128'd0;
+            done_reg <= 1'b0;
+        end else begin
+            // FSM state transitions
+            case (fsm_state)
+                IDLE: if (start) fsm_state <= SUBBYTES;
+                SUBBYTES: fsm_state <= SHIFTROWS;
+                SHIFTROWS: fsm_state <= MIXCOLUMNS;
+                MIXCOLUMNS: fsm_state <= ADDROUND;
+                ADDROUND: fsm_state <= DONE;
+                DONE: begin
+                    fsm_state <= IDLE;
+                    done_reg <= 1'b0;
+                end
+            endcase
+        end
+    end
+
+    // AES Operations
+    always @(*) begin
+        case (fsm_state)
+            SUBBYTES: begin
+                // Apply S-box substitution
+            end
+            SHIFTROWS: begin
+                // Perform cyclic shifts
+            end
+            MIXCOLUMNS: begin
+                // Apply MixColumns transformation
+            end
+            ADDROUND: begin
+                // Perform AddRound-Key
+            end
+            DONE: begin
+                state_out = round_reg;
+                done_reg = 1'b1;
+            end
+        endcase
+    end
+
+    // Helper functions for GF(2^8) arithmetic
+    function [7:0] xtime(input [7:0] byte);
+        // GF(2^8) multiplication by x
+    endfunction
+
+    function [7:0] mul2(input [7:0] byte);
+        // GF(2^8) multiplication by 2
+    endfunction
+
+    function [7:0] mul3(input [7:0] byte);
+        // GF(2^8) multiplication by 3
+    endfunction
+
+endmodule
+```
+
+This pseudocode outlines the structure and flow of the AES-128 single-round encryption module, with detailed steps for implementing each part of the design. Each step is associated with a specific state in the FSM, ensuring a clear and organized implementation.

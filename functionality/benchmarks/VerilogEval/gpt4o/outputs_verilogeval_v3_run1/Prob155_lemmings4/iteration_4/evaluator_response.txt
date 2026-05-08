@@ -1,0 +1,134 @@
+The error logs indicate persistent mismatches across various outputs, suggesting underlying issues in the state transition and output logic. Let's analyze potential causes and suggest necessary fixes:
+
+### Analysis and Fix Suggestions
+
+1. **State Transition Logic:**
+   - Persistent mismatches in `walk_left` and `walk_right` suggest incorrect handling of state transitions, particularly with simultaneous bumps or direction changes.
+   - **Fix:** Ensure transitions handle simultaneous bumps appropriately by prioritizing changes based on the current walking direction. If both `bump_left` and `bump_right` are high, the FSM should reverse direction.
+
+2. **Reset Logic:**
+   - Mismatches at time 110 may indicate an issue with how the reset logic initializes the state or handles transitions immediately after reset.
+   - **Fix:** Verify that the asynchronous reset logic initializes all states and counters to expected values.
+
+3. **Falling and Splatter Logic:**
+   - Mismatches in `aaah` could indicate incorrect handling of transitions into and out of the falling state.
+   - **Fix:** Ensure the `FALLING` state is correctly activated when `ground` is 0 and deactivated when `ground` is 1, with proper handling of splatter conditions based on `fall_count`.
+
+4. **Digging Logic:**
+   - Mismatches in `digging` suggest issues with transitioning into and out of the `DIGGING` state.
+   - **Fix:** Ensure digging is initiated only when on solid ground (`ground=1`) and not already falling. Once `ground` is 0, transition out of `DIGGING`.
+
+5. **Priority of State Transitions:**
+   - The FSM should prioritize falling over digging and digging over switching directions. Make sure this priority is maintained in the logic.
+   - **Fix:** Review and adjust the order of checks in the state transition logic to adhere to the specified priority.
+
+### Suggested Code Modifications
+
+Here is a refined version of the code to address these issues:
+
+```verilog
+module TopModule(
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    input dig,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah,
+    output reg digging
+);
+
+    // State definition
+    parameter WALK_LEFT = 3'b000;
+    parameter WALK_RIGHT = 3'b001;
+    parameter FALLING = 3'b010;
+    parameter DIGGING = 3'b011;
+    parameter SPLATTERED = 3'b100;
+
+    // State and counter registers
+    reg [2:0] state, next_state;
+    reg [4:0] fall_count; // Ensure fall_count is 5 bits to count up to 20
+
+    // State transition logic
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Reset state and fall_count correctly
+            state <= WALK_LEFT;
+            fall_count <= 5'd0;
+        end else begin
+            state <= next_state;
+            // Increment fall_count only if in FALLING state
+            if (state == FALLING)
+                fall_count <= fall_count + 1;
+            else
+                fall_count <= 5'd0;
+        end
+    end
+
+    always @(*) begin
+        next_state = state; // Default to remain in the current state
+        case (state)
+            WALK_LEFT: begin
+                // Prioritize falling over digging and direction change
+                if (!ground)
+                    next_state = FALLING; // Ground disappeared
+                else if (dig)
+                    next_state = DIGGING; // Start digging
+                else if (bump_left || (bump_left && bump_right))
+                    next_state = WALK_RIGHT; // Bumped, change direction
+            end
+            WALK_RIGHT: begin
+                // Prioritize falling over digging and direction change
+                if (!ground)
+                    next_state = FALLING; // Ground disappeared
+                else if (dig)
+                    next_state = DIGGING; // Start digging
+                else if (bump_right || (bump_left && bump_right))
+                    next_state = WALK_LEFT; // Bumped, change direction
+            end
+            FALLING: begin
+                if (ground) begin
+                    if (fall_count > 20)
+                        next_state = SPLATTERED; // Transition to SPLATTERED if fall_count > 20
+                    else
+                        next_state = (state == WALK_LEFT) ? WALK_LEFT : WALK_RIGHT; // Resume walking
+                end
+            end
+            DIGGING: begin
+                if (!ground)
+                    next_state = FALLING; // Ground disappeared
+            end
+            SPLATTERED: begin
+                // Remain splattered
+            end
+        endcase
+    end
+
+    // Output logic
+    always @(*) begin
+        // Default outputs
+        walk_left = 0;
+        walk_right = 0;
+        aaah = 0;
+        digging = 0;
+
+        case (state)
+            WALK_LEFT: walk_left = 1;
+            WALK_RIGHT: walk_right = 1;
+            FALLING: aaah = 1;
+            DIGGING: digging = 1;
+            SPLATTERED: begin
+                // All outputs remain zero
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Notes:
+- Ensure all signals are properly initialized and transitions are handled as per the game's rules.
+- Verify the priority of states: Falling > Digging > Switching Directions.
+- Re-test the module after making these changes to verify functional correctness against the testbench.

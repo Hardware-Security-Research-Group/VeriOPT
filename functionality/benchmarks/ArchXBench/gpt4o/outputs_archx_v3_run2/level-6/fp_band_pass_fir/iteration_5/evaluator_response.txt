@@ -1,0 +1,93 @@
+The error message indicates that the testbench is still trying to directly access and modify the internal `coeffs` array of the `fp_bandpass_fir` module, which is not possible due to scope restrictions in Verilog. The previous fixes included adding a `coeff_load` signal and a `coeff_data` input for loading coefficients, but the testbench has not been updated accordingly to use these new signals.
+
+### Evaluation and Suggested Fixes:
+
+1. **Update the Testbench to Use the New Interface:**
+   - Modify the testbench to use the `coeff_load` and `coeff_data` signals for loading coefficients into the module. This involves removing direct access to the internal `coeffs` array.
+
+2. **Loading Coefficients in the Testbench:**
+   - Use a loop to iterate over the coefficients and load them into the module using the `coeff_load` and `coeff_data` inputs.
+
+### Suggested Code Changes:
+
+#### Update the Testbench:
+
+Modify the testbench to use the new signals for coefficient loading:
+
+```verilog
+initial begin
+    // --- Initialize coefficients ---
+    @(posedge clk);
+    for (j = 0; j < TAP_CNT; j = j + 1) begin
+      // Load each coefficient into the DUT using the new interface
+      @(posedge clk);
+      dut.coeff_load = 1;          // Assert load signal
+      dut.coeff_data = coeffs[j];  // Provide coefficient data
+    end
+    @(posedge clk);
+    dut.coeff_load = 0;            // Deassert load signal
+
+    // --- Reset and start ---
+    rst      = 1;
+    valid_in = 0;
+    data_in  = 32'h00000000;
+    #20 rst  = 0;
+
+    // --- Load input stimuli ---
+    infile = $fopen("inputs/stimuli.json","r");
+    if (infile == 0) begin
+      $display("[FAIL] Cannot open inputs/stimuli.json");
+      $finish;
+    end
+
+    idx = 0;
+    while (!$feof(infile)) begin
+      code = $fscanf(infile, "%h", samples[idx]);
+      if (code == 1)
+        idx = idx + 1;
+      else
+        code = $fgetc(infile);
+    end
+    $fclose(infile);
+    N = idx;
+
+    // --- Open output ---
+    outfile = $fopen("outputs/dut_output.json","w");
+    $fwrite(outfile, "[\n");
+
+    // --- Drive through DUT and capture ---
+    for (idx = 0; idx < N; idx = idx + 1) begin
+      @(posedge clk);
+      valid_in = 1;
+      data_in  = samples[idx];
+      if (valid_out) begin
+        $fwrite(outfile, "  \"%h\"", data_out);
+        if (idx < N-1) $fwrite(outfile, ",\n");
+      end
+    end
+
+    // --- Flush pipeline ---
+    @(posedge clk);
+    valid_in = 0;
+    for (idx = 0; idx < TAP_CNT; idx = idx + 1) begin
+      @(posedge clk);
+      if (valid_out) begin
+        $fwrite(outfile, "  \"%h\"", data_out);
+        if (idx < TAP_CNT-1) $fwrite(outfile, ",\n");
+        else                 $fwrite(outfile, "\n");
+      end
+    end
+
+    // --- Close and finish ---
+    $fwrite(outfile, "]\n");
+    $fclose(outfile);
+    $display("[PASS] BPF floating-point test complete");
+    $finish;
+  end
+endmodule
+```
+
+### Summary:
+- The testbench should use the `coeff_load` and `coeff_data` inputs to load coefficients into the module.
+- The direct access to the internal `coeffs` array must be removed, as it is not accessible due to Verilog's scope restrictions.
+- By implementing these changes, the testbench will interact with the module correctly and resolve the elaboration error.

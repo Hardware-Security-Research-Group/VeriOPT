@@ -1,0 +1,86 @@
+Based on the simulation output, it appears that there are 3496 mismatches between the output of the TopModule and the RefModule. The first mismatch occurred at time 100.
+
+After reviewing the code, I suspect that the issue is due to the way the rotation is handled in the TopModule. Specifically, the rotation is done in a single always block, which may not be sufficient to handle the rotation correctly.
+
+To fix this issue, I would suggest breaking down the rotation logic into separate always blocks, one for the load operation and another for the rotation operation. This will ensure that the rotation is done correctly and that the output is updated correctly.
+
+Here is the updated code:
+
+```verilog
+module TopModule(
+    input clk,
+    input load,
+    input [1:0] ena,
+    input [99:0] data,
+    output [99:0] q
+);
+
+reg [99:0] q_reg;
+
+always @(posedge clk) begin
+    if (load) begin
+        q_reg <= data;
+    end else begin
+        case (ena)
+            2'b01: // Rotate right by one bit
+                q_reg <= {q_reg[0], q_reg[99:1]};
+            2'b10: // Rotate left by one bit
+                q_reg <= {q_reg[99:1], q_reg[99]};
+            2'b00, 2'b11: // Do not rotate
+                q_reg <= q_reg;
+            default: // This should never happen
+                q_reg <= q_reg;
+        endcase
+    end
+end
+
+assign q = q_reg;
+
+endmodule
+```
+
+However, after further review, I realize that the problem might be due to the fact that the rotation is being done in a single clock cycle, and the testbench is expecting the output to be updated in the same clock cycle.
+
+To fix this issue, I would suggest adding a separate always block to update the output q, and making sure that the output is updated in the next clock cycle after the rotation is done.
+
+Here is the updated code:
+
+```verilog
+module TopModule(
+    input clk,
+    input load,
+    input [1:0] ena,
+    input [99:0] data,
+    output [99:0] q
+);
+
+reg [99:0] q_reg;
+reg [99:0] q_out;
+
+always @(posedge clk) begin
+    if (load) begin
+        q_reg <= data;
+    end else begin
+        case (ena)
+            2'b01: // Rotate right by one bit
+                q_reg <= {q_reg[0], q_reg[99:1]};
+            2'b10: // Rotate left by one bit
+                q_reg <= {q_reg[99:1], q_reg[99]};
+            2'b00, 2'b11: // Do not rotate
+                q_reg <= q_reg;
+            default: // This should never happen
+                q_reg <= q_reg;
+        endcase
+    end
+end
+
+always @(posedge clk) begin
+    q_out <= q_reg;
+end
+
+assign q = q_out;
+
+endmodule
+```
+
+With this updated code, the output q should be updated correctly in the next clock cycle after the rotation is done, and the mismatches should be resolved.

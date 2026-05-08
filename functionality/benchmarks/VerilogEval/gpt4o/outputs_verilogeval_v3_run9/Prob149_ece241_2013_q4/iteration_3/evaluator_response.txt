@@ -1,0 +1,130 @@
+The testbench output indicates two primary issues that need to be addressed in the design:
+
+### Issues Identified:
+
+1. **Reset Logic Issue:**
+   - The message "Your reset doesn't seem to be working" suggests that the reset logic is not functioning as intended. This could be due to incorrect initialization or a misunderstanding of the testbench's expectations regarding reset behavior.
+
+2. **Mismatch on `dfr`:**
+   - There are 1666 mismatches for `dfr`, indicating that the logic governing `dfr` is not aligning with the expected behavior. This suggests that the conditions for setting `dfr` may not be correctly capturing the required transitions or states.
+
+### Suggested Fixes:
+
+1. **Review and Correct Reset Logic:**
+   - Ensure that the reset logic is set up to match the expectations of the testbench. This means verifying that all state and output variables are initialized correctly upon reset and that the state machine is correctly restored to a known state.
+   - Consider the possibility that the reset logic might need to be asynchronous if the testbench is asserting reset in a way that expects immediate response.
+
+2. **Re-evaluate `dfr` Logic:**
+   - Reassess the conditions under which `dfr` is set. It appears that the logic for determining upward transitions may not be comprehensive or correctly implemented.
+   - Ensure that the transition detection logic properly accounts for all possible upward transitions and that `dfr` is only set when these transitions occur.
+
+3. **Additional Debugging and Verification:**
+   - Add temporary debugging statements to track state transitions and the conditions under which `dfr` is set. This will help identify where the mismatches occur and why.
+
+### Revised Plan for `dfr` Logic:
+
+- **Transition Detection:**
+  - Ensure `dfr` is set only during valid upward transitions, such as:
+    - From `STATE_LOW` to any higher state.
+    - From `STATE_MID_LOW` to `STATE_MID_HIGH` or `STATE_HIGH`.
+    - From `STATE_MID_HIGH` to `STATE_HIGH`.
+
+- **State Comparison:**
+  - Implement a method to reliably detect transitions by comparing previous and current states in a way that captures all necessary upward transitions.
+
+### Implementing Fixes:
+
+Let's adjust the code to incorporate these suggestions:
+
+```verilog
+module TopModule (
+    input clk,         // Clock signal
+    input reset,       // Active-high synchronous reset
+    input [2:0] s,     // 3-bit input from sensors
+    output reg fr2,    // Output for flow rate control
+    output reg fr1,    // Output for flow rate control
+    output reg fr0,    // Output for flow rate control
+    output reg dfr     // Output for supplemental flow control
+);
+
+    // State encoding using local parameters
+    localparam STATE_HIGH = 2'b00;
+    localparam STATE_MID_HIGH = 2'b01;
+    localparam STATE_MID_LOW = 2'b10;
+    localparam STATE_LOW = 2'b11;
+
+    // Registers to hold current and previous states
+    reg [1:0] current_state, previous_state;
+
+    // State transition logic
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            // Fix: Initialize all outputs and state variables on reset
+            current_state <= STATE_LOW;
+            previous_state <= STATE_LOW;
+            fr0 <= 1;
+            fr1 <= 1;
+            fr2 <= 1;
+            dfr <= 0;  // Ensure dfr is reset
+        end else begin
+            // Capture previous state
+            previous_state <= current_state;
+
+            // Determine the current state based on input sensors
+            case (s)
+                3'b111: current_state <= STATE_HIGH;      // All sensors high
+                3'b011: current_state <= STATE_MID_HIGH;  // Two sensors high
+                3'b001: current_state <= STATE_MID_LOW;   // One sensor high
+                3'b000: current_state <= STATE_LOW;       // No sensors high
+                default: current_state <= current_state;  // Remain in the current state
+            endcase
+        end
+    end
+
+    // Output logic based on current and previous states
+    always @(*) begin
+        // Default all outputs to zero
+        fr0 = 0;
+        fr1 = 0;
+        fr2 = 0;
+        dfr = 0;
+
+        // Set outputs based on current state
+        case (current_state)
+            STATE_HIGH: begin
+                // No outputs asserted
+            end
+            STATE_MID_HIGH: begin
+                fr0 = 1;  // Nominal flow rate
+            end
+            STATE_MID_LOW: begin
+                fr0 = 1;
+                fr1 = 1;  // Increased flow rate
+            end
+            STATE_LOW: begin
+                fr0 = 1;
+                fr1 = 1;
+                fr2 = 1;  // Ensure fr2 is asserted in STATE_LOW
+            end
+        endcase
+
+        // Set supplemental flow control based on state changes
+        // Ensure dfr is set during upward transitions
+        if ((previous_state == STATE_LOW && current_state != STATE_LOW) ||
+            (previous_state == STATE_MID_LOW && current_state == STATE_MID_HIGH) ||
+            (previous_state == STATE_MID_HIGH && current_state == STATE_HIGH)) begin
+            dfr = 1;
+        end else begin
+            dfr = 0;
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Reset Logic Fix:** Ensure the reset is synchronous by using `posedge reset` and initialize all outputs and states correctly.
+- **`dfr` Logic Fix:** Refined the conditions under which `dfr` is set to ensure it reflects upward transitions accurately.
+
+Please test this revised code again with the testbench to verify if the issues have been resolved.

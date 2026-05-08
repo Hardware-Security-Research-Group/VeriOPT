@@ -1,0 +1,47 @@
+The error message "Timeout" indicates that the testbench has timed out, meaning that it has exceeded the maximum allowed simulation time. This can happen when the module under test (MUT) does not produce a result within a certain time limit, or when the testbench itself is stuck in an infinite loop.
+
+After analyzing the code, I notice that the testbench is waiting for the `ready` signal to be asserted by the module under test (MUT). However, the MUT does not have a mechanism to assert the `ready` signal when the computation is complete.
+
+To fix this issue, we need to modify the MUT to assert the `ready` signal when the computation is complete. We can do this by adding a condition to check if the `iter_count` has reached the maximum number of iterations.
+
+Here's the modified code:
+
+```verilog
+// Step 4: Implement the Iterative Update
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Reset conditions
+        state <= IDLE; // IDLE state
+        x_reg <= 0;
+        f_prime <= 0;
+        x_next_reg <= 0;
+        iter_count <= 0;
+        ready <= 0;
+    end else if (start) begin
+        // Start signal asserted
+        state <= CALC; // CALC state
+        x_reg <= x;
+        iter_count <= 0;
+    end else if (state == CALC) begin
+        // CALC state
+        f_prime <= fix_mult(2, fix_mult(a, x_reg)) >>> M + b;
+        x_next_reg <= fix_sub(x_reg, fix_mult(alpha, f_prime));
+        if (iter_count == MAX_ITER - 1) begin
+            // Maximum iterations reached
+            state <= DONE; // DONE state
+            x_next <= x_next_reg;
+            ready <= 1; // Assert ready signal
+        end else begin
+            // Update x and increment iteration count
+            x_reg <= x_next_reg;
+            iter_count <= iter_count + 1;
+        end
+    end else if (state == DONE) begin
+        // DONE state
+        // No action
+        ready <= 1; // Keep ready signal asserted
+    end
+end
+```
+
+With this modification, the `ready` signal should be asserted when the computation is complete, and the testbench should no longer timeout.

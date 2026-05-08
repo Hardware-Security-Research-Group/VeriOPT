@@ -1,0 +1,107 @@
+The testbench output indicates there are still mismatches in the `done` signal between the `TopModule` and the `RefModule`. Let's identify potential issues and suggest necessary fixes:
+
+### Potential Issues and Suggested Fixes:
+
+1. **Bit Counter Logic:**
+   - The transition to the `STOP` state should occur after the 8th data bit is received. There might be an off-by-one error in the bit counting logic.
+   - **Fix:** Ensure that the `bit_counter` correctly transitions after receiving exactly 8 data bits.
+
+2. **State Transition and Done Signal:**
+   - The `done` signal should be asserted only after the stop bit is verified as correct, and it should be asserted for a single clock cycle.
+   - **Fix:** Ensure that the `done` signal is only asserted when transitioning from `STOP` to `IDLE` upon receiving a valid stop bit.
+
+3. **Handling of Input Signal:**
+   - The FSM may not be correctly synchronized with changes in the input signal, potentially leading to missed transitions.
+   - **Fix:** Ensure the FSM transitions are robust against unexpected changes and synchronized with the clock signal.
+
+4. **Edge Case Handling:**
+   - Consider handling edge cases where the input sequence might not follow the exact start-data-stop sequence due to noise or glitches.
+   - **Fix:** Add logic to handle cases where unexpected bits might be received during transmission.
+
+### Suggested Verilog Code Fixes:
+
+Below are suggested modifications to the Verilog code based on the identified issues:
+
+```verilog
+module TopModule (
+    input  clk,
+    input  reset,
+    input  in,
+    output reg done
+);
+
+// Define state enumeration
+typedef enum logic [1:0] {
+    IDLE  = 2'b00,  // Idle state
+    START = 2'b01,  // Start bit detected
+    DATA  = 2'b10,  // Receiving data bits
+    STOP  = 2'b11   // Stop bit verification
+} state_t;
+
+// Declare registers for state and counters
+state_t state, next_state;
+reg [3:0] bit_counter; // Counts the bits received
+reg [7:0] data_bits;   // Stores the received data bits
+reg done_reg;          // Temporary register for done signal
+
+// Sequential logic for state transition
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        // Initialize state and registers on reset
+        state <= IDLE;       
+        bit_counter <= 0;    
+        data_bits <= 0;      
+        done <= 0;           
+        done_reg <= 0;       // Initialize done_reg on reset
+    end else begin
+        state <= next_state; // Update state
+        done <= done_reg;    // Update done with delayed done_reg
+    end
+end
+
+// Combinational logic for next state and output generation
+always @(*) begin
+    // Default assignments
+    next_state = state;
+    done_reg = 0;  // Use done_reg for delayed done signal
+
+    case (state)
+        IDLE: begin
+            if (in == 0) begin
+                next_state = START; 
+                bit_counter = 0;    // Reset bit counter for new byte
+            end
+        end
+
+        START: begin
+            next_state = DATA; // Move to DATA state
+        end
+
+        DATA: begin
+            data_bits = {in, data_bits[7:1]}; // Shift in the data bit
+            bit_counter = bit_counter + 1;
+
+            if (bit_counter == 8) begin // Correctly transition to STOP after 8 data bits
+                next_state = STOP;  
+            end
+        end
+
+        STOP: begin
+            if (in == 1) begin
+                done_reg = 1;       // Assert done_reg on correct stop bit
+                next_state = IDLE;  // Transition to IDLE
+            end else begin
+                next_state = IDLE;  // Ensure transition to IDLE regardless of stop bit correctness
+            end
+        end
+
+    endcase
+end
+
+endmodule
+```
+
+### Additional Considerations:
+
+- Test the modified design again with the testbench to confirm that it behaves as expected under different scenarios.
+- Ensure that all transitions are correctly synchronized with the clock to avoid any unwanted glitches. Adjusting the bit counter condition and ensuring robust state transitions should help address the remaining mismatches observed in the testbench results.

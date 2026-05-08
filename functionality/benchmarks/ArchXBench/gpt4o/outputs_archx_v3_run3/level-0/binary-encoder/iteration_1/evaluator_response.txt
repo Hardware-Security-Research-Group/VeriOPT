@@ -1,0 +1,55 @@
+Let's evaluate the errors reported by the testbench:
+
+1. **Error with Invalid Input (Multiple Bits Set):**
+   - For the input `in=8'b00100100`, the expected output is `3'b000`, but the actual output was `3'b010`. This indicates that the encoder is not correctly handling the invalid case where multiple bits are set. The logic should ensure that when more than one bit is set, the output defaults to `3'b000`.
+
+2. **Error with X-Propagation:**
+   - For the input `in=8'bxxxxxxx1`, the expected output is `3'bxxx`, but the actual output was `3'b000`. This issue arises because the code does not check for 'x' states correctly. The logic should propagate `X` states to the output if any part of the input vector is `X`.
+
+### Suggested Fixes:
+
+1. **Fix for Invalid Input Handling:**
+   - Modify the default case logic to ensure that when more than one input is high, the output defaults to `3'b000`.
+
+2. **Fix for X-Propagation:**
+   - Improve the logic to check for `X` states in the input vector and propagate them to the output.
+
+Below is the modified implementation to address these issues:
+
+```verilog
+// Step 1: Module Declaration
+module binary_encoder_8to3 (
+    input  [7:0] in,       // One-hot 8-bit input
+    output reg [2:0] out   // 3-bit binary output
+);
+
+// Step 5: Combinational Logic Implementation
+always @(*) begin
+    // Default assignment for invalid cases
+    out = 3'b000; // Step 3: Handle Invalid Inputs - Default to 000
+    
+    // Check for X propagation
+    if (^in === 1'bX) begin
+        out = 3'bXXX; // Step 4: Propagation of X or Z
+    end else begin
+        // Step 2 & 5: Logic for One-Hot to Binary Conversion
+        case (in)
+            8'b00000001: out = 3'b000;
+            8'b00000010: out = 3'b001;
+            8'b00000100: out = 3'b010;
+            8'b00001000: out = 3'b011;
+            8'b00010000: out = 3'b100;
+            8'b00100000: out = 3'b101;
+            8'b01000000: out = 3'b110;
+            8'b10000000: out = 3'b111;
+            default: out = 3'b000; // Handle multiple active inputs
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Invalid Input Handling:** The `default` statement within the `case` statement ensures that the output remains `3'b000` when multiple bits are set, correcting the behavior for invalid cases.
+- **X-Propagation:** The check `if (^in === 1'bX)` ensures that if any bit of the input is `X`, the output is set to `3'bXXX`, thus correctly propagating the `X` state.

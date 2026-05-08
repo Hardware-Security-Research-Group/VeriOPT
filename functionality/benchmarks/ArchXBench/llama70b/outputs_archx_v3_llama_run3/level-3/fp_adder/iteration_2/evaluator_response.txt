@@ -1,0 +1,111 @@
+The error message indicates that there are several issues with the code. The main issue is that some signals are declared as wires, but they are being used as if they were registers.
+
+In Verilog, wires are used to connect modules and to assign values to signals. They cannot be assigned a value in an always block. Registers, on the other hand, can be assigned a value in an always block.
+
+To fix the errors, the signals that are being used as if they were registers should be declared as registers instead of wires.
+
+Here are the specific fixes:
+
+1. `aligned_exp`, `aligned_mant_a`, and `aligned_mant_b` should be declared as registers instead of wires.
+2. `sum_mant` should be declared as a register instead of a wire.
+3. `normalized_exp` should be declared as a register instead of a wire.
+4. `rounded_mant` should be declared as a register instead of a wire.
+
+Here is the corrected code:
+
+```verilog
+// Step 3: Exponent Alignment
+reg [7:0] aligned_exp;
+reg [22:0] aligned_mant_a, aligned_mant_b;
+reg [7:0] exp_diff;
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        exp_diff <= 8'd0;
+        aligned_exp <= 8'd0;
+        aligned_mant_a <= 23'd0;
+        aligned_mant_b <= 23'd0;
+    end else begin
+        exp_diff <= exp_a - exp_b;
+        if (exp_a > exp_b) begin
+            aligned_exp <= exp_a;
+            aligned_mant_a <= mant_a;
+            aligned_mant_b <= mant_b >> exp_diff;
+        end else if (exp_b > exp_a) begin
+            aligned_exp <= exp_b;
+            aligned_mant_a <= mant_a >> exp_b - exp_a;
+            aligned_mant_b <= mant_b;
+        end else begin
+            aligned_exp <= exp_a;
+            aligned_mant_a <= mant_a;
+            aligned_mant_b <= mant_b;
+        end
+    end
+end
+
+// Step 4: Significand Addition
+reg [22:0] sum_mant;
+reg [22:0] result_mant;
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        result_mant <= 23'd0;
+    end else begin
+        if (sign_a == sign_b) begin
+            sum_mant <= aligned_mant_a + aligned_mant_b;
+        end else begin
+            sum_mant <= aligned_mant_a - aligned_mant_b;
+        end
+        result_mant <= sum_mant;
+    end
+end
+
+// Step 5: Normalization
+reg [7:0] normalized_exp;
+reg [7:0] result_exp;
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        result_exp <= 8'd0;
+    end else begin
+        if (result_mant[22]) begin
+            normalized_exp <= aligned_exp + 1;
+            result_exp <= normalized_exp;
+        end else begin
+            normalized_exp <= aligned_exp;
+            result_exp <= normalized_exp;
+        end
+    end
+end
+
+// Step 6: Rounding
+reg [22:0] rounded_mant;
+reg [22:0] result_mant_rounded;
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        result_mant_rounded <= 23'd0;
+    end else begin
+        case (rnd_mode)
+            3'b000: begin // Round to nearest
+                if (result_mant[0]) begin
+                    rounded_mant <= result_mant + 1;
+                end else begin
+                    rounded_mant <= result_mant;
+                end
+            end
+            3'b001: begin // Round toward zero
+                rounded_mant <= result_mant;
+            end
+            3'b010: begin // Round toward infinity
+                rounded_mant <= result_mant + 1;
+            end
+            3'b011: begin // Round toward negative infinity
+                rounded_mant <= result_mant - 1;
+            end
+            default: begin
+                rounded_mant <= result_mant;
+            end
+        endcase
+        result_mant_rounded <= rounded_mant;
+    end
+end
+```
+
+By making these changes, the code should now compile without errors.

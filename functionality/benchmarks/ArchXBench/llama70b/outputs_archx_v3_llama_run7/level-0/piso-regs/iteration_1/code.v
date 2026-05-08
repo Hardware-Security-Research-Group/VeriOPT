@@ -1,0 +1,37 @@
+module piso_8bit(
+    input clk,
+    input rst,
+    input load,
+    input [7:0] pin,
+    output sout
+);
+
+// Step 1: Define the module and its parameters
+// (already defined in the module declaration)
+
+// Step 2: Declare the internal registers and wires
+reg [7:0] data_reg; // 8-bit register to store the parallel input data
+
+// Step 3: Implement the load logic
+// Step 3a: Load the parallel input data into the register when load is active
+// Step 3b: Reset the register when rst is active
+always @(posedge clk or posedge rst) begin
+    if (rst) begin // Step 3b: Reset the register when rst is active
+        // Reset the register to all zeros
+        data_reg <= 8'd0;
+    end else if (load) begin // Step 3a: Load the parallel input data into the register when load is active
+        // Load the parallel input data into the register
+        data_reg <= pin;
+    end else begin
+        // Shift the data in the register out serially on subsequent clock cycles
+        // Fix: Only shift the data when load is not active
+        data_reg <= {data_reg[6:0], 1'b0};
+    end
+end
+
+// Step 4: Implement the serial output logic
+// Step 4a: Assign the output of the register to the serial output wire
+// Fix: Assign the most significant bit of the register to the serial output
+assign sout = data_reg[7];
+
+endmodule

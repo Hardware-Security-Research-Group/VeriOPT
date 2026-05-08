@@ -1,0 +1,113 @@
+To implement the radix-2 divider as specified, we need to follow a series of steps that involve initializing the operation, performing the division, and managing the result validity. Here are the implementation steps:
+
+### Step 1: Declare the Module and Parameters
+- Declare the module `radix2_div` with the specified input and output ports.
+- Define any necessary parameters, such as the width of the operands and the result.
+
+### Step 2: Initialize Registers and Signals
+- Define registers to store the dividend, divisor, and the result (quotient and remainder).
+- Initialize a shift register `SR` to hold the dividend shifted left by one bit.
+- Define a signal `NEG_DIVISOR` to store the negated absolute value of the divisor.
+- Initialize a counter `cnt` to track the division steps and a flag `start_cnt` to indicate the start of the division process.
+
+### Step 3: Operation Start Logic
+- When `opn_valid` is high and `res_valid` is low, save the inputs `dividend` and `divisor`.
+- Initialize `SR` with the absolute value of `dividend` shifted left by one bit.
+- Set `NEG_DIVISOR` to the negated absolute value of `divisor`.
+- Set `cnt` to 1 and `start_cnt` to 1.
+
+### Step 4: Division Process Logic
+- If `start_cnt` is high, perform the division steps:
+  - Check if the counter `cnt` has reached 8 (most significant bit of `cnt` is set), indicating the division is complete.
+  - If division is complete, clear `cnt` and `start_cnt`, and update `SR` with the final remainder and quotient.
+  - Otherwise, increment `cnt`, and update `SR` based on the subtraction result of `NEG_DIVISOR` from `SR`.
+  - Use a multiplexer to select the appropriate result based on the carry-out of the subtraction.
+
+### Step 5: Result Validity Management
+- Manage `res_valid` based on the reset signal, the counter `cnt`, and whether the result has been consumed.
+- When the division is complete, set `res_valid` high to indicate the result is ready.
+
+### Step 6: Implement the Multiplexer and Subtraction Logic
+- Implement the logic for the subtraction and the multiplexer to select the result based on the carry-out.
+
+### Step 7: Finalize the Result
+- Update the `result` output with the quotient in the lower 8 bits and the remainder in the upper 8 bits when `res_valid` is high.
+
+Here is the code that implements these steps:
+
+```verilog
+module radix2_div(
+    input clk,
+    input rst,
+    input sign,
+    input [7:0] dividend,
+    input [7:0] divisor,
+    input opn_valid,
+    output res_valid,
+    input res_ready,
+    output [15:0] result
+);
+
+parameter DIV_WIDTH = 8;
+parameter RESULT_WIDTH = 16;
+
+reg [DIV_WIDTH-1:0] div_reg;
+reg [DIV_WIDTH-1:0] dvs_reg;
+reg [RESULT_WIDTH-1:0] sr;
+reg [RESULT_WIDTH-1:0] neg_divisor;
+reg [2:0] cnt;
+reg start_cnt;
+reg res_valid_reg;
+
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        div_reg <= 0;
+        dvs_reg <= 0;
+        sr <= 0;
+        neg_divisor <= 0;
+        cnt <= 0;
+        start_cnt <= 0;
+        res_valid_reg <= 0;
+    end else begin
+        // Operation Start Logic
+        if (opn_valid && !res_valid_reg) begin
+            div_reg <= dividend;
+            dvs_reg <= divisor;
+            sr <= {1'b0, dividend}; // Shift left by one bit
+            neg_divisor <= ~divisor + 1; // Two's complement
+            cnt <= 1;
+            start_cnt <= 1;
+        end
+        
+        // Division Process Logic
+        if (start_cnt) begin
+            if (cnt == 8) begin // Division complete
+                cnt <= 0;
+                start_cnt <= 0;
+                // Update result
+                result <= {sr[15:8], sr[7:0]};
+                res_valid_reg <= 1;
+            end else begin
+                // Perform subtraction and update SR
+                if (sr[15:8] >= neg_divisor) begin
+                    sr <= {sr[15:8] - neg_divisor, 1'b1}; // Set carry-out
+                end else begin
+                    sr <= {sr[15:8], 1'b0}; // Clear carry-out
+                end
+                cnt <= cnt + 1;
+            end
+        end
+        
+        // Result Validity Management
+        if (rst || res_ready) begin
+            res_valid_reg <= 0;
+        end
+    end
+end
+
+assign res_valid = res_valid_reg;
+
+endmodule
+```
+
+This code implements the radix-2 divider as specified, managing the division process, result validity, and final result output based on the provided inputs and control signals.

@@ -1,0 +1,61 @@
+To implement the AES-128 decryption pipeline accelerator as described in the problem statement, we need to carefully plan the design and implementation process. Below are the detailed implementation steps as a planner:
+
+### Parameter Definitions:
+- `PIPELINED = 1`
+- `UNROLL = 1`
+- `INLINE_KEY_EXP = 1`
+
+### Registers and Wires:
+- `state[127:0]`: Intermediate state register for holding the current block being decrypted.
+- `round_key[127:0]`: Register for holding the current round key.
+- `round`: Counter for tracking the current round of decryption.
+- `inv_sbox[255:0]`: Inverse S-box lookup table.
+- `key_schedule[127:0]`: Array or register for storing the expanded keys.
+- `round_done`: Signal to indicate completion of a round.
+- `pipeline_stages`: Array to hold intermediate results across pipeline stages.
+
+### Implementation Steps:
+
+#### Step 1: Module Declaration
+- Declare the module `aes128_pipeline` with the specified input and output ports.
+
+#### Step 2: State Initialization and Reset Logic
+- Inside an always block sensitive to `posedge clk` and `rst`, initialize all registers and counters.
+- If `rst` is asserted, reset all pipeline registers, `state`, `round_key`, and `round` counter.
+
+#### Step 3: Inverse Key Expansion
+- Implement inline inverse key expansion logic that generates the round keys in reverse order.
+- Use a combinational logic block to derive the round keys for each pipeline stage.
+- Store the derived keys in `key_schedule`.
+
+#### Step 4: Pipeline Setup
+- Define the pipeline stages based on the AES decryption process:
+  - InvShiftRows
+  - InvSubBytes (using `inv_sbox`)
+  - AddRoundKey
+  - InvMixColumns (except in the final round)
+
+#### Step 5: Pipeline Execution
+- For each clock cycle, pass the intermediate `state` through each pipeline stage.
+- Use `round_done` to control the transition between stages.
+- Use combinational logic to implement InvShiftRows, InvSubBytes, AddRoundKey, and InvMixColumns.
+
+#### Step 6: Round Control Logic
+- Implement a round counter and control logic to track the current decryption round.
+- If `start` and `valid_in` are asserted, load `data_in` into the first pipeline stage.
+- Increment the `round` counter after each full pipeline cycle.
+
+#### Step 7: Pipeline Completion and Output
+- Monitor the `round` counter to detect the completion of all 10 rounds.
+- On the last round, assign the output from the final stage of the pipeline to `data_out`.
+- Assert `valid_out` and `done` when the decryption of a block is complete.
+
+#### Step 8: Handshake Logic
+- Implement handshake logic using `valid_in` and `valid_out` to manage data flow through the pipeline.
+- Ensure that `valid_out` is asserted only when `data_out` is valid and ready.
+
+#### Step 9: Optional Features (Future Expansion)
+- Plan for future expansion of dynamic switching between encryption/decryption.
+- Consider power-gating logic for idle pipeline stages.
+
+These steps form the basis for implementing the AES-128 decryption pipeline. They ensure that the design meets the specified constraints and performance expectations, providing a throughput of one decrypted block per cycle after the pipeline is filled.

@@ -1,0 +1,98 @@
+The simulation output indicates persistent mismatches in both the `ena` and `q` outputs, suggesting that the BCD counter logic is still not functioning as expected. Let's reassess the implementation and identify potential areas for improvement.
+
+### Potential Issues and Suggested Fixes:
+
+1. **Enable Logic Handling:**
+   - **Issue:** The enable signals may be staying high longer than needed or being set incorrectly.
+   - **Fix:** Ensure that enable signals are correctly set and cleared for just one clock cycle when a lower digit overflows.
+
+2. **BCD Counting Logic:**
+   - **Issue:** The logic for incrementing and resetting BCD digits may not be synchronized properly, especially at the boundaries (e.g., 9 to 0 transition).
+   - **Fix:** Simplify the logic to ensure that the digit increments and resets are handled correctly, and verify the carry propagation logic.
+
+3. **Reset Logic:**
+   - **Issue:** If the reset logic isn't synchronizing the registers correctly, it could cause unexpected behavior.
+   - **Fix:** Review the synchronous reset logic to ensure all registers return to their initial state.
+
+### Implementation Changes:
+
+Let's rewrite the module with these considerations in mind:
+
+- Adjust the enable signals to ensure they are active for only one clock cycle.
+- Simplify and verify the BCD digit counting logic to guarantee that digit overflow and carry propagation work correctly.
+
+Here is the updated Verilog code:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    output [2:0] ena,
+    output [15:0] q
+);
+
+    // Register and Wire Declarations
+    reg [15:0] q_reg;
+    reg [2:0] ena_reg;
+
+    wire [3:0] ones = q_reg[3:0];
+    wire [3:0] tens = q_reg[7:4];
+    wire [3:0] hundreds = q_reg[11:8];
+    wire [3:0] thousands = q_reg[15:12];
+
+    // Synchronous Reset Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset all BCD digits and enable signals to 0
+            q_reg <= 16'b0; 
+            ena_reg <= 3'b0;
+        end else begin
+            // BCD Counter Logic
+            if (ones == 4'b1001) begin
+                q_reg[3:0] <= 4'b0; // Reset ones digit
+                ena_reg[0] <= 1'b1; // Enable tens digit increment
+            end else begin
+                q_reg[3:0] <= ones + 1;
+                ena_reg[0] <= 1'b0;
+            end
+
+            if (ena_reg[0]) begin
+                if (tens == 4'b1001) begin
+                    q_reg[7:4] <= 4'b0; // Reset tens digit
+                    ena_reg[1] <= 1'b1; // Enable hundreds digit increment
+                end else begin
+                    q_reg[7:4] <= tens + 1;
+                    ena_reg[1] <= 1'b0;
+                end
+            end
+
+            if (ena_reg[1]) begin
+                if (hundreds == 4'b1001) begin
+                    q_reg[11:8] <= 4'b0; // Reset hundreds digit
+                    ena_reg[2] <= 1'b1; // Enable thousands digit increment
+                end else begin
+                    q_reg[11:8] <= hundreds + 1;
+                    ena_reg[2] <= 1'b0;
+                end
+            end
+
+            if (ena_reg[2]) begin
+                if (thousands == 4'b1001) begin
+                    q_reg[15:12] <= 4'b0; // Reset thousands digit
+                end else begin
+                    q_reg[15:12] <= thousands + 1;
+                end
+            end
+        end
+    end
+
+    // Output Assignment
+    assign q = q_reg;
+    assign ena = ena_reg;
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Enable Signal Logic:** Adjusted to ensure the enable signals are set only for one clock cycle during overflow.
+- **BCD Counting Logic:** Simplified and ensured proper synchronization of digit increments and carry propagation.

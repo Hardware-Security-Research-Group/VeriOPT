@@ -1,0 +1,105 @@
+Based on the error output from the testbench, the `TopModule` is showing mismatches for the `start_shifting` signal. There are `36` mismatches out of `643` samples, with the first mismatch occurring at `50 ps`. This suggests that there might be an issue with how the states transition and how the `start_shifting` output is managed. Let's analyze the potential causes and suggest fixes.
+
+### Potential Issues:
+
+1. **State Transition Logic:**
+   - Ensure that the state transitions are correctly capturing the sequence `1101` and not incorrectly transitioning back to `STATE_0` prematurely.
+
+2. **Output Logic:**
+   - Ensure that `start_shifting` is only set to `1` when the full sequence `1101` is detected and remains `1` until reset.
+
+### Suggested Fixes:
+
+1. **State Transition Adjustments:**
+   - Re-evaluate the state transitions to ensure they correctly capture the sequence `1101`.
+
+2. **Ensure Proper Sequence Detection:**
+   - Ensure that any intermediate or incorrect sequence transitions back to `STATE_0` only if the sequence is not part of `1101`.
+
+3. **Output Logic Consistency:**
+   - Double-check that `start_shifting` is only set when in `STATE_FOUND` and remains set until reset.
+
+Below is the updated code with these considerations:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input data,
+    output reg start_shifting
+);
+
+    // State Definitions
+    localparam STATE_0     = 3'b000; // Initial state, looking for the first '1'
+    localparam STATE_1     = 3'b001; // Detected the first '1', looking for the second '1'
+    localparam STATE_2     = 3'b010; // Detected '11', looking for '0'
+    localparam STATE_3     = 3'b011; // Detected '110', looking for '1'
+    localparam STATE_FOUND = 3'b100; // Sequence 1101 is found
+
+    // Registers for current and next state
+    reg [2:0] current_state, next_state;
+
+    // Step 3: State Transition Logic with synchronous reset
+    always @(posedge clk) begin
+        if (reset) begin
+            current_state <= STATE_0; // Reset state to STATE_0
+            start_shifting <= 0; // Ensure start_shifting is reset
+        end else begin
+            current_state <= next_state; // Transition to next state
+        end
+    end
+
+    // Step 4: Next State Logic
+    always @(*) begin
+        case (current_state)
+            STATE_0: begin
+                if (data) begin
+                    next_state = STATE_1; // Transition to STATE_1 if data is 1
+                end else begin
+                    next_state = STATE_0; // Remain in STATE_0 if data is 0
+                end
+            end
+            STATE_1: begin
+                if (data) begin
+                    next_state = STATE_2; // Transition to STATE_2 if data is 1
+                end else begin
+                    next_state = STATE_0; // Transition back to STATE_0 if data is 0
+                end
+            end
+            STATE_2: begin
+                if (!data) begin
+                    next_state = STATE_3; // Transition to STATE_3 if data is 0
+                end else begin
+                    next_state = STATE_1; // Remain in STATE_1 if data is 1
+                end
+            end
+            STATE_3: begin
+                if (data) begin
+                    next_state = STATE_FOUND; // Transition to STATE_FOUND if data is 1
+                end else begin
+                    next_state = STATE_0; // Transition back to STATE_0 if data is 0
+                end
+            end
+            STATE_FOUND: begin
+                next_state = STATE_FOUND; // Remain in STATE_FOUND
+            end
+            default: begin
+                next_state = STATE_0; // Default to STATE_0
+            end
+        endcase
+    end
+
+    // Step 5: Output Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            start_shifting <= 1'b0; // Reset output to 0
+        end else if (current_state == STATE_FOUND) begin
+            start_shifting <= 1'b1; // Set output to 1 when in STATE_FOUND
+        end
+    end
+
+endmodule
+```
+
+### Summary:
+This updated code ensures that the state transitions are corrected, especially ensuring that transitions between states are logically consistent with detecting the `1101` sequence. The `start_shifting` output is managed to stay set correctly until reset. Re-run the testbench to verify if these changes resolve the mismatches.

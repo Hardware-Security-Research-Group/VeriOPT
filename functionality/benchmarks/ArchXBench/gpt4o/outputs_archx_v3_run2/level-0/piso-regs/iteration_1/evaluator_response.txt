@@ -1,0 +1,54 @@
+The error messages indicate that the serial output does not match the expected results as the bits are being shifted out in the wrong order. The current implementation shifts the data with the least significant bit (LSB) first, but the testbench expects the most significant bit (MSB) to be shifted out first. Let's evaluate the code and suggest necessary fixes:
+
+### Evaluation of Errors:
+1. **Shift Order**: The code currently shifts data out with the LSB first, but the testbench requires the MSB first.
+2. **Reset and Load Timing**: The testbench shows the load signal being deactivated immediately after the parallel load, which is correct. However, after loading, the shift operation should begin with the MSB.
+
+### Suggested Fixes:
+1. **Change the Shift Direction**: Modify the shift logic to output the MSB first by left-shifting the `shift_reg` instead of right-shifting.
+
+2. **Adjust Serial Output**: Ensure that the MSB of `shift_reg` is assigned to the serial output `sout`.
+
+Let's implement these changes in the code.
+
+### Updated Code:
+
+```verilog
+module piso_8bit(
+    input clk,       // Clock input
+    input rst,       // Synchronous reset (active high)
+    input load,      // Load enable signal (active high)
+    input [7:0] pin, // Parallel input
+    output sout      // Serial output
+);
+
+    // Internal 8-bit register to store the data
+    reg [7:0] shift_reg;
+
+    // Always block for synchronous reset, loading, and shifting
+    always @(posedge clk) begin
+        if (rst) begin
+            // Implement synchronous reset to clear the shift register
+            shift_reg <= 8'b0;
+        end 
+        else if (load) begin
+            // Load parallel data into shift register when load is active
+            shift_reg <= pin;
+        end 
+        else begin
+            // Shift the data serially (left shift for MSB first)
+            shift_reg <= {shift_reg[6:0], 1'b0};
+        end
+    end
+
+    // Assign the most significant bit of shift register to serial output
+    assign sout = shift_reg[7];
+
+endmodule
+```
+
+### Explanation of Fixes:
+- The shift operation is changed from a right shift to a left shift to ensure the MSB is output first.
+- The `sout` is assigned the MSB of `shift_reg` to match the expected serial output order from the testbench.
+
+This update should address the issues observed in the testbench results.

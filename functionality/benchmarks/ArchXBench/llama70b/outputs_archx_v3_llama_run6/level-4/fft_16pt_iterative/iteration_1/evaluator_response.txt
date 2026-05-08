@@ -1,0 +1,82 @@
+The error message indicates that there is an unknown module type named "butterfly_unit" in the code. This is because the "butterfly_unit" module is defined inside the "fft16_iterative" module, but it is not allowed to define a module inside another module in Verilog.
+
+To fix this issue, you need to define the "butterfly_unit" module at the top level, outside of the "fft16_iterative" module. Here is an example of how you can define the "butterfly_unit" module:
+
+```verilog
+module butterfly_unit #(
+    parameter DATA_W = 12,
+    parameter COEFF_W = 16,
+    parameter GAIN_W = 4
+) (
+    input signed [DATA_W-1:0] a_real,
+    input signed [DATA_W-1:0] a_imag,
+    input signed [DATA_W-1:0] b_real,
+    input signed [DATA_W-1:0] b_imag,
+    input signed [COEFF_W-1:0] twiddle_real,
+    input signed [COEFF_W-1:0] twiddle_imag,
+    output signed [DATA_W+GAIN_W-1:0] out_real,
+    output signed [DATA_W+GAIN_W-1:0] out_imag
+);
+    // Compute the sum and difference of the two complex inputs
+    wire signed [DATA_W-1:0] sum_real = a_real + b_real;
+    wire signed [DATA_W-1:0] sum_imag = a_imag + b_imag;
+    wire signed [DATA_W-1:0] diff_real = a_real - b_real;
+    wire signed [DATA_W-1:0] diff_imag = a_imag - b_imag;
+
+    // Apply the complex rotation using the twiddle factor
+    wire signed [DATA_W+GAIN_W-1:0] rotated_real = diff_real * twiddle_real - diff_imag * twiddle_imag;
+    wire signed [DATA_W+GAIN_W-1:0] rotated_imag = diff_real * twiddle_imag + diff_imag * twiddle_real;
+
+    // Output the resulting complex number
+    assign out_real = sum_real;
+    assign out_imag = sum_imag;
+endmodule
+```
+
+After defining the "butterfly_unit" module at the top level, you can use it inside the "fft16_iterative" module without any issues.
+
+Additionally, you may need to modify the "fft16_iterative" module to correctly instantiate the "butterfly_unit" module and connect its inputs and outputs.
+
+Here is an updated version of the "fft16_iterative" module:
+
+```verilog
+module fft16_iterative #(
+    parameter N = 16,
+    parameter DATA_W = 12,
+    parameter COEFF_W = 16,
+    parameter GAIN_W = 4
+) (
+    input clk,
+    input rst,
+    input start,
+    input mode, // 0: FFT, 1: IFFT
+    input signed [DATA_W-1:0] data_real_in [0:N-1],
+    input signed [DATA_W-1:0] data_imag_in [0:N-1],
+    output signed [DATA_W+GAIN_W-1:0] data_real_out [0:N-1],
+    output signed [DATA_W+GAIN_W-1:0] data_imag_out [0:N-1],
+    output done
+);
+
+    // ... (other code remains the same)
+
+    // Instantiate the butterfly unit
+    butterfly_unit #(
+        .DATA_W(DATA_W),
+        .COEFF_W(COEFF_W),
+        .GAIN_W(GAIN_W)
+    ) butterfly_unit_inst (
+        .a_real(a_real),
+        .a_imag(a_imag),
+        .b_real(b_real),
+        .b_imag(b_imag),
+        .twiddle_real(twiddle_real),
+        .twiddle_imag(twiddle_imag),
+        .out_real(out_real),
+        .out_imag(out_imag)
+    );
+
+    // ... (other code remains the same)
+endmodule
+```
+
+With these changes, the code should compile and run without any errors.

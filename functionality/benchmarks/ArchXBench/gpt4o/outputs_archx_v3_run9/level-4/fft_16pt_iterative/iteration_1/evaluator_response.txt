@@ -1,0 +1,70 @@
+The error messages and warnings indicate several issues in the code that need to be addressed. Let's evaluate each and suggest the necessary fixes.
+
+### Error Analysis and Fixes
+
+1. **Width Mismatch in Butterfly Unit Inputs:**
+   - **Warnings:** 
+     - Ports `a_real`, `a_imag`, `b_real`, and `b_imag` of the `butterfly_unit` expect 12 bits, but they are getting 16 bits.
+     - This issue is due to passing `data_real` and `data_imag`, which are `DATA_W+GAIN_W-1` bits wide, to the butterfly unit expecting `DATA_W` bits.
+   - **Fix:**
+     - Ensure that only the lower `DATA_W` bits are passed to the `butterfly_unit` by slicing the inputs, i.e., `data_real[2*butterfly_index][DATA_W-1:0]`.
+
+2. **Width Mismatch in Butterfly Unit Outputs:**
+   - **Warnings:** 
+     - Ports `out_real` and `out_imag` of the `butterfly_unit` expect 13 bits, but they are getting 16 bits.
+   - **Fix:**
+     - Adjust the output width of the `butterfly_unit` to match the bit growth requirements, or correctly slice the data when assigning back to internal registers.
+
+3. **Invalid L-value for `data_real_out` and `data_imag_out`:**
+   - **Errors:** 
+     - `data_real_out[j]` and `data_imag_out[j]` are not valid l-values because they are declared as wires.
+   - **Fix:**
+     - Change `data_real_out` and `data_imag_out` to be registered outputs (`reg` type) to allow them to be assigned within an `always` block.
+
+### Suggested Code Corrections
+
+Here's how you can fix these issues in the code:
+
+```verilog
+// Adjust the top-level module
+module fft16_iterative #(
+    parameter N = 16,
+    parameter DATA_W = 12,
+    parameter COEFF_W = 16,
+    parameter GAIN_W = 4
+) (
+    input clk,
+    input rst,
+    input start,
+    input mode, // 0: FFT, 1: IFFT
+    input signed [DATA_W-1:0] data_real_in [0:N-1],
+    input signed [DATA_W-1:0] data_imag_in [0:N-1],
+    output reg signed [DATA_W+GAIN_W-1:0] data_real_out [0:N-1], // Change to reg
+    output reg signed [DATA_W+GAIN_W-1:0] data_imag_out [0:N-1], // Change to reg
+    output done
+);
+
+// Inside the COMPUTE state, adjust the butterfly unit instantiation
+butterfly_unit #(.DATA_W(DATA_W), .COEFF_W(COEFF_W)) butterfly_inst (
+    .a_real(data_real[2*butterfly_index][DATA_W-1:0]),  // Slice to DATA_W
+    .a_imag(data_imag[2*butterfly_index][DATA_W-1:0]),  // Slice to DATA_W
+    .b_real(data_real[2*butterfly_index+1][DATA_W-1:0]), // Slice to DATA_W
+    .b_imag(data_imag[2*butterfly_index+1][DATA_W-1:0]), // Slice to DATA_W
+    .twiddle_real(twiddle_rom_real[butterfly_index]),
+    .twiddle_imag(twiddle_rom_imag[butterfly_index]),
+    .out_real(out_real),
+    .out_imag(out_imag)
+);
+
+// Adjust the output assignment in WRITE_BACK state
+always @(posedge clk) begin
+    if (state == WRITE_BACK) begin
+        for (integer j = 0; j < N; j = j + 1) begin
+            data_real_out[j] <= data_real[j]; // Assign to reg
+            data_imag_out[j] <= data_imag[j]; // Assign to reg
+        end
+    end
+end
+```
+
+By applying these corrections, the code should correctly handle the width mismatches and allow valid assignments to the output arrays.

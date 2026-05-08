@@ -1,0 +1,122 @@
+The errors indicate that the variables `rst`, `clk`, and `data_in` are not properly bound to the modules `add_round_key`, `mix_columns`, and `sbox`. 
+
+The issue is that the `rst` signal is not declared as an input to these modules. To fix this, you need to add `rst` as an input to the `add_round_key`, `mix_columns`, and `sbox` modules.
+
+Here's the updated code for these modules:
+
+```verilog
+// Helper module: S-box look-up table
+module sbox (
+    input  [7:0] index,
+    input  rst,
+    output [7:0] value
+);
+reg [7:0] sbox [255:0];
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Initialize S-box look-up table
+        for (int i = 0; i <= 255; i++) begin
+            sbox[i] <= 8'd0;
+        end
+    end else begin
+        // Load S-box values
+        sbox[0] <= 8'd99;
+        sbox[1] <= 8'd124;
+        sbox[2] <= 8'd119;
+        // ... Load remaining S-box values ...
+    end
+end
+assign value = sbox[index];
+endmodule
+
+// Helper module: MixColumns unit
+module mix_columns (
+    input  [127:0] data_in,
+    input  rst,
+    output [127:0] data_out
+);
+reg [127:0] mix_columns_out;
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Initialize MixColumns output
+        mix_columns_out <= 128'd0;
+    end else begin
+        // Perform MixColumns operation
+        mix_columns_out <= {data_in[127:96] ^ data_in[95:64], data_in[95:64] ^ data_in[63:32], data_in[63:32] ^ data_in[31:0], data_in[31:0] ^ data_in[127:96]};
+    end
+end
+assign data_out = mix_columns_out;
+endmodule
+
+// Helper module: AddRoundKey unit
+module add_round_key (
+    input  [127:0] data_in,
+    input  [127:0] round_key,
+    input  rst,
+    output [127:0] data_out
+);
+reg [127:0] add_round_key_out;
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Initialize AddRoundKey output
+        add_round_key_out <= 128'd0;
+    end else begin
+        // Perform AddRoundKey operation
+        add_round_key_out <= data_in ^ round_key;
+    end
+end
+assign data_out = add_round_key_out;
+endmodule
+```
+
+You also need to pass the `rst` signal to these modules when you instantiate them:
+
+```verilog
+// Helper module instantiation
+sbox sbox_inst (
+    .index(index),
+    .rst(rst),
+    .value(value)
+);
+
+mix_columns mix_columns_inst (
+    .data_in(data_in),
+    .rst(rst),
+    .data_out(data_out)
+);
+
+add_round_key add_round_key_inst (
+    .data_in(data_in),
+    .round_key(round_key),
+    .rst(rst),
+    .data_out(data_out)
+);
+```
+
+Additionally, you need to declare the `clk` signal as an input to the `aes128_pipeline` module and pass it to the helper modules.
+
+```verilog
+module aes128_pipeline #(
+    parameter PIPELINED      = 1,
+    parameter UNROLL         = 1,
+    parameter INLINE_KEY_EXP = 1
+) (
+    input              clk,
+    input              rst,
+    input              start,
+    input              mode,         // fixed to 1'b0 for encryption
+    input      [127:0] data_in,
+    input      [127:0] key_in,
+    input              valid_in,
+    output reg [127:0] data_out,
+    output reg         valid_out,
+    output reg         done
+);
+```
+
+You should also declare the `clk` signal as a reg and initialize it in the testbench:
+
+```verilog
+reg clk = 0;
+always #5 clk = ~clk;
+```

@@ -1,0 +1,104 @@
+To implement the band-pass FIR filter as described in the problem statement, we'll need to break down the solution into several key components and implementation steps. Here’s how you can plan the design and implementation process:
+
+### Key Components:
+
+1. **Shift Register**: To store the incoming data samples for convolution with the filter coefficients.
+2. **Multiply-Accumulate (MAC) Unit**: To perform the convolution operation on the data samples and filter coefficients.
+3. **Coefficient Storage**: A way to store and manage the FIR filter coefficients, which could be ROM-based or loadable at runtime.
+4. **Control Logic**: To manage the flow of data and control signals, ensuring proper timing and operation of the filter.
+5. **Output Logic**: To handle the output of valid filtered samples.
+
+### Implementation Steps:
+
+#### Step 1: Declare the Module and Parameters
+- Define the module `bandpass_fir` with its input and output ports.
+- Declare parameters for data width (`DATA_W`), tap count (`TAP_CNT`), and gain width (`GAIN_W`).
+
+#### Step 2: Implement Shift Register
+- Use a shift register to store the incoming `data_in` samples.
+- The shift register should be of depth equal to `TAP_CNT` to accommodate all the taps.
+
+#### Step 3: Coefficient Storage
+- Depending on whether coefficients are ROM-based or loadable, implement storage.
+    - For ROM-based coefficients, use a `reg` array initialized with coefficients.
+    - For loadable coefficients, provide an interface to load coefficients at runtime.
+
+#### Step 4: Multiply-Accumulate (MAC) Logic
+- Implement the MAC operation that multiplies each data sample in the shift register by its corresponding coefficient and accumulates the results.
+- Ensure that the accumulated result accounts for bit growth (`GAIN_W`).
+
+#### Step 5: Implement Control Logic
+- Manage the `valid_in` signal to determine when to start processing a new input sample.
+- Ensure that the MAC unit starts processing after receiving `(TAP_CNT-1)` samples.
+- Use the `rst` signal to reset the internal states and logic as needed.
+
+#### Step 6: Output Logic
+- Implement logic to generate `valid_out` when the output sample is ready.
+- Assign the final accumulated result to `data_out`.
+
+#### Step 7: Edge Handling
+- Ensure that the filter handles edge cases by zero-padding the input when necessary.
+
+### Draft Design Signature:
+
+```verilog
+module bandpass_fir #(
+    parameter DATA_W  = 16,
+    parameter TAP_CNT = 31,
+    parameter GAIN_W  = 4
+) (
+    input                       clk,
+    input                       rst,
+    input                       valid_in,
+    input      [DATA_W-1:0]     data_in,
+    output reg                  valid_out,
+    output reg [DATA_W+GAIN_W-1:0] data_out
+);
+
+    // Step 2: Shift Register
+    reg [DATA_W-1:0] shift_reg [0:TAP_CNT-1];
+    
+    // Step 3: Coefficient Storage (example for ROM-based)
+    reg [DATA_W-1:0] coeffs [0:TAP_CNT-1] = '{ /* coefficients */ };
+    
+    // Step 4: MAC Logic
+    integer i;
+    reg [DATA_W+GAIN_W-1:0] mac_result;
+    
+    // Step 5: Control Logic and Step 6: Output Logic
+    always @(posedge clk) begin
+        if (rst) begin
+            // Reset logic
+            valid_out <= 0;
+            mac_result <= 0;
+            // Initialize shift register and other necessary logic
+        end else if (valid_in) begin
+            // Shift Register Update
+            shift_reg[0] <= data_in;
+            for (i = 1; i < TAP_CNT; i = i + 1) begin
+                shift_reg[i] <= shift_reg[i-1];
+            end
+            
+            // MAC Operation
+            mac_result <= 0;
+            for (i = 0; i < TAP_CNT; i = i + 1) begin
+                mac_result <= mac_result + (shift_reg[i] * coeffs[i]);
+            end
+            
+            // Output Logic
+            data_out <= mac_result;
+            valid_out <= 1;
+        end else begin
+            valid_out <= 0;
+        end
+    end
+
+endmodule
+```
+
+### Additional Considerations:
+- **Precision and Overflow**: Ensure that the bit widths are sufficient to prevent overflow during accumulation.
+- **Pipeline Latency**: Consider pipeline stages if necessary to meet throughput requirements.
+- **Coefficient Loading**: If runtime loading is required, add logic for loading coefficients into the `coeffs` array.
+
+This plan provides a structured approach to implementing the band-pass FIR filter as per the given specifications.

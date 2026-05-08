@@ -1,0 +1,126 @@
+Analyzing the simulation results, it appears that the FSM is still experiencing issues, particularly with the timing and synchronization of the state transitions and output signals. Here's a breakdown of the errors and suggested fixes:
+
+### Errors and Fixes
+
+1. **`shift_ena` Mismatches:**
+   - **Issue:** The `shift_ena` signal is not being asserted correctly for the expected 4 clock cycles.
+   - **Fix:** Double-check the conditions under which `shift_ena` is asserted. Ensure that the `bit_counter` is initialized correctly and that it increments properly on each clock cycle in the `SHIFT` state. Verify that the transition conditions from `DETECT_1101` to `SHIFT` and from `SHIFT` to `COUNT` are correct.
+
+2. **`counting` Mismatches:**
+   - **Issue:** The `counting` signal is not asserting correctly while waiting for `done_counting`.
+   - **Fix:** Ensure the `counting` signal is asserted immediately upon entering the `COUNT` state and remains asserted until `done_counting` is true. Verify the conditions for transitioning to the `DONE` state.
+
+3. **`done` Mismatches:**
+   - **Issue:** The `done` signal is not being asserted correctly.
+   - **Fix:** Ensure the `done` signal is asserted immediately upon entering the `DONE` state and remains asserted until `ack` is true. Verify your conditions for transitioning back to `IDLE`.
+
+### Suggested Code Modifications
+
+1. **Review State Transition and Reset Logic:**
+   - Ensure that the `bit_counter` resets correctly when entering the `SHIFT` state and increments consistently on each clock cycle. Make sure it transitions out of the `SHIFT` state after exactly 4 cycles.
+   - Confirm that all state transitions are triggered by the correct conditions.
+
+2. **Ensure Correct Assertion of Outputs:**
+   - Make sure that output signals are correctly asserted/de-asserted based on the current state and expected behavior.
+
+Below is an improved version of the Verilog code with necessary modifications:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input data,
+    input done_counting,
+    input ack,
+    output reg shift_ena,
+    output reg counting,
+    output reg done
+);
+
+    // State encoding
+    typedef enum logic [2:0] {
+        IDLE         = 3'b000,
+        DETECT_1     = 3'b001,
+        DETECT_11    = 3'b010,
+        DETECT_110   = 3'b011,
+        DETECT_1101  = 3'b100,
+        SHIFT        = 3'b101,
+        COUNT        = 3'b110,
+        DONE         = 3'b111
+    } state_t;
+
+    state_t state, next_state;
+    reg [2:0] bit_counter;  // Counter for 4-bit shift
+
+    // Combinational logic for state transitions
+    always @(*) begin
+        // Default assignments
+        next_state = state;
+        shift_ena = 1'b0;   // Default is to de-assert shift_ena
+        counting = 1'b0;    // Default is to de-assert counting
+        done = 1'b0;        // Default is to de-assert done
+
+        case (state)
+            IDLE: begin
+                if (data) next_state = DETECT_1;  // Transition on detecting first '1'
+            end
+
+            DETECT_1: begin
+                if (data) next_state = DETECT_11;  // Transition on detecting second '1'
+                else next_state = IDLE;  // Return to IDLE if pattern breaks
+            end
+
+            DETECT_11: begin
+                if (!data) next_state = DETECT_110;  // Transition on detecting '0'
+                else next_state = IDLE;  // Return to IDLE if pattern breaks
+            end
+
+            DETECT_110: begin
+                if (data) next_state = DETECT_1101;  // Transition on detecting last '1' of the pattern
+                else next_state = IDLE;  // Return to IDLE if pattern breaks
+            end
+
+            DETECT_1101: begin
+                next_state = SHIFT;  // Transition to SHIFT state
+                bit_counter = 3'd0;  // Fix: Reset bit_counter when entering SHIFT state
+            end
+
+            SHIFT: begin
+                shift_ena = 1'b1;  // Assert shift_ena
+                if (bit_counter == 3'd3) next_state = COUNT;  // Transition to COUNT after 4 cycles
+            end
+
+            COUNT: begin
+                counting = 1'b1;  // Assert counting signal
+                if (done_counting) next_state = DONE;  // Wait for done_counting signal
+            end
+
+            DONE: begin
+                done = 1'b1;  // Assert done signal
+                if (ack) next_state = IDLE;  // Wait for acknowledgment to return to IDLE
+            end
+
+            default: next_state = IDLE;  // Default state transition
+        endcase
+    end
+
+    // Sequential logic for state and counter updates
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            state <= IDLE;  // Reset state to IDLE
+            bit_counter <= 3'd0;  // Reset bit_counter
+        end else begin
+            state <= next_state;  // Update state
+            if (state == SHIFT) bit_counter <= bit_counter + 1'b1;  // Increment bit_counter in SHIFT state
+            else bit_counter <= 3'd0;  // Reset bit_counter in other states
+        end
+    end
+
+endmodule
+```
+
+### Key Modifications:
+- **Ensure that `bit_counter` is reset and incremented correctly in the `SHIFT` state.**
+- **Verify that conditional checks for state transitions are accurate.**
+
+After implementing these changes, it is crucial to re-run the testbench to verify if the issues have been resolved.

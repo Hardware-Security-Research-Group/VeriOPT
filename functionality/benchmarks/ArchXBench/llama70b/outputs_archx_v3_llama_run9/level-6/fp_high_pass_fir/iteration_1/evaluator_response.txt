@@ -1,0 +1,72 @@
+The error message indicates that the testbench is trying to access the `coeffs` array within the `fp_highpass_fir` module, but this array is not declared as an output or an input/output port of the module.
+
+To fix this issue, you need to declare the `coeffs` array as an input port of the `fp_highpass_fir` module. Here's the corrected code:
+
+```verilog
+module fp_highpass_fir #(
+    parameter TAP_CNT = 31,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input   [31:0]          data_in,         // IEEE-754 float, hex
+    input   [31:0]          coeffs [0:TAP_CNT-1], // High-pass coefficients
+    output                  valid_out,
+    output  [31:0]          data_out         // IEEE-754 float, hex
+);
+```
+
+However, this will not solve the issue entirely, as the testbench is trying to assign values to the `coeffs` array inside the `fp_highpass_fir` module. Instead, you should remove the `coeffs` array from the input ports and declare it as a local variable inside the `fp_highpass_fir` module. You can then use a separate input port to load the coefficients into the `coeffs` array.
+
+Here's the corrected code:
+
+```verilog
+module fp_highpass_fir #(
+    parameter TAP_CNT = 31,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input   [31:0]          data_in,         // IEEE-754 float, hex
+    input   [31:0]          coeff_in,        // Input coefficient
+    input                   coeff_valid,      // Valid signal for coefficient input
+    output                  valid_out,
+    output  [31:0]          data_out         // IEEE-754 float, hex
+);
+
+reg [31:0] coeffs [0:TAP_CNT-1]; // High-pass coefficients
+reg [5:0] coeff_idx; // Index for coefficient loading
+
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Initialize coefficients with zeros
+        for (int i = 0; i < TAP_CNT; i++) begin
+            coeffs[i] <= 32'd0;
+        end
+        coeff_idx <= 6'd0;
+    end else if (coeff_valid) begin
+        // Load coefficients into coeffs array
+        coeffs[coeff_idx] <= coeff_in;
+        if (coeff_idx < TAP_CNT-1) begin
+            coeff_idx <= coeff_idx + 1;
+        end
+    end
+end
+```
+
+In the testbench, you can load the coefficients into the `fp_highpass_fir` module using the `coeff_in` and `coeff_valid` ports.
+
+```verilog
+// Load taps into DUT
+for (j = 0; j < TAP_CNT; j = j + 1) begin
+  @(posedge clk);
+  coeff_in = coeffs[j];
+  coeff_valid = 1;
+end
+@(posedge clk);
+coeff_valid = 0;
+```
+
+This should fix the error and allow you to load the coefficients into the `fp_highpass_fir` module correctly.

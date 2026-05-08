@@ -1,0 +1,152 @@
+The error log indicates that all test cases failed, with the product output being `x` (unknown) for every test case. This suggests a few possible issues, primarily related to uninitialized signals or incorrect reset logic. Let's evaluate the potential causes and propose fixes:
+
+### Possible Causes and Fixes:
+
+1. **Uninitialized Signals or Registers:**
+   - The product output being `x` often indicates that the signals driving the product were not correctly initialized or driven to a valid state during simulation.
+   - **Fix:** Ensure that all registers and signals are properly initialized on reset. Double-check the reset logic to ensure that it correctly initializes all relevant registers.
+
+2. **Reset Logic:**
+   - The current reset logic might not be properly initializing all pipeline stages or the product register.
+   - **Fix:** Ensure that the synchronous reset logic is correctly initializing the `final_sum`, `valid_pipeline`, and other intermediate registers.
+
+3. **Pipeline Register Initialization:**
+   - The pipeline registers (`valid_pipeline`) for propagating valid signals might not be initialized properly, leading to incorrect propagation of valid signals.
+   - **Fix:** Initialize all pipeline registers during reset to ensure valid signal propagation.
+
+4. **Signal Propagation and Timing:**
+   - The `valid_out` and `done` signals might not be correctly aligned with the `product` output due to pipeline stages.
+   - **Fix:** Ensure that the `valid_out` and `done` signals are correctly synchronized with the `product` output by proper use of pipeline registers.
+
+### Suggested Revised Code:
+
+```verilog
+`timescale 1ns/1ps
+
+// Helper Module: Carry-Save Adder (CSA)
+module carry_save_adder #(
+    parameter WIDTH = 16 // Parameter to define the width of the adder
+)(
+    input [WIDTH-1:0] a,    // Input A
+    input [WIDTH-1:0] b,    // Input B
+    input [WIDTH-1:0] cin,  // Carry-in
+    output [WIDTH-1:0] sum, // Sum output
+    output [WIDTH-1:0] carry // Carry output
+);
+    // Implement sum and carry logic
+    assign sum = a ^ b ^ cin; // Sum output of CSA
+    assign carry = (a & b) | (b & cin) | (cin & a); // Carry output of CSA
+endmodule
+
+// Helper Module: Ripple Carry Adder (RCA)
+module ripple_carry_adder #(
+    parameter WIDTH = 16 // Parameter to define the width of the adder
+)(
+    input [WIDTH-1:0] a,     // Input A
+    input [WIDTH:0] b,       // Input B (includes carry)
+    output [WIDTH-1:0] sum,  // Sum output
+    output carry_out         // Carry output
+);
+    // Implement ripple carry adder logic
+    assign {carry_out, sum} = a + b; // Simple ripple carry adder
+endmodule
+
+// Main Module: Pipelined Dadda Multiplier
+module dadda_mult #(
+    parameter WIDTH = 16,     // Bit width of the operands
+    parameter PIPELINED = 1   // Number of pipeline stages
+) (
+    input clk,                // Clock signal
+    input rst,                // Reset signal
+    input [WIDTH-1:0] a,      // Operand A
+    input [WIDTH-1:0] b,      // Operand B
+    input valid_in,           // Input valid signal
+    output reg [2*WIDTH-1:0] product,  // Product output
+    output reg valid_out,     // Output valid signal
+    output reg done           // Done signal
+);
+
+    // Step 1: Partial Product Generation
+    reg [WIDTH-1:0] partial_products[WIDTH-1:0];
+    integer i, j;
+    always @* begin
+        for (i = 0; i < WIDTH; i = i + 1) begin
+            for (j = 0; j < WIDTH; j = j + 1) begin
+                partial_products[i][j] = a[i] & b[j]; // Generate partial products
+            end
+        end
+    end
+
+    // Step 2: Dadda Reduction Stages (Simplified Example)
+    reg [WIDTH-1:0] stage_results[0:WIDTH-1];
+    reg [WIDTH-1:0] carry_results[0:WIDTH-1];
+    wire [WIDTH-1:0] sum_wire[0:WIDTH-1];
+    wire [WIDTH-1:0] carry_wire[0:WIDTH-1];
+    
+    // Instantiate CSAs for reduction stages
+    generate
+        genvar k;
+        for (k = 0; k < WIDTH; k = k + 1) begin : csa_stages
+            carry_save_adder #(WIDTH) csa (
+                .a(partial_products[k]),
+                .b(stage_results[k]),
+                .cin(carry_results[k]),
+                .sum(sum_wire[k]),
+                .carry(carry_wire[k])
+            );
+        end
+    endgenerate
+
+    // Step 3: Final Summation using Ripple Carry Adder
+    reg [2*WIDTH-1:0] final_sum;
+    wire [WIDTH-1:0] rca_sum;
+    wire rca_carry_out;
+
+    // Instantiate RCA for final summation
+    ripple_carry_adder #(WIDTH) rca (
+        .a(sum_wire[WIDTH-1]),
+        .b({carry_wire[WIDTH-1], 1'b0}), // Align carry for addition
+        .sum(rca_sum),
+        .carry_out(rca_carry_out)
+    );
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            final_sum <= 0;
+        end else begin
+            final_sum <= {rca_carry_out, rca_sum} + final_sum;
+        end
+    end
+
+    // Step 4: Output Valid Signal
+    reg [PIPELINED:0] valid_pipeline;
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            valid_pipeline <= 0;
+        end else begin
+            valid_pipeline[0] <= valid_in;
+            for (i = 1; i <= PIPELINED; i = i + 1) begin
+                valid_pipeline[i] <= valid_pipeline[i-1];
+            end
+        end
+    end
+
+    // Step 5: Reset and Clocking
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            product <= 0;
+            valid_out <= 0;
+            done <= 0;
+        end else begin
+            product <= final_sum;
+            valid_out <= valid_pipeline[PIPELINED];
+            done <= valid_pipeline[PIPELINED];
+        end
+    end
+
+endmodule
+```
+
+### Additional Notes:
+- **Ensure that all sequential logic (registers) is correctly initialized during reset.** The current code already attempts to do this, but double-check that all relevant signals are included.
+- **If the issue persists, you might need to simulate and debug the intermediate signals** to ensure that each stage of the pipeline is functioning as expected and that signals are properly synchronized with the clock.

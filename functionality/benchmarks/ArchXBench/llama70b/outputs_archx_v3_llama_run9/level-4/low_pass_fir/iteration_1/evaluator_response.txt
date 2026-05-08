@@ -1,0 +1,45 @@
+After analyzing the error message, I found that the issue is caused by the line `tap_chain[TAP_CNT-2:0] <= tap_chain[TAP_CNT-3:0];` in the code.
+
+The error message indicates that there is an issue with the part select operation on the array `tap_chain`. Specifically, the issue is with the line where we are trying to assign `tap_chain[TAP_CNT-3:0]` to `tap_chain[TAP_CNT-2:0]`.
+
+The problem is that `tap_chain` is an array of size `TAP_CNT-1:0`, but we are trying to access `tap_chain[TAP_CNT-2:0]`, which is not a valid part select operation.
+
+To fix this issue, we need to modify the line to `tap_chain[TAP_CNT-2:1] <= tap_chain[TAP_CNT-3:0];` and then assign the new value to `tap_chain[0]` separately.
+
+Here's the modified code:
+```verilog
+always @(posedge clk) begin
+    // Step 3a: Shift the tap chain on every clock cycle
+    if (rst) begin
+        for (j = 0; j < TAP_CNT-1; j++) begin
+            tap_chain[j] <= {DATA_W{1'b0}};
+        end
+    end else if (valid_in) begin
+        // Step 3b: Synchronize the tap chain with the input data
+        tap_chain[TAP_CNT-2:1] <= tap_chain[TAP_CNT-3:0];
+        tap_chain[0] <= data_in;
+    end
+end
+```
+With this modification, the code should compile without errors.
+
+Additionally, I also noticed that the line `tap_chain[TAP_CNT-1] <= data_in;` should be `tap_chain[0] <= data_in;` to correctly shift the tap chain.
+
+Also, I would like to suggest using a for loop to shift the tap chain instead of using part select operation, it would make the code more readable and easier to maintain.
+```verilog
+always @(posedge clk) begin
+    // Step 3a: Shift the tap chain on every clock cycle
+    if (rst) begin
+        for (j = 0; j < TAP_CNT-1; j++) begin
+            tap_chain[j] <= {DATA_W{1'b0}};
+        end
+    end else if (valid_in) begin
+        // Step 3b: Synchronize the tap chain with the input data
+        for (j = TAP_CNT-2; j >= 0; j--) begin
+            tap_chain[j+1] <= tap_chain[j];
+        end
+        tap_chain[0] <= data_in;
+    end
+end
+```
+This way, you avoid the part select operation and make the code more readable.

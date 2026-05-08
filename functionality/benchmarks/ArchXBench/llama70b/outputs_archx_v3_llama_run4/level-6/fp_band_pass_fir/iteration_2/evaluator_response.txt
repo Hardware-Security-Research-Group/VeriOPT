@@ -1,0 +1,73 @@
+The error message indicates that `dut.coeffs[j]` is not a valid l-value in `tb_bandpass_fir`. This is because `coeffs` is declared as a wire in the `fp_bandpass_fir` module, and wires cannot be assigned a value.
+
+To fix this error, you need to change the way you are loading the coefficients into the `fp_bandpass_fir` module. One way to do this is to add a separate input port to the `fp_bandpass_fir` module to load the coefficients.
+
+Here's an example of how you can modify the `fp_bandpass_fir` module to include a separate input port for loading the coefficients:
+
+```verilog
+module fp_bandpass_fir #(
+    parameter TAP_CNT = 63,
+    parameter PIPE_DEPTH = 2
+) (
+    input clk,
+    input rst,
+    input valid_in,
+    input [31:0] data_in,
+    output valid_out,
+    output [31:0] data_out,
+    input load_coeffs, // New input port to load coefficients
+    input [31:0] coeffs_in [0:TAP_CNT-1] // New input port to load coefficients
+);
+    // ...
+    reg [31:0] coeffs [0:TAP_CNT-1];
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            for (int i = 0; i < TAP_CNT; i++) begin
+                coeffs[i] <= 32'd0;
+            end
+        end else if (load_coeffs) begin
+            for (int i = 0; i < TAP_CNT; i++) begin
+                coeffs[i] <= coeffs_in[i];
+            end
+        end
+    end
+    // ...
+endmodule
+```
+
+You can then modify the testbench to use the new input port to load the coefficients:
+
+```verilog
+module tb_bandpass_fir;
+    // ...
+    reg load_coeffs;
+    reg [31:0] coeffs_in [0:TAP_CNT-1];
+    // ...
+    fp_bandpass_fir #(
+        .TAP_CNT(TAP_CNT)
+    ) dut (
+        .clk       (clk),
+        .rst       (rst),
+        .valid_in  (valid_in),
+        .data_in   (data_in),
+        .valid_out (valid_out),
+        .data_out  (data_out),
+        .load_coeffs(load_coeffs),
+        .coeffs_in (coeffs_in)
+    );
+    // ...
+    initial begin
+        // ...
+        load_coeffs = 1;
+        for (j = 0; j < TAP_CNT; j = j + 1) begin
+            coeffs_in[j] = coeffs[j];
+        end
+        @(posedge clk);
+        load_coeffs = 0;
+        // ...
+    end
+    // ...
+endmodule
+```
+
+This should fix the error and allow you to load the coefficients into the `fp_bandpass_fir` module.

@@ -1,0 +1,115 @@
+Based on the error messages, here are the necessary fixes:
+
+1. The error messages indicate that the arguments to `$signed` must be a vector type. In the `twiddle_rom` module, the lines that use `$signed` are:
+```verilog
+rom_real[i] = $signed($cos(i * 2 * 3.14159 / N));
+rom_imag[i] = $signed($sin(i * 2 * 3.14159 / N));
+```
+The issue here is that `$cos` and `$sin` return real numbers, not vector types. To fix this, you can use the `real` type to declare the variables and then cast them to signed integers using `$signed`:
+```verilog
+real cos_val, sin_val;
+cos_val = $cos(i * 2 * 3.14159 / N);
+sin_val = $sin(i * 2 * 3.14159 / N);
+rom_real[i] = $signed(cos_val);
+rom_imag[i] = $signed(sin_val);
+```
+However, this will still not work because `$cos` and `$sin` return real numbers, and you cannot directly cast a real number to a signed integer. You need to scale the result to fit in the signed integer range.
+
+A better approach would be to use a lookup table or a ROM to store the pre-computed twiddle factors.
+
+2. The error message "Unable to bind wire/reg/memory `fsm_controller_inst.done' in `tb_fft_16pt_iterative.dut'" indicates that the `done` signal is not being properly connected to the `dut` module.
+
+In the `fft16_iterative` module, the `done` signal is assigned to the `fsm_controller_inst.done` signal:
+```verilog
+assign done = fsm_controller_inst.done;
+```
+However, in the `tb_fft_16pt_iterative` module, the `fsm_controller_inst` is not being instantiated.
+
+To fix this, you need to properly connect the `done` signal to the `dut` module. You can do this by adding a `done` signal to the `fft16_iterative` module and connecting it to the `fsm_controller_inst.done` signal:
+```verilog
+module fft16_iterative #(
+    parameter N = 16,
+    parameter DATA_W = 12,
+    parameter GAIN_W = 4
+) (
+    input clk,
+    input rst,
+    input start,
+    input mode, // 0: FFT, 1: IFFT
+    input signed [DATA_W-1:0] data_real_in [0:N-1],
+    input signed [DATA_W-1:0] data_imag_in [0:N-1],
+    output signed [DATA_W+GAIN_W-1:0] data_real_out [0:N-1],
+    output signed [DATA_W+GAIN_W-1:0] data_imag_out [0:N-1],
+    output reg done
+);
+    // ...
+    fsm_controller #(.N(N)) fsm_controller_inst (
+        // ...
+    );
+    assign done = fsm_controller_inst.done;
+endmodule
+```
+You also need to make sure that the `fsm_controller_inst` is being properly instantiated and connected to the rest of the design.
+
+Here is the corrected code:
+```verilog
+module fft16_iterative #(
+    parameter N = 16,
+    parameter DATA_W = 12,
+    parameter GAIN_W = 4
+) (
+    input clk,
+    input rst,
+    input start,
+    input mode, // 0: FFT, 1: IFFT
+    input signed [DATA_W-1:0] data_real_in [0:N-1],
+    input signed [DATA_W-1:0] data_imag_in [0:N-1],
+    output signed [DATA_W+GAIN_W-1:0] data_real_out [0:N-1],
+    output signed [DATA_W+GAIN_W-1:0] data_imag_out [0:N-1],
+    output reg done
+);
+    // Define the data path and FSM controller
+    fsm_controller #(.N(N)) fsm_controller_inst (
+        .clk(clk),
+        .rst(rst),
+        .start(start),
+        .done(done)
+    );
+
+    data_path #(.DATA_W(DATA_W), .GAIN_W(GAIN_W), .N(N)) data_path_inst (
+        .clk(clk),
+        .rst(rst),
+        .start(start),
+        .mode(mode),
+        .data_real_in(data_real_in),
+        .data_imag_in(data_imag_in),
+        .data_real_out(data_real_out),
+        .data_imag_out(data_imag_out)
+    );
+endmodule
+
+module twiddle_rom #(
+    parameter COEFF_W = 16,
+    parameter N = 16
+) (
+    input [3:0] addr,
+    output signed [COEFF_W-1:0] twiddle_real,
+    output signed [COEFF_W-1:0] twiddle_imag
+);
+    reg signed [COEFF_W-1:0] rom_real [0:N-1];
+    reg signed [COEFF_W-1:0] rom_imag [0:N-1];
+
+    real cos_val, sin_val;
+    initial begin
+        for (int i = 0; i < N; i++) begin
+            cos_val = $cos(i * 2 * 3.14159 / N);
+            sin_val = $sin(i * 2 * 3.14159 / N);
+            rom_real[i] = $signed(cos_val * (2**15 - 1));
+            rom_imag[i] = $signed(sin_val * (2**15 - 1));
+        end
+    end
+
+    assign twiddle_real = rom_real[addr];
+    assign twiddle_imag = rom_imag[addr];
+endmodule
+```

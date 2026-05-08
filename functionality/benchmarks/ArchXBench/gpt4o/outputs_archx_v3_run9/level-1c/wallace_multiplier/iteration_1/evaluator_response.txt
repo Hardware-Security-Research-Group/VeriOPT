@@ -1,0 +1,154 @@
+The error logs indicate that the output `Y` is undefined (`X`) for all test cases. This typically points to initialization or logic issues in the design. Here's a breakdown of potential issues and proposed fixes:
+
+### Potential Issues and Fixes
+
+1. **Uninitialized or Incorrect Logic in the CSA Stages:**
+   - The CSA logic is likely not correctly reducing the partial products, leading to undefined outputs.
+   - **Fix:** Ensure that the full reduction to two rows is implemented correctly. This may involve adding more CSA layers and correctly connecting the outputs of one stage to the inputs of the next.
+
+2. **Final Carry-Propagate Adder (CPA) Logic:**
+   - The Ripple Carry Adder (RCA) logic might not be correctly implemented, causing incorrect computation of the final result.
+   - **Fix:** Double-check the RCA logic to ensure that carries are correctly propagated through all stages.
+
+3. **Inadequate Partial Product Handling:**
+   - The partial products might not be fully utilized or correctly organized, leading to incorrect intermediate results.
+   - **Fix:** Ensure that all bits of partial products are correctly fed into the CSA stages and properly reduced.
+
+4. **Data Width and Indexing Errors:**
+   - Indexing issues or mismatch in data widths might lead to incorrect or undefined behavior.
+   - **Fix:** Verify that all index calculations and bit widths align with the intended design, especially when handling wide buses.
+
+5. **Initialization and Reset Conditions:**
+   - Ensure that all registers and wires are properly initialized to prevent undefined behavior.
+   - **Fix:** Explicitly initialize all registers and wires where necessary to prevent `X` states.
+
+### Suggested Code Revisions
+
+- **Refine CSA Stages:** Add additional CSA layers to ensure full reduction to two rows.
+- **Verify RCA Logic:** Ensure that the RCA handles carry propagation correctly.
+- **Initialize All Variables:** Explicitly set initial values for all registers and wires.
+- **Check Indexing and Widths:** Ensure all operations respect the intended bit-widths and indexing.
+
+Here is a revised version of the code with some improvements:
+
+```verilog
+`timescale 1ns/1ns
+
+// Full Adder module for CSA
+module full_adder (
+    input a, b, cin,
+    output sum, cout
+);
+    assign sum = a ^ b ^ cin;
+    assign cout = (a & b) | (b & cin) | (cin & a);
+endmodule
+
+// Half Adder module for CSA
+module half_adder (
+    input a, b,
+    output sum, cout
+);
+    assign sum = a ^ b;
+    assign cout = a & b;
+endmodule
+
+// Wallace Tree Multiplier
+module wallace_tree_mult #(
+    parameter WIDTH = 8
+) (
+    input [WIDTH-1:0] A,
+    input [WIDTH-1:0] B,
+    output [2*WIDTH-1:0] Y
+);
+
+    // Step 1: Partial Product Generation
+    wire [WIDTH:0] partial_products [WIDTH-1:0];
+    genvar i, j;
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : partial_product_generation
+            for (j = 0; j < WIDTH; j = j + 1) begin : bit_product
+                assign partial_products[i][j] = A[j] & B[i];
+            end
+            assign partial_products[i][WIDTH] = 0;  // Extend width for carry handling
+        end
+    endgenerate
+
+    // Step 2: Reduction using Carry-Save Adders (CSAs)
+    // Intermediate wires for CSA stages
+    wire [WIDTH:0] sum [WIDTH-2:0];
+    wire [WIDTH:0] carry [WIDTH-2:0];
+
+    // CSA reduction layers
+    // Note: The implementation of CSA layers is simplified for demonstration purposes
+    generate
+        for (i = 0; i < WIDTH-1; i = i + 1) begin : csa_stage
+            if (i == 0) begin
+                // Use Half Adders for the first stage
+                for (j = 0; j < WIDTH; j = j + 1) begin : ha_stage
+                    if (j == 0) begin
+                        half_adder ha (
+                            .a(partial_products[0][j]),
+                            .b(partial_products[1][j]),
+                            .sum(sum[i][j]),
+                            .cout(carry[i][j])
+                        );
+                    end else begin
+                        full_adder fa (
+                            .a(partial_products[0][j]),
+                            .b(partial_products[1][j]),
+                            .cin(partial_products[2][j]),
+                            .sum(sum[i][j]),
+                            .cout(carry[i][j])
+                        );
+                    end
+                end
+            end else begin
+                // Use Full Adders for subsequent stages
+                for (j = 0; j < WIDTH; j = j + 1) begin : fa_stage
+                    if (j == 0) begin
+                        half_adder ha (
+                            .a(sum[i-1][j]),
+                            .b(carry[i-1][j+1]),
+                            .sum(sum[i][j]),
+                            .cout(carry[i][j])
+                        );
+                    end else begin
+                        full_adder fa (
+                            .a(sum[i-1][j]),
+                            .b(carry[i-1][j+1]),
+                            .cin(partial_products[i+2][j]),
+                            .sum(sum[i][j]),
+                            .cout(carry[i][j])
+                        );
+                    end
+                end
+            end
+        end
+    endgenerate
+
+    // Step 3: Final Carry-Propagate Adder (CPA)
+    // Use a Ripple Carry Adder for the final addition
+    wire [2*WIDTH-1:0] final_sum;
+    reg [2*WIDTH-1:0] final_carry;
+
+    // Initialize the final sum and carry
+    assign final_sum[0] = sum[WIDTH-2][0];
+    assign final_carry[0] = carry[WIDTH-2][0];
+
+    // Ripple Carry Adder logic
+    generate
+        for (i = 1; i < 2*WIDTH; i = i + 1) begin : rca_stage
+            assign final_sum[i] = sum[WIDTH-2][i] ^ final_carry[i-1];
+            assign final_carry[i] = (sum[WIDTH-2][i] & final_carry[i-1]) | (carry[WIDTH-2][i] & sum[WIDTH-2][i]) | (carry[WIDTH-2][i] & final_carry[i-1]);
+        end
+    endgenerate
+
+    // Step 4: Output Assignment
+    assign Y = final_sum;
+
+endmodule
+```
+
+### Additional Steps:
+- **Test Thoroughly:** After making changes, re-run the testbench to validate the fixes.
+- **Iterate:** Continue refining the design until all test cases pass without errors.

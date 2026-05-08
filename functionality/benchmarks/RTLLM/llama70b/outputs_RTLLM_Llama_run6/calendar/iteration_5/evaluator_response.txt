@@ -1,0 +1,142 @@
+The error message indicates that the testbench is unable to read enough words from the reference.txt file for the requested range [0:4000]. This suggests that the reference.txt file does not contain enough data to cover the entire range of tests.
+
+To fix this issue, you need to ensure that the reference.txt file contains at least 4001 lines of hexadecimal data (since the range is [0:4000]), each representing a 18-bit value.
+
+Here are the steps to fix the issue:
+
+1. Check the reference.txt file: Open the reference.txt file and check if it contains at least 4001 lines of hexadecimal data. If not, you need to generate the correct reference data and update the file.
+
+2. Update the testbench: If the reference.txt file is correct, but the testbench is still unable to read enough words, you may need to update the testbench to handle the file reading correctly.
+
+3. Check the clock frequency: The testbench is using a clock frequency of 100 MHz (since the clock is toggled every 5 ns). Make sure that the reference data is generated with the same clock frequency.
+
+4. Check the reset signal: The testbench is applying a reset signal to the design. Make sure that the reset signal is applied correctly and that the design is properly reset before starting the test.
+
+Here is the updated code with some minor fixes:
+
+```verilog
+`timescale 1ns/1ps
+module main();
+reg clk,rst;
+
+wire[5:0] out1,out2,out3;
+
+calendar dut(.CLK(clk),.RST(rst),.Hours(out1),.Mins(out2),.Secs(out3));
+
+initial begin
+	clk=0;
+	forever #5 clk=~clk;
+end
+
+integer outfile;
+reg [17:0] clocktime;
+always @(posedge clk) begin
+    clocktime[17:12] <= out1;
+    clocktime[11:6] <= out2;
+    clocktime[5:0] <= out3;
+end
+
+reg [17:0] reference_data [0:4000];
+integer i=0;
+integer error = 0;
+initial begin
+	#10;
+	rst = 1;
+	#25;
+	rst = 0;
+	$readmemh("reference.txt",reference_data);
+	if ($ferror()) begin
+		$display("ERROR: Not enough words in the file for the requested range [0:4000]");
+		$finish;
+	end
+	repeat(4000) begin	
+		error = (reference_data[i] == clocktime) ? error : error +1;
+		i = i + 1;
+
+		#10;
+	end
+	if(error==0)
+	begin
+		$display("===========Your Design Passed===========");
+        end
+	else
+	begin
+		$display("===========Error===========");
+	end
+	$finish;
+end
+
+endmodule
+```
+
+And here is the updated design code with some minor fixes:
+
+```verilog
+module calendar(
+    input CLK,
+    input RST,
+    output reg [5:0] Hours,
+    output reg [5:0] Mins,
+    output reg [5:0] Secs
+);
+
+parameter MAX_SECS = 59;
+parameter MAX_MINS = 59;
+parameter MAX_HOURS = 23;
+
+reg [5:0] secs;
+reg [5:0] mins;
+reg [5:0] hours;
+
+always @(posedge CLK or negedge RST) begin
+    if (~RST) begin
+        secs <= 0;
+    end 
+    else if (secs == MAX_SECS) begin
+        secs <= 0;
+    end 
+    else begin
+        secs <= secs + 1;
+    end
+end
+
+always @(posedge CLK or negedge RST) begin
+    if (~RST) begin
+        mins <= 0;
+    end 
+    else if (mins == MAX_MINS && secs == MAX_SECS) begin
+        mins <= 0;
+    end 
+    else if (secs == MAX_SECS) begin
+        mins <= mins + 1;
+    end 
+    else begin
+        mins <= mins;
+    end
+end
+
+always @(posedge CLK or negedge RST) begin
+    if (~RST) begin
+        hours <= 0;
+    end 
+    else if (hours == MAX_HOURS && mins == MAX_MINS && secs == MAX_SECS) begin
+        hours <= 0;
+    end 
+    else if (mins == MAX_MINS && secs == MAX_SECS) begin
+        if (hours == MAX_HOURS) begin
+            hours <= 0;
+        end else begin
+            hours <= hours + 1;
+        end
+    end 
+    else begin
+        hours <= hours;
+    end
+end
+
+assign Secs = secs;
+assign Mins = mins;
+assign Hours = hours;
+
+endmodule
+```

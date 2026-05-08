@@ -1,0 +1,111 @@
+The error message indicates that the testbench detected 97 out of 100 failures. This suggests that the design under test (DUT) is not functioning as expected.
+
+After reviewing the code and the testbench, I notice that the issue lies in the implementation of the `parallel2serial` module. Specifically, the problem is with the way the `dout` signal is updated and the `valid_out` signal is generated.
+
+Here are the fixes I suggest:
+
+1.  **Update `dout` signal**: The `dout` signal should be updated based on the value of `cnt` and the data register `data`. However, in the current implementation, the `dout` signal is updated in a separate `always` block, which can cause a race condition.
+
+2.  **Generate `valid_out` signal**: The `valid_out` signal should be generated based on the value of `cnt`. However, in the current implementation, the `valid_out` signal is generated in a separate `always` block, which can cause a race condition.
+
+Here's the updated code with the necessary fixes:
+
+```verilog
+`timescale 1ns/1ns
+
+module parallel2serial(
+    input clk,
+    input rst_n,
+    input [3:0] d,
+    output reg valid_out,
+    output reg [3:0] dout
+);
+
+reg [1:0] cnt; 
+reg [3:0] data; 
+
+always @(posedge clk or negedge rst_n) begin
+    if (~rst_n) begin
+        cnt <= 0;
+        data <= 0;
+        valid_out <= 0;
+        dout <= 0;
+    end else begin
+        if (cnt == 3) begin
+            data <= d;
+            cnt <= 0;
+            valid_out <= 1;
+            dout <= {data[3], 4'b0};
+        end else if (cnt == 0) begin
+            cnt <= cnt + 1;
+            valid_out <= 1;
+            dout <= {data[3], 4'b0};
+        end else if (cnt == 1) begin
+            cnt <= cnt + 1;
+            valid_out <= 0;
+            dout <= {data[2], 4'b0};
+        end else if (cnt == 2) begin
+            cnt <= cnt + 1;
+            valid_out <= 0;
+            dout <= {data[1], 4'b0};
+        end else if (cnt == 3) begin
+            cnt <= 0;
+            valid_out <= 0;
+            dout <= {data[0], 4'b0};
+        end
+    end
+end
+
+endmodule
+```
+
+However, this is still not correct as you want to output `dout` as a single bit at a time.
+
+Here is the correct implementation:
+
+```verilog
+`timescale 1ns/1ns
+
+module parallel2serial(
+    input clk,
+    input rst_n,
+    input [3:0] d,
+    output reg valid_out,
+    output reg dout
+);
+
+reg [1:0] cnt; 
+reg [3:0] data; 
+
+always @(posedge clk or negedge rst_n) begin
+    if (~rst_n) begin
+        cnt <= 0;
+        data <= 0;
+        valid_out <= 0;
+        dout <= 0;
+    end else begin
+        if (cnt == 3) begin
+            data <= d;
+            cnt <= 0;
+            valid_out <= 1;
+            dout <= data[3];
+        end else begin
+            cnt <= cnt + 1;
+            if (cnt == 1) begin
+                valid_out <= 0;
+                dout <= data[2];
+            end else if (cnt == 2) begin
+                valid_out <= 0;
+                dout <= data[1];
+            end else if (cnt == 3) begin
+                valid_out <= 0;
+                dout <= data[0];
+            end
+        end
+    end
+end
+
+endmodule
+```
+
+With this correction, the code should function correctly, and the `dout` signal should be updated correctly.

@@ -1,0 +1,70 @@
+Based on the test results, we see that there are still mismatches in the output `z`. The first mismatch occurs early in the simulation, suggesting that the synchronous logic may not be correctly implemented or the reset condition is not effectively initializing the flip-flops.
+
+### Evaluation:
+
+1. **Reset Logic:**
+   - The logic for resetting the flip-flops was handled by using `if (!clk)`, which is incorrect. Instead, we should use a proper asynchronous reset condition using an active low reset signal.
+
+2. **Initialization of Flip-Flops:**
+   - Ensure that the flip-flops are reset to a known state before starting the simulation. Using `if (!clk)` for reset is unconventional and incorrect.
+
+3. **Clock Edge Sensitivity:**
+   - Check the sensitivity list for the always block to ensure that it includes the correct clock edge for triggering the flip-flops.
+
+### Suggested Fixes:
+
+1. **Use Active Low Reset:**
+   - Correct the reset logic to use an active low reset signal, such as `reset_n`, and ensure that flip-flops are reset during this condition.
+
+2. **Correct Clock Edge:**
+   - Ensure that the flip-flops are triggered on the positive edge of the clock.
+
+3. **Correct Always Block:**
+   - Use the appropriate condition in the always block to handle the reset and normal operation.
+
+Let's implement these fixes in the Verilog code:
+
+```verilog
+module TopModule (
+    input clk,
+    input x,
+    output z
+);
+
+// Step 2: Register and Wire Declaration
+reg xor_ff, and_ff, or_ff;  // D flip-flop outputs
+wire xor_out, and_out, or_out;  // Gate outputs
+
+// Step 3: Gate Implementation
+
+// XOR gate: second input is the flip-flop's output
+assign xor_out = x ^ xor_ff;
+
+// AND gate: second input is the flip-flop's complemented output
+assign and_out = x & ~and_ff;
+
+// OR gate: second input is the flip-flop's complemented output
+assign or_out = x | ~or_ff;
+
+// Step 4: D Flip-Flops with asynchronous reset (active low)
+always @(posedge clk or negedge reset_n) begin
+    // Fix: Use active low reset signal for asynchronous reset
+    if (!reset_n) begin
+        xor_ff <= 1'b0;
+        and_ff <= 1'b0;
+        or_ff <= 1'b0;
+    end else begin
+        xor_ff <= xor_out;
+        and_ff <= and_out;
+        or_ff <= or_out;
+    end
+end
+
+// Step 5: NOR Gate Implementation
+assign z = ~(xor_ff | and_ff | or_ff);
+
+endmodule
+```
+
+### Additional Notes:
+- Ensure the testbench provides the `reset_n` signal correctly during the simulation to properly initialize the circuit. If `reset_n` is not provided, the design should be adjusted to use an available reset signal or use initial conditions to set the flip-flops to zero at the start of simulation.

@@ -1,0 +1,52 @@
+The error message "Timeout" suggests that the simulation is not completing within the expected time frame, possibly due to one or more of the following reasons:
+
+1. **Valid Signal Propagation:** The `valid_out` signal may not be propagating correctly through the pipeline stages. This can cause the testbench to wait indefinitely for a valid output.
+
+2. **Pipeline Latency Mismatch:** The design specifies a pipeline latency, but it's essential to ensure that the latency matches the actual number of stages implemented. This affects when `valid_out` should be asserted.
+
+3. **Handling Special Cases:** The code must correctly handle all special cases like NaNs, zeroes, and infinities, which are explicitly tested in the testbench.
+
+4. **Reset Logic:** Ensure that the reset logic correctly initializes all pipeline registers and valid signals to prevent indefinite waiting.
+
+### Suggested Fixes
+
+1. **Ensure Valid Signal Propagation:**
+   - Verify that `valid_out` is being assigned correctly based on the pipeline latency. It should be delayed to reflect the pipeline depth.
+
+2. **Check Pipeline Latency:**
+   - Ensure that the number of pipeline stages in your design matches the expected latency (`LATENCY = 5`). The `valid_out` should be delayed by this latency.
+
+3. **Special Case Handling:**
+   - Double-check that special cases such as NaN, zero, and infinity are being accurately detected and handled. 
+
+4. **Reset Logic:**
+   - Confirm that all pipeline registers and `valid_out` are properly reset when `rst` is asserted. This includes ensuring that `valid_out` starts as `RESET_VALUE` and transitions correctly.
+
+5. **Debugging Steps:**
+   - Add temporary debug statements in the design code to track the flow of signals and identify where the pipeline might be stalling.
+
+### Code Modifications
+
+- Ensure `valid_out` is delayed by the pipeline latency (`LATENCY`) and only asserted when the final stage has valid data.
+- Add or verify assignments for `valid` signals through each stage.
+
+Here is a suggested fix for propagating the `valid` signal through the pipeline stages:
+
+```verilog
+// Pipeline valid signal stages
+reg [LATENCY-1:0] valid_pipe;
+
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        valid_pipe <= 0;
+    end else begin
+        valid_pipe <= {valid_pipe[LATENCY-2:0], valid_in};
+    end
+end
+
+assign valid_out = valid_pipe[LATENCY-1];
+```
+
+By propagating a `valid` signal through the pipeline, it ensures that `valid_out` reflects the readiness of the output data, thus preventing a timeout if the testbench waits for `valid_out`.
+
+After applying these changes, you should rerun the simulation to verify if the timeout error is resolved and check if all test cases pass.

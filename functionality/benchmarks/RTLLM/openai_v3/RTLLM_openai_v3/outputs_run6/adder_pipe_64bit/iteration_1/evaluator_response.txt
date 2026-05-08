@@ -1,0 +1,88 @@
+The error messages indicate that the testbench is attempting to parameterize the `adder_pipe_64bit` module with parameters `DATA_WIDTH` and `STG_WIDTH`. However, these parameters are not defined in the `adder_pipe_64bit` module. Let's evaluate the errors and suggest the necessary fixes.
+
+### Evaluation of Errors:
+
+1. **Parameter `DATA_WIDTH` Not Found**:
+   - The error message indicates that `DATA_WIDTH` is not a parameter in the `adder_pipe_64bit` module. The code defines `WIDTH` as a fixed value (8) within the module, but the testbench tries to parameterize it with `DATA_WIDTH`.
+
+2. **Parameter `STG_WIDTH` Not Found**:
+   - Similarly, the error message indicates that `STG_WIDTH` is not a parameter in the `adder_pipe_64bit` module. The `adder_pipe_64bit` module does not use `STG_WIDTH`, as it doesn't concern pipeline stages directly.
+
+### Suggested Fixes:
+
+To address these issues, we can modify the `adder_pipe_64bit` module to include the appropriate parameters. Here are the necessary changes:
+
+1. **Add Parameter `WIDTH`**:
+   - Replace the fixed `WIDTH` value with a parameter to allow the testbench to pass `DATA_WIDTH` as an argument.
+
+2. **Remove `STG_WIDTH` Parameter**:
+   - Since `STG_WIDTH` is not relevant to the current design, we can ignore this parameter. The pipeline stages are already determined by the internal registers.
+
+### Revised Code:
+
+Below is the revised `adder_pipe_64bit` module with the `WIDTH` parameter:
+
+```verilog
+module adder_pipe_64bit #(
+    parameter WIDTH = 64  // Added parameter to allow data width configuration
+)(
+    input clk,
+    input rst_n,
+    input i_en,
+    input [WIDTH-1:0] adda,
+    input [WIDTH-1:0] addb,
+    output reg [WIDTH:0] result,
+    output reg o_en
+);
+
+    // Step 1: Define internal registers for pipeline stages
+    reg [WIDTH-1:0] pipe_adda [1:0]; // Pipeline stages for operand A
+    reg [WIDTH-1:0] pipe_addb [1:0]; // Pipeline stages for operand B
+    reg [WIDTH:0] sum_pipe [1:0];    // Pipeline stages for sum
+    reg [1:0] en_pipe;               // Pipeline stages for enable signal
+
+    // Step 3: Initialize pipeline registers on reset
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            // Initialize all pipeline registers and output signals
+            pipe_adda[0] <= {WIDTH{1'b0}};
+            pipe_adda[1] <= {WIDTH{1'b0}};
+            pipe_addb[0] <= {WIDTH{1'b0}};
+            pipe_addb[1] <= {WIDTH{1'b0}};
+            sum_pipe[0] <= {(WIDTH+1){1'b0}};
+            sum_pipe[1] <= {(WIDTH+1){1'b0}};
+            en_pipe <= 2'b0;
+            result <= {(WIDTH+1){1'b0}};
+            o_en <= 1'b0;
+        end else begin
+            // Step 4: Pipeline stages for ripple carry addition
+            if (i_en) begin
+                // First stage: Load inputs and compute initial sum
+                pipe_adda[0] <= adda;
+                pipe_addb[0] <= addb;
+                sum_pipe[0] <= {1'b0, adda} + {1'b0, addb};
+                en_pipe[0] <= 1'b1;
+            end else begin
+                en_pipe[0] <= 1'b0;
+            end
+
+            // Second stage: Pass the values to the next pipeline stage
+            pipe_adda[1] <= pipe_adda[0];
+            pipe_addb[1] <= pipe_addb[0];
+            sum_pipe[1] <= sum_pipe[0];
+            en_pipe[1] <= en_pipe[0];
+
+            // Step 5: Update output enable signal
+            o_en <= en_pipe[1];
+
+            // Step 6: Assign final result to the output
+            result <= sum_pipe[1];
+        end
+    end
+endmodule
+```
+
+### Additional Notes:
+
+- The `adder_pipe_64bit` module now includes a `WIDTH` parameter, allowing the testbench to specify `DATA_WIDTH` for different data widths.
+- The `STG_WIDTH` parameter from the testbench remains unused and should be removed from the instantiation if not needed for other purposes in the testbench.

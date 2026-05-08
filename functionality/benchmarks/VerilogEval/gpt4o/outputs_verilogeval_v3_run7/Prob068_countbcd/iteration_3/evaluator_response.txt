@@ -1,0 +1,101 @@
+The testbench results indicate significant mismatches in both the `ena` and `q` outputs. Let's examine potential causes and suggest fixes.
+
+### Observations:
+1. **Mismatch in `ena`:** The enable signals are not correctly indicating when the upper digits should be incremented.
+2. **Mismatch in `q`:** The counter values are incorrect, suggesting potential issues in the BCD counting logic.
+
+### Potential Issues:
+1. **Enable Signal Logic:** The enable signals might not be propagating correctly, causing incorrect incrementing of higher digits.
+2. **Incorrect BCD Counting Logic:** The logic for incrementing each digit and rolling over might not be functioning as expected.
+3. **Synchronous Reset:** Ensure the reset is correctly resetting all parts of the module in a synchronous manner.
+
+### Suggested Fixes:
+1. **Verify and Correct Enable Logic:**
+   - Ensure the enable signals are correctly set and reset in a cycle-accurate manner.
+   - Double-check the logic for propagating the enable signal to higher digits.
+
+2. **Revisit BCD Counting Logic:**
+   - Ensure that each digit correctly resets to zero when it reaches 10 and that the enable signal is only active for one cycle.
+   - Fix any off-by-one errors in the incrementing logic.
+
+3. **Synchronization and Reset:**
+   - Ensure all elements of the counter are correctly synchronized with the clock and reset signal.
+   - Verify that the reset logic resets all relevant registers.
+
+### Proposed Code Fixes:
+1. **Re-evaluate the Enable Logic:**
+   - Adjust the enable signals to ensure they are correctly set and reset.
+
+2. **Correct BCD Logic to Handle Rollovers Properly:**
+   - Ensure that the logic to clear the enable signals and roll over digits is correct.
+
+Let's re-implement these fixes in the Verilog code to address the issues observed in the testbench results.
+
+```verilog
+module TopModule (
+    input wire clk,
+    input wire reset,
+    output reg [2:0] ena,
+    output reg [15:0] q
+);
+
+// Synchronous Reset and BCD Counting Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Fix: Reset all digits and enable signals
+        q <= 16'b0;     // Reset the counter to zero
+        ena <= 3'b0;    // Reset enable signals to zero
+    end else begin
+        // Fix: BCD Counting Logic
+
+        // Ones Place (q[3:0])
+        if (q[3:0] == 4'd9) begin
+            q[3:0] <= 4'd0;  // Reset ones place to zero
+            ena[0] <= 1'b1;  // Enable increment for tens place
+        end else begin
+            q[3:0] <= q[3:0] + 1'b1;  // Increment ones place
+            ena[0] <= 1'b0;           // Ensure enable is low if not rolling over
+        end
+
+        // Tens Place (q[7:4])
+        if (ena[0]) begin  // Check enable from ones place
+            if (q[7:4] == 4'd9) begin
+                q[7:4] <= 4'd0;  // Reset tens place to zero
+                ena[1] <= 1'b1;  // Enable increment for hundreds place
+            end else begin
+                q[7:4] <= q[7:4] + 1'b1;  // Increment tens place
+                ena[1] <= 1'b0;           // Ensure enable is low if not rolling over
+            end
+        end
+
+        // Hundreds Place (q[11:8])
+        if (ena[1]) begin  // Check enable from tens place
+            if (q[11:8] == 4'd9) begin
+                q[11:8] <= 4'd0;  // Reset hundreds place to zero
+                ena[2] <= 1'b1;   // Enable increment for thousands place
+            end else begin
+                q[11:8] <= q[11:8] + 1'b1;  // Increment hundreds place
+                ena[2] <= 1'b0;             // Ensure enable is low if not rolling over
+            end
+        end
+
+        // Thousands Place (q[15:12])
+        if (ena[2]) begin  // Check enable from hundreds place
+            if (q[15:12] == 4'd9) begin
+                q[15:12] <= 4'd0;  // Reset thousands place to zero
+            end else begin
+                q[15:12] <= q[15:12] + 1'b1;  // Increment thousands place
+            end
+        end
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Enable Signals:** Ensure each enable signal is only active for one cycle when a lower digit reaches 9 and is reset immediately after.
+- **Counting Logic:** Ensure correct propagation of the enable signal and accurate BCD counting.
+- **Reset Logic:** Confirm that all elements are properly reset and synchronized with the clock.
+
+The code should now be retested to ensure correctness.

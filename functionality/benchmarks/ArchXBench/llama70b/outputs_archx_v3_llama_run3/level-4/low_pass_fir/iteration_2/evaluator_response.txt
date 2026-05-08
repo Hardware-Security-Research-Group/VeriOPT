@@ -1,0 +1,62 @@
+The errors are occurring because the code is trying to assign values to `valid_out` and `data_out`, which are declared as `wire` outputs of the `lowpass_fir` module.
+
+The `wire` keyword in Verilog is used to declare a signal that is used to connect two or more drivers, but it cannot be assigned a value directly.
+
+To fix the errors, we need to remove the assignments to `valid_out` and `data_out` from the testbench.
+
+However, the provided code is the design module, not the testbench. The testbench is separate and is not provided here.
+
+But we can modify the design module to use `reg` instead of `wire` for `valid_out` and `data_out`. This is because `valid_out` and `data_out` are outputs of the module, and they should be driven by the module itself.
+
+Here is the modified code:
+
+```verilog
+// Define the module and parameters
+module lowpass_fir #(
+    parameter DATA_W  = 16,
+    parameter TAP_CNT = 31,
+    parameter GAIN_W  = 4
+) (
+    input                       clk,
+    input                       rst,
+    input                       valid_in,
+    input      [DATA_W-1:0]     data_in,
+    output reg                  valid_out,
+    output reg [DATA_W+GAIN_W-1:0] data_out
+);
+```
+
+And also, we need to modify the testbench to not assign values to `valid_out` and `data_out`. Instead, we should use the values of `valid_out` and `data_out` as they are driven by the `lowpass_fir` module.
+
+Here is the modified testbench:
+
+```verilog
+// Stream input samples and capture valid outputs
+for (idx = 0; idx < N; idx = idx + 1) begin
+    @(posedge clk);
+    valid_in = 1;
+    data_in  = samples[idx];
+    if (dut.valid_out) begin
+        $fwrite(outfile, "  %0d", dut.data_out);
+        $fwrite(outfile, (idx < N-1) ? ",\n" : "\n");
+    end
+end
+
+// Stop feeding new samples
+@(posedge clk);
+valid_in = 0;
+
+// Flush pipeline outputs
+for (flush_cnt = 0; flush_cnt < TAP_CNT; flush_cnt = flush_cnt + 1) begin
+    @(posedge clk);
+    if (dut.valid_out) begin
+        $fwrite(outfile, "  %0d", dut.data_out);
+        if (flush_cnt < TAP_CNT-1)
+            $fwrite(outfile, ",\n");
+        else
+            $fwrite(outfile, "\n");
+    end
+end
+```
+
+With these modifications, the code should work correctly and the errors should be resolved.

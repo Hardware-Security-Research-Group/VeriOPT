@@ -1,0 +1,110 @@
+The error report indicates that there are still mismatches between the expected and actual output. The persistent issue suggests that there may be a flaw in how the FSM is handling the serial byte reception, particularly around state transitions or signal timing. Let's re-evaluate the logic and suggest necessary fixes:
+
+### Potential Issues and Fixes:
+
+1. **State Transition Logic for Start and Stop Bits**:
+   - Ensure that the transition from `IDLE` to `START` only occurs when a start bit is detected and that it correctly transitions to `DATA` after detecting a start bit.
+   - Verify that the FSM transitions back to `IDLE` immediately after detecting a valid stop bit in the `STOP` state.
+
+2. **Data Bit Counting and Transition**:
+   - Recheck that the `DATA` state correctly counts 8 data bits and transitions to `STOP` only after receiving all 8 bits.
+
+3. **Timing of the `done` Signal**:
+   - Verify that the `done` signal is asserted and deasserted correctly and only for one clock cycle after a valid byte is received.
+
+4. **Idle Line Handling**:
+   - Ensure that the FSM correctly resets and waits for a new start bit when the line is idle.
+
+### Suggested Code Adjustments:
+
+1. **Adjust State Transitions**:
+   - Ensure transitions are precise and conform to the serial protocol requirements.
+   
+2. **Fix `done` Signal Behavior**:
+   - Make sure `done` is only high for one clock cycle after a valid byte sequence is received.
+
+Here's how these adjustments can be implemented in the code:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input in,
+    output reg done
+);
+
+    // State declaration
+    parameter IDLE = 2'b00;
+    parameter START = 2'b01;
+    parameter DATA = 2'b10;
+    parameter STOP = 2'b11;
+
+    // Register to hold the current state
+    reg [1:0] state;
+    
+    // Register to count the number of data bits received
+    reg [3:0] data_counter;
+
+    // Sequential logic for state transitions and reset
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset logic to initialize state to IDLE, clear data_counter and done
+            state <= IDLE;
+            data_counter <= 4'd0;
+            done <= 1'b0;
+        end else begin
+            // Clear done signal by default at the start of each cycle
+            done <= 1'b0;
+            case (state)
+                IDLE: begin
+                    // IDLE State: Wait for start bit
+                    if (in == 1'b0) begin
+                        // Start bit detected, move to START state
+                        state <= START;
+                    end
+                end
+
+                START: begin
+                    // START State: Transition to DATA state to collect data bits
+                    state <= DATA;
+                    data_counter <= 4'd0; // Initialize data_counter
+                end
+
+                DATA: begin
+                    // DATA State: Collect 8 data bits
+                    data_counter <= data_counter + 1'b1;
+                    if (data_counter == 4'd7) begin
+                        // Transition to STOP state after 8 data bits
+                        state <= STOP;
+                    end
+                end
+
+                STOP: begin
+                    // STOP State: Verify stop bit
+                    if (in == 1'b1) begin
+                        // Correct stop bit detected, set done and return to IDLE
+                        done <= 1'b1;
+                        state <= IDLE;
+                    end else begin
+                        // Incorrect stop bit, remain in STOP state
+                        state <= STOP;
+                    end
+                end
+
+                default: begin
+                    // Default case to handle unexpected states
+                    state <= IDLE;
+                    data_counter <= 4'd0;
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Adjustments:
+- The `done` signal is ensured to be high for only one clock cycle at the end of a valid byte reception.
+- State transitions are re-evaluated to ensure they align with the protocol for start, data, and stop bit handling.
+
+Re-run the testing with these modifications to verify the correct functionality.

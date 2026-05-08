@@ -1,0 +1,77 @@
+To design the Unsharp Mask image processing pipeline for hardware implementation, we need to break down the problem into smaller, manageable tasks. Here's a structured plan with detailed implementation steps for each stage of the pipeline:
+
+### Parameters and Registers
+
+**Parameters:**
+- `IMG_WIDTH`, `IMG_HEIGHT`: Dimensions of the image.
+- `PIXEL_W`: Bit-width of the pixel.
+- `GAIN_W`: Bit-width of the gain factor.
+- `KERNEL_SIZE`: Size of the Gaussian kernel (e.g., 3x3).
+
+**Registers and Wires:**
+- `line_buffer`: To store rows of pixels for convolution.
+- `blurred_pixel`: To store the output of the convolution stage.
+- `high_freq_pixel`: To store the high-frequency components.
+- `scaled_pixel`: To hold the scaled high-frequency component.
+- `sharpened_pixel`: Final output pixel after reconstruction.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+- **Declare the module** `unsharp_mask` with input and output ports as per the design signature.
+
+#### Step 2: Stencil Stage (Gaussian Blur)
+1. **Line Buffer Implementation:**
+   - Use shift registers or BRAM to implement a line buffer that can store multiple rows.
+   - Ensure it can output a 3x3 window of pixels for each input pixel.
+
+2. **Convolution Operation:**
+   - Apply the 3x3 Gaussian kernel to the windowed pixels.
+   - Use multiply-accumulate (MAC) operations to compute the weighted sum.
+   - Store the result in `blurred_pixel`.
+
+3. **Pipeline the Convolution:**
+   - Ensure the convolution stage can process one pixel per cycle after the pipeline is full.
+   - Handle edge cases with zero-padding.
+
+#### Step 3: Pointwise Subtraction
+- **Compute High-Frequency Components:**
+  - Subtract `blurred_pixel` from `pixel_in` to obtain `high_freq_pixel`.
+  - Ensure proper data type handling to accommodate negative values.
+
+#### Step 4: Pointwise Scaling
+- **Multiply High-Frequency by Gain:**
+  - Scale `high_freq_pixel` by the `gain` factor to get `scaled_pixel`.
+  - Use pipelined multiplier for the operation.
+
+#### Step 5: Reconstruction
+- **Add Scaled High-Frequency to Original:**
+  - Add `scaled_pixel` back to `pixel_in` to form `sharpened_pixel`.
+  - Clamp the result to ensure it fits within the 8-bit range [0, 255].
+
+#### Step 6: Output Stage
+- **Pipeline the Output:**
+  - Register the output `sharpened_pixel` to `pixel_out`.
+  - Propagate `valid_in` to `valid_out` with appropriate pipeline delay.
+
+#### Step 7: Control Logic
+- **Handle Handshaking:**
+  - Implement valid/ready signals to manage data flow through the pipeline.
+  - Ensure `valid_out` is asserted only when the output pixel is ready.
+
+#### Optional Extensions
+- **Tunable Gaussian Coefficients:**
+  - Allow parameters to modify the Gaussian kernel coefficients.
+
+- **Window Sizes >3×3:**
+  - Extend line buffers and convolution logic to handle larger kernels.
+
+- **Multi-Channel (RGB) Support:**
+  - Replicate the pipeline for each channel and combine outputs.
+
+### Verification and Testing
+- **Simulate with Testbench:**
+  - Create a testbench to verify functionality with sample grayscale images.
+  - Check for correct handling of edge cases and ensure output meets expectations.
+
+By following these steps, we can implement a pipelined hardware accelerator for the Unsharp Mask operation suitable for streaming image processing. This structured approach ensures clarity and modularity in the design process.

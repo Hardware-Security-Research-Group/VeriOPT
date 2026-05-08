@@ -1,0 +1,104 @@
+The error output indicates that there are still mismatches between the expected and actual output of the `done` signal in the `TopModule`, with a total of 92 mismatches out of 905 samples. The first mismatch occurs at time 110 ps. This suggests that there might be issues with the timing of state transitions or the assertion of the `done` signal.
+
+### Potential Issues and Fixes
+
+1. **Done Signal Timing:**
+   - **Issue**: The `done` signal might not be asserted correctly for one clock cycle immediately after the stop bit is verified.
+   - **Fix**: Re-evaluate the logic for asserting `done` to ensure it is only asserted for one clock cycle after the stop bit is verified.
+
+2. **State Transition Logic:**
+   - **Issue**: The transition from `STOP_BIT` back to `IDLE` might not be handling edge cases correctly, especially if the stop bit is not detected as expected.
+   - **Fix**: Ensure that the FSM transitions back to `IDLE` correctly and only after a valid stop bit is detected.
+
+3. **Handling Noise and Glitches:**
+   - **Issue**: The FSM might be reacting to noise or glitches on the input line, leading to incorrect state transitions.
+   - **Fix**: Implement additional logic to filter noise or debounce the input signal to ensure stable transitions.
+
+### Suggested Code Modifications
+
+Here's how you can fix these issues:
+
+```verilog
+module TopModule (
+    input  wire clk,
+    input  wire reset,
+    input  wire in,
+    output reg done
+);
+
+    // Parameters representing the states of the FSM
+    parameter IDLE      = 2'b00;
+    parameter START_BIT = 2'b01;
+    parameter DATA_BITS = 2'b10;
+    parameter STOP_BIT  = 2'b11;
+
+    // Registers to hold the current state, bit counter, and received data byte
+    reg [1:0] state;
+    reg [3:0] bit_counter; // 4-bit counter to count up to 8 data bits
+    reg [7:0] data_byte;   // 8-bit register to store the received data byte
+    reg done_flag;         // Temporary register to manage the done signal
+
+    // State Machine Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset all registers and state
+            state       <= IDLE;
+            bit_counter <= 4'b0000;
+            data_byte   <= 8'b00000000;
+            done        <= 1'b0;
+            done_flag   <= 1'b0;
+        end else begin
+            case (state)
+                // Idle State
+                IDLE: begin
+                    done <= 1'b0; // Ensure done signal is low in IDLE state
+                    if (in == 1'b0) begin
+                        // Transition to START_BIT state on detecting a start bit
+                        state <= START_BIT;
+                    end
+                end
+
+                // Start Bit State
+                START_BIT: begin
+                    // Transition to DATA_BITS state to start receiving data bits
+                    state <= DATA_BITS;
+                    bit_counter <= 4'b0000; // Reset bit counter
+                end
+
+                // Data Bits State
+                DATA_BITS: begin
+                    // Shift in the data bit and increment the counter
+                    data_byte <= {in, data_byte[7:1]};
+                    bit_counter <= bit_counter + 1;
+
+                    if (bit_counter == 4'b0111) begin
+                        // If 8 data bits are received, transition to STOP_BIT
+                        state <= STOP_BIT;
+                    end
+                end
+
+                // Stop Bit State
+                STOP_BIT: begin
+                    if (in == 1'b1) begin
+                        // If stop bit is correct, set done_flag and prepare to return to IDLE
+                        done_flag <= 1'b1;
+                        state <= IDLE;
+                    end else begin
+                        // Wait in STOP_BIT until a correct stop bit is detected
+                        done_flag <= 1'b0;
+                    end
+                end
+
+                default: state <= IDLE; // Default case for safety
+            endcase
+        end
+        // Assert done signal for exactly one clock cycle
+        done <= done_flag;
+        done_flag <= 1'b0; // Reset done_flag immediately after use
+    end
+
+endmodule
+```
+
+### Summary
+The proposed fixes focus on ensuring the `done` signal is correctly asserted for one clock cycle immediately after verifying the stop bit and revisiting the state transition logic to cover all scenarios. These changes aim to align the `done` signal with the expected behavior as defined by the testbench. Re-evaluate the FSM with these changes for correctness.

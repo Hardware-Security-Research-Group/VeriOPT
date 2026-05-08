@@ -1,0 +1,101 @@
+The error messages indicate that the assignment to an entire array or to an array slice is not yet supported. This is because in Verilog, you cannot assign a value to an entire array or a slice of an array using the assignment operator (=).
+
+The errors are occurring in the following lines of code:
+
+```verilog
+partial_products[i][j] <= (a[i] && b[j]) ? (1 << j) : 1'b0;
+```
+
+and
+
+```verilog
+csa_outputs[i][j] <= sum;
+```
+
+To fix these errors, you need to change the way you are assigning values to the arrays. One way to do this is to use a temporary variable to hold the value and then assign that variable to the array element.
+
+Here is an example of how you can modify the code to fix the errors:
+
+```verilog
+// Step 2: Generate partial products using nested loops
+always @(*) begin
+    for (int i = 0; i < WIDTH; i++) begin
+        for (int j = 0; j < WIDTH; j++) begin
+            reg [WIDTH-1:0] temp;
+            temp = (a[i] && b[j]) ? (1 << j) : 1'b0;
+            partial_products[i][j] <= temp;
+        end
+    end
+end
+
+// Step 3: Implement the carry-save adder tree
+always @(*) begin
+    for (int i = 0; i < WIDTH; i++) begin
+        for (int j = 0; j < WIDTH; j++) begin
+            if (i == 0 && j == 0) begin
+                reg [WIDTH-1:0] temp;
+                temp = partial_products[i][j];
+                csa_outputs[i][j] <= temp;
+            end else if (i == 0 || j == 0) begin
+                reg [WIDTH-1:0] temp;
+                temp = partial_products[i][j];
+                csa_outputs[i][j] <= temp;
+            end else begin
+                reg [WIDTH-1:0] sum;
+                assign sum = partial_products[i][j] ^ partial_products[i-1][j-1] ^ partial_products[i-1][j];
+                reg [WIDTH-1:0] temp;
+                temp = sum;
+                csa_outputs[i][j] <= temp;
+            end
+        end
+    end
+end
+```
+
+However, this will still not work because you are trying to assign a value to an entire array or a slice of an array.
+
+A better approach would be to use a single array to store the partial products and then use a different approach to implement the carry-save adder tree.
+
+Here is an example of how you can modify the code to fix the errors:
+
+```verilog
+// Define a 1D array to store the partial products
+reg [WIDTH-1:0] partial_products [WIDTH*WIDTH];
+
+// Step 2: Generate partial products using nested loops
+always @(*) begin
+    for (int i = 0; i < WIDTH; i++) begin
+        for (int j = 0; j < WIDTH; j++) begin
+            reg [WIDTH-1:0] temp;
+            temp = (a[i] && b[j]) ? (1 << j) : 1'b0;
+            partial_products[i*WIDTH + j] <= temp;
+        end
+    end
+end
+
+// Step 3: Implement the carry-save adder tree
+reg [WIDTH-1:0] csa_outputs [WIDTH*WIDTH];
+always @(*) begin
+    for (int i = 0; i < WIDTH; i++) begin
+        for (int j = 0; j < WIDTH; j++) begin
+            if (i == 0 && j == 0) begin
+                reg [WIDTH-1:0] temp;
+                temp = partial_products[i*WIDTH + j];
+                csa_outputs[i*WIDTH + j] <= temp;
+            end else if (i == 0 || j == 0) begin
+                reg [WIDTH-1:0] temp;
+                temp = partial_products[i*WIDTH + j];
+                csa_outputs[i*WIDTH + j] <= temp;
+            end else begin
+                reg [WIDTH-1:0] sum;
+                assign sum = partial_products[i*WIDTH + j] ^ partial_products[(i-1)*WIDTH + (j-1)] ^ partial_products[(i-1)*WIDTH + j];
+                reg [WIDTH-1:0] temp;
+                temp = sum;
+                csa_outputs[i*WIDTH + j] <= temp;
+            end
+        end
+    end
+end
+```
+
+This code uses a single array to store the partial products and then uses a different approach to implement the carry-save adder tree. This should fix the errors and allow the code to compile correctly.

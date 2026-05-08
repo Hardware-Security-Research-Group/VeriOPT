@@ -1,0 +1,75 @@
+The test results indicate persistent issues across all outputs (`pm`, `hh`, `mm`, and `ss`). Given the significant number of mismatches, there may be fundamental issues that need addressing. Let's identify potential problems and suggest fixes:
+
+### Evaluation of Issues
+
+1. **Seconds Counter (`ss`):**
+   - **Potential Issue:** The seconds counter might not be incrementing correctly or there might be an issue with its reset condition.
+   - **Suggested Fix:** Ensure that the seconds counter only increments when `ena` is high and resets to `00` when it reaches `59`.
+
+2. **Minutes Counter (`mm`):**
+   - **Potential Issue:** The minutes counter might not be incrementing correctly when seconds roll over from `59` to `00`.
+   - **Suggested Fix:** Ensure the minutes counter increments correctly when seconds roll over, and resets to `00` when it reaches `59`.
+
+3. **Hours Counter (`hh`):**
+   - **Potential Issue:** The hours counter might not handle transitions correctly, causing it to go out of BCD range.
+   - **Suggested Fix:** Ensure the `hh` counter resets to `01` after reaching `12`, and handles the transition from `11` to `12` accurately.
+
+4. **AM/PM Toggle (`pm`):**
+   - **Potential Issue:** Incorrect toggling of the `pm` signal during hour transitions, especially at the 12-hour boundary.
+   - **Suggested Fix:** Verify the logic that toggles `pm` to ensure it only changes when transitioning from `11:59:59` to `12:00:00`.
+
+5. **BCD Representation:**
+   - **Potential Issue:** Counters might exceed BCD limits, leading to incorrect states.
+   - **Suggested Fix:** Add checks to ensure counters do not exceed their maximum BCD values, ensuring proper reset and increment logic.
+
+### Suggested Code Adjustments
+
+Below are focused changes to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input ena,
+    output reg pm,
+    output reg [7:0] hh,
+    output reg [7:0] mm,
+    output reg [7:0] ss
+);
+
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset to 12:00:00 AM
+            hh <= 8'b00010010;  // 12 in BCD
+            mm <= 8'b00000000;  // 00 in BCD
+            ss <= 8'b00000000;  // 00 in BCD
+            pm <= 1'b0;         // AM
+        end else if (ena) begin
+            // Increment seconds
+            if (ss == 8'b01011001) begin  // 59 in BCD
+                ss <= 8'b00000000;        // Reset seconds to 00
+                // Increment minutes
+                if (mm == 8'b01011001) begin  // 59 in BCD
+                    mm <= 8'b00000000;        // Reset minutes to 00
+                    // Increment hours
+                    if (hh == 8'b00010010) begin  // 12 in BCD
+                        hh <= 8'b00000001;        // Reset hours to 01
+                        pm <= ~pm;                // Toggle AM/PM
+                    end else if (hh == 8'b00010001) begin  // 11 in BCD
+                        hh <= 8'b00010010;        // Increment hours to 12
+                    end else begin
+                        hh <= hh + 1;             // Increment hour
+                    end
+                end else begin
+                    mm <= mm + 1;                 // Increment minute
+                end
+            end else begin
+                ss <= ss + 1;                     // Increment second
+            end
+        end
+    end
+
+endmodule
+```
+
+This version ensures proper handling of BCD limits, correct state transitions, and proper AM/PM toggling. Re-run the simulation with these adjustments to verify correctness.

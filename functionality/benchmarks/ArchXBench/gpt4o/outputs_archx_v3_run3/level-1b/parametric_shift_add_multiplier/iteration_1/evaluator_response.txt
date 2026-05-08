@@ -1,0 +1,69 @@
+Based on the testbench results and the error messages provided, there are several issues in the code implementation that need to be addressed. Here's a detailed evaluation and suggested fixes:
+
+### Evaluation of Errors:
+
+1. **Operand Extension for Signed Mode:**
+   - The code uses the `SIGNED` parameter instead of the `signed_mode` input to determine if the operation is signed. This means the decision is compile-time fixed rather than runtime, causing incorrect operand extension.
+
+2. **Parallel Addition Logic:**
+   - The logic for calculating partial sums and updating the accumulator may not be correctly handling parallel operations. There is a lack of proper carry propagation and indexing in partial sum calculation.
+
+3. **Cycle Counting and FSM Logic:**
+   - The `busy` and `done` signals are not being managed correctly, causing incorrect cycle counting and premature completion of operations.
+
+4. **Accumulator Update:**
+   - The accumulator update logic does not clearly separate the shift and add operations across cycles, especially for multi-cycle operations.
+
+5. **Initialization and Reset Logic:**
+   - The reset logic might not be correctly setting initial values, which can cause immediate completion or incorrect results.
+
+### Suggested Fixes:
+
+1. **Correct Operand Extension:**
+   - Modify the operand extension logic to use the `signed_mode` input rather than the `SIGNED` parameter:
+     ```verilog
+     A_extended <= signed_mode ? {{(WIDTH){A[WIDTH-1]}}, A} : {{(WIDTH){1'b0}}, A};
+     B_extended <= signed_mode ? {{(WIDTH){B[WIDTH-1]}}, B} : {{(WIDTH){1'b0}}, B};
+     ```
+
+2. **Parallel Addition and Carry Handling:**
+   - Implement correct handling of carry bits across parallel additions. Ensure that each partial sum is computed with proper shifts and additions:
+     ```verilog
+     for (integer i = 0; i < PARALLEL_OPS; i = i + 1) begin
+         if (B_extended[i + cycle_count * PARALLEL_OPS]) begin
+             partial_sum[i] <= A_extended << (i + cycle_count * PARALLEL_OPS);
+         end else begin
+             partial_sum[i] <= 0;
+         end
+     end
+     accumulator <= accumulator + (partial_sum[0] + partial_sum[1] + ... + partial_sum[PARALLEL_OPS-1]);
+     ```
+
+3. **FSM and Control Signal Management:**
+   - Ensure that the `busy` and `done` signals are correctly toggled, and that the `cycle_count` is incremented correctly:
+     ```verilog
+     case (state)
+         ...
+         COMPUTE: begin
+             if (cycle_count < (WIDTH / PARALLEL_OPS)) begin
+                 cycle_count <= cycle_count + 1;
+             end else begin
+                 state <= DONE;
+                 busy <= 0;
+                 done <= 1;
+             end
+         end
+         ...
+     endcase
+     ```
+
+4. **Accumulator Update and Synchronization:**
+   - Ensure the accumulator is updated and synchronized within the FSM correctly. Avoid direct assignment without considering carry and shifting logic.
+
+5. **Reset Logic:**
+   - Review and ensure the reset logic initializes all necessary signals to their respective initial values.
+
+6. **Test Thoroughly:**
+   - After making these changes, test the design thoroughly using various test cases to ensure functionality for both signed and unsigned operations.
+
+By addressing these issues and implementing the suggested fixes, the design should meet the functional requirements and pass the testbench validations.

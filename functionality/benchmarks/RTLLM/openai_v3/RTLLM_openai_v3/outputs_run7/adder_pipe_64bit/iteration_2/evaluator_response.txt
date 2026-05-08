@@ -1,0 +1,99 @@
+The errors in the code are related to the use of `carry_stage1` and `carry_stage2` as wires, which are being assigned values inside an always block. Wires cannot be assigned values in procedural blocks (like always blocks); they are meant to carry combinational logic results. Instead, registers should be used for this purpose.
+
+### Error Analysis
+
+1. **Error with `carry_stage1` and `carry_stage2`:**
+   - The error message indicates that `carry_stage1` and `carry_stage2` are declared as wires, but they are being used as l-values (left-hand side of an assignment) in procedural blocks.
+   - Wires cannot be assigned in procedural blocks; they should be assigned using continuous assignments or driven by module outputs.
+
+### Suggested Fixes
+
+1. **Change `carry_stage1` and `carry_stage2` to Registers:**
+   - Change the declaration of `carry_stage1` and `carry_stage2` from `wire` to `reg` so that they can be assigned values within the always blocks.
+
+### Revised Code with Fixes
+
+Here's how the changes should be made:
+
+```verilog
+module adder_pipe_64bit #(
+    parameter DATA_WIDTH = 64,  // Fix: Added parameter for data width
+    parameter STG_WIDTH = 4     // Fix: Added parameter for pipeline stages (if needed)
+) (
+    input clk,
+    input rst_n,
+    input i_en,
+    input [DATA_WIDTH-1:0] adda,
+    input [DATA_WIDTH-1:0] addb,
+    output reg [DATA_WIDTH:0] result,
+    output reg o_en
+);
+
+    // Register and Wire Declaration
+    reg [DATA_WIDTH-1:0] adda_reg1, adda_reg2, adda_reg3;
+    reg [DATA_WIDTH-1:0] addb_reg1, addb_reg2, addb_reg3;
+    reg [DATA_WIDTH:0] sum_stage1, sum_stage2, sum_stage3;
+    reg en_stage1, en_stage2, en_stage3;
+
+    // Change to Register: Intermediate carry registers
+    reg [DATA_WIDTH:0] carry_stage1, carry_stage2;  // Fix: Change from wire to reg
+
+    // Pipeline Stage Implementation
+    // Pipeline Stage 1
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            adda_reg1 <= {DATA_WIDTH{1'b0}};
+            addb_reg1 <= {DATA_WIDTH{1'b0}};
+            sum_stage1 <= {(DATA_WIDTH+1){1'b0}};
+            en_stage1 <= 1'b0;
+        end else if (i_en) begin
+            adda_reg1 <= adda;
+            addb_reg1 <= addb;
+            {carry_stage1, sum_stage1[DATA_WIDTH-1:0]} <= adda + addb; // 64-bit addition
+            sum_stage1[DATA_WIDTH] <= carry_stage1[DATA_WIDTH]; // Carry out for stage 1
+            en_stage1 <= i_en;
+        end
+    end
+
+    // Pipeline Stage 2
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            adda_reg2 <= {DATA_WIDTH{1'b0}};
+            addb_reg2 <= {DATA_WIDTH{1'b0}};
+            sum_stage2 <= {(DATA_WIDTH+1){1'b0}};
+            en_stage2 <= 1'b0;
+        end else begin
+            adda_reg2 <= adda_reg1;
+            addb_reg2 <= addb_reg1;
+            {carry_stage2, sum_stage2[DATA_WIDTH-1:0]} <= sum_stage1[DATA_WIDTH-1:0] + carry_stage1[DATA_WIDTH-1:0];
+            sum_stage2[DATA_WIDTH] <= carry_stage2[DATA_WIDTH]; // Carry out for stage 2
+            en_stage2 <= en_stage1;
+        end
+    end
+
+    // Pipeline Stage 3
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            sum_stage3 <= {(DATA_WIDTH+1){1'b0}};
+            en_stage3 <= 1'b0;
+        end else begin
+            sum_stage3 <= sum_stage2;
+            en_stage3 <= en_stage2;
+        end
+    end
+
+    // Output Enable Signal Synchronization
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            result <= {(DATA_WIDTH+1){1'b0}};
+            o_en <= 1'b0;
+        end else begin
+            result <= sum_stage3;
+            o_en <= en_stage3;
+        end
+    end
+
+endmodule
+```
+
+By changing `carry_stage1` and `carry_stage2` to `reg`, we ensure that the assignments within the procedural blocks are valid, resolving the errors encountered during elaboration.

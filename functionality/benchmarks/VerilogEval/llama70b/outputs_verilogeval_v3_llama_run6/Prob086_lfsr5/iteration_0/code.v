@@ -1,0 +1,35 @@
+module TopModule (
+    input clk,
+    input reset,
+    output reg [4:0] q
+);
+
+// Step 2: Declare the width of the LFSR as a parameter
+parameter WIDTH = 5;
+
+// Step 3: Declare the tap positions as parameters
+parameter TAP1 = 4, TAP2 = 2;  // Adjusted tap positions for 0-based indexing
+
+// Step 4: Declare a 5-bit register to store the current state of the LFSR
+reg [WIDTH-1:0] lfsr;
+
+// Step 8: Implement the reset logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Step 9: Update the current state of the LFSR to the reset value when the reset signal is high
+        lfsr <= 5'b10000;  // Reset value
+    end else begin
+        // Step 5: Implement the LFSR logic
+        // Step 6: Define the next state of each bit position based on the tap positions and the current state of the LFSR
+        lfsr[4] <= lfsr[3];  // Shift bit 4
+        lfsr[3] <= lfsr[2];  // Shift bit 3
+        lfsr[2] <= lfsr[1] ^ lfsr[0];  // Tap at bit 2 (TAP2)
+        lfsr[1] <= lfsr[0];  // Shift bit 1
+        lfsr[0] <= lfsr[4] ^ lfsr[2];  // Tap at bit 4 (TAP1)
+    end
+end
+
+// Step 10: Assign the current state of the LFSR to the output port q
+assign q = lfsr;
+
+endmodule

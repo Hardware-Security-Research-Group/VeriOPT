@@ -1,0 +1,48 @@
+The error message indicates that there is still an issue with the `tc` signal not being set correctly when the counter reaches zero. Specifically, the testbench expected `tc` to be high when the `count` is zero, but it was observed to be low.
+
+### Evaluation
+
+1. **Terminal Count Logic:**
+   - The issue appears to be related to how `tc` is updated when the counter reaches zero. The logic might not be correctly setting `tc` to high when `current_count` becomes zero after a countdown.
+
+### Suggested Fixes
+
+1. **Ensure Accurate Terminal Count Update:**
+   - Adjust the logic within the always block to ensure that `tc` is set to `1` not only during reset or load operations but also when the counter reaches zero after decrementing.
+
+2. **Immediate Update for `tc`:**
+   - Make sure that the `tc` signal is updated immediately when `current_count` reaches zero. This can be done by checking the value of `current_count` before decrementing it.
+
+### Revised Code with Fixes
+
+Here is how you can ensure that `tc` is set correctly when `current_count` reaches zero:
+
+```verilog
+always @(posedge clk) begin
+    if (rst) begin
+        // Reset current_count to zero
+        current_count <= 8'd0;
+        // Set terminal_count to 1 because the counter is at zero during reset
+        terminal_count <= 1'b1;
+    end else if (load) begin
+        // Load Logic: Load data_in into current_count
+        current_count <= data_in;
+        // Check if loaded value is zero to set terminal_count
+        terminal_count <= (data_in == 8'd0);
+    end else if (enable) begin
+        if (current_count > 8'd0) begin
+            // Enable and Countdown Logic: Decrement current_count if not zero
+            current_count <= current_count - 1;
+            // Fix: Check if the decremented value will be zero
+            terminal_count <= (current_count == 8'd1);
+        end else begin
+            // Maintain zero state and set terminal_count to 1
+            terminal_count <= 1'b1;
+        end
+    end
+end
+```
+
+### Conclusion
+
+By ensuring that the `tc` signal is set correctly when `current_count` reaches zero during a countdown, we address the issue identified in the testbench results. After making these adjustments, re-run the testbench to verify that all test cases pass successfully.

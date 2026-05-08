@@ -1,0 +1,58 @@
+The error message "Timeout" suggests that the testbench is taking too long to complete, and the simulator is timing out.
+
+After analyzing the testbench code, I noticed that the `wait (ready == 1)` statement is not being released, causing the testbench to hang indefinitely. This is because the `ready` signal is not being asserted in the design module.
+
+To fix this issue, we need to ensure that the `ready` signal is being asserted correctly in the design module. Here's a possible fix:
+
+```verilog
+// Step 7: Implement the output logic
+always @(*) begin
+    // Step 7: Implement the output logic with a check for the DONE state
+    if (state == 2'd2) begin
+        // Assign the final x value to the output port x_next
+        // Fix: Added output validation to check if x_next is within the valid range
+        if (x_reg >= -(2**(N-1)) && x_reg <= 2**(N-1)-1) begin
+            x_next = x_reg;
+            // Assert the ready flag
+            ready = 1'b1;
+        end else begin
+            // Deassert the ready flag if x_next is out of range
+            ready = 1'b0;
+        end
+    end else begin
+        // Deassert the ready flag
+        ready = 1'b0;
+    end
+end
+```
+
+We need to ensure that the `ready` signal is being asserted when the design module is in the DONE state and the `x_next` value is within the valid range.
+
+Additionally, we can add a timeout mechanism to the testbench to prevent it from hanging indefinitely. We can use a counter to keep track of the number of clock cycles and timeout if the `ready` signal is not asserted within a certain number of clock cycles.
+
+```verilog
+// Add a timeout counter
+reg [31:0] timeout_counter;
+
+// Initialize the timeout counter
+initial begin
+    timeout_counter = 0;
+end
+
+// Increment the timeout counter
+always @(posedge clk) begin
+    timeout_counter <= timeout_counter + 1;
+end
+
+// Check for timeout
+always @(posedge clk) begin
+    if (timeout_counter > 1000) begin
+        $display("Timeout!");
+        $stop;
+    end
+end
+```
+
+This will timeout the testbench if the `ready` signal is not asserted within 1000 clock cycles.
+
+By making these changes, we should be able to fix the timeout issue and get the testbench to complete successfully.

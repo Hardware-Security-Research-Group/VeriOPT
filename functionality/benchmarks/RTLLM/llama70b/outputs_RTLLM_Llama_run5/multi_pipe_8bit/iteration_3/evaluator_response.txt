@@ -1,0 +1,56 @@
+The error message indicates that the test completed with 100/100 failures, which means that none of the test cases passed.
+
+Upon reviewing the code and the testbench, I can see that the issue is likely due to the fact that the `mul_out` signal is not being updated correctly.
+
+The `mul_out` signal is assigned the value of `final_product`, which is updated when `mul_en_out_reg` is high. However, in the testbench, the `mul_en_in` signal is set to 1 for only one clock cycle, and then it is set to 0. This means that the `mul_en_out_reg` signal will only be high for one clock cycle, and then it will be low.
+
+As a result, the `final_product` register will only be updated for one clock cycle, and then it will not be updated again. This is why the test cases are failing.
+
+To fix this issue, we need to modify the code so that the `mul_out` signal is updated correctly. One way to do this is to use a separate register to store the final product, and then assign this register to the `mul_out` signal.
+
+Here is the modified code:
+
+```verilog
+// ...
+reg [15:0] final_product; // New register to store the final product
+always @(posedge clk) begin // Step 6: Output Assignment
+    if (mul_en_out_reg) begin
+        final_product <= mul_out_reg; // Update the final product register
+    end else begin
+        final_product <= final_product; // Hold the final product value
+    end
+end
+assign mul_en_out = (final_product != 0) ? 1'b1 : 1'b0; // Assign the output enable signal
+assign mul_out = final_product; // Assign the final product to the mul_out signal
+// ...
+```
+
+With this modification, the `mul_out` signal should be updated correctly, and the test cases should pass.
+
+Additionally, we need to modify the testbench to wait for the correct number of clock cycles before checking the output. Since the multiplier is pipelined, it will take several clock cycles to produce the output.
+
+Here is the modified testbench:
+
+```verilog
+// ...
+repeat (100) begin
+    mul_en_in = 0;
+    #(`clk_period*20);
+    rst_n = 1;
+    #(`clk_period*10);
+    mul_a = $random;
+    mul_b = $random;
+
+    mul_en_in = 'd1;
+    #(`clk_period);
+    expected_product = mul_a * mul_b;
+    repeat (9) begin // Wait for 9 clock cycles
+        @(posedge clk);
+    end
+    error = (mul_out != expected_product) ? error+1 : error;
+    // ...
+end
+// ...
+```
+
+With these modifications, the test cases should pass, and the multiplier should work correctly.

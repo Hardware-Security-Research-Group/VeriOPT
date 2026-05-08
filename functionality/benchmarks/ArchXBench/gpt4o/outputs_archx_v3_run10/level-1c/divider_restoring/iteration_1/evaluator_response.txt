@@ -1,0 +1,67 @@
+The error message indicates that there is an issue with an assignment that requires an explicit cast. This typically happens when trying to assign a value to a smaller-width register or when performing operations that result in a different bit-width than the destination register.
+
+### Analysis and Suggested Fixes:
+
+1. **Subtraction Result Width**:
+   - In the provided code, `subtraction_result` is defined as `reg [WIDTH:0] subtraction_result;`, which is one bit wider than the operands to accommodate for potential negative results (using two's complement logic). However, the code uses this result in a manner that requires explicit casting when updating `partial_remainder` and `quotient`.
+
+2. **Fix for Subtraction Result Assignment**:
+   - Ensure that the assignment to `partial_remainder` and any related logic explicitly handles the width properly. You can use an explicit cast to ensure the correct width is used when assigning to `partial_remainder`.
+
+3. **Code Adjustments**:
+   - Explicitly cast the subtraction result when assigning to the `partial_remainder` and ensure that the sign bit is handled correctly.
+
+### Revised Code Snippet:
+
+Let's adjust the necessary parts of the code to incorporate the casting:
+
+```verilog
+// Adjustments in SHIFT_AND_SUBTRACT case
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        quotient <= 0;
+        partial_remainder <= 0;
+        remainder <= 0;
+        counter <= 0;
+    end else begin
+        case (state)
+            INIT: begin
+                partial_remainder <= 0;
+                quotient <= 0;
+                counter <= 0;
+            end
+            SHIFT_AND_SUBTRACT: begin
+                // Left shift partial_remainder and bring down next bit of dividend
+                partial_remainder <= {partial_remainder[WIDTH-2:0], dividend[WIDTH-1-counter]};
+                // Perform subtraction
+                subtraction_result <= {partial_remainder[WIDTH-2:0], dividend[WIDTH-1-counter]} - divisor;
+                
+                // Update quotient
+                if (!subtraction_result[WIDTH]) begin
+                    // Explicit casting to ensure WIDTH bits are used
+                    partial_remainder <= subtraction_result[WIDTH-1:0];
+                    quotient[WIDTH-1-counter] <= 1'b1;
+                end else begin
+                    quotient[WIDTH-1-counter] <= 1'b0;
+                end
+                counter <= counter + 1;
+            end
+            RESTORE: begin
+                // Restore partial_remainder (no casting needed here as it's already WIDTH bits)
+                partial_remainder <= {partial_remainder[WIDTH-2:0], dividend[WIDTH-1-counter]};
+            end
+            DONE: begin
+                remainder <= partial_remainder;
+            end
+        endcase
+    end
+end
+```
+
+### Summary
+
+- The explicit casting ensures that `subtraction_result[WIDTH-1:0]` is correctly assigned to `partial_remainder`, maintaining the correct width.
+- Ensure that all arithmetic and bitwise operations are carefully checked for width mismatches.
+- Retest the design with the testbench to ensure correctness.
+
+These changes should resolve the error encountered during elaboration.

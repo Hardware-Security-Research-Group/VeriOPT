@@ -1,0 +1,119 @@
+Based on the error report from the testbench, we still have issues with mismatches in both outputs `Y0` and `z`. Let's evaluate potential reasons for these mismatches and suggest fixes.
+
+### Error Analysis:
+
+1. **Output `Y0` Mismatches:**
+   - There are 53 mismatches for `Y0`, indicating that the logic assigning `Y0` may not be correctly reflecting the FSM's next state behavior.
+   - The first mismatch for `Y0` occurs at time 45, suggesting an issue with how the next state is being computed or how `Y0` is derived from it.
+
+2. **Output `z` Mismatches:**
+   - There are 59 mismatches for `z`, with the first one occurring very early in the simulation.
+   - This suggests that `z` logic might not fully align with the expected output conditions for each state.
+
+### Suggested Fixes:
+
+1. **Verify State Transition Logic:**
+   - Double-check the state transition logic to ensure it closely follows the FSM table. Specifically, ensure that transitions are correct for all combinations of `current_state` and input `x`.
+
+2. **Correct `Next State` Logic:**
+   - Validate that the `next_state` is correctly derived based on `current_state` and input `x`. Any deviation from the expected table can cause `Y0` to be incorrect.
+
+3. **Output Logic for `z`:**
+   - Re-evaluate the logic that determines `z`. Ensure that it correctly reflects the output conditions as per the FSM table.
+
+4. **Debugging Strategy:**
+   - Add additional debugging information or assertions in the code to verify the transitions and outputs at each state during simulation. This can help pinpoint where the logic diverges from the expected behavior.
+
+### Implementation of Fixes:
+
+Here's a revised version of the code with additional debugging and corrections:
+
+```verilog
+module TopModule (
+    input clk,
+    input x,
+    input [2:0] y,
+    output reg Y0,
+    output reg z
+);
+
+    // State Encoding
+    parameter S000 = 3'b000;
+    parameter S001 = 3'b001;
+    parameter S010 = 3'b010;
+    parameter S011 = 3'b011;
+    parameter S100 = 3'b100;
+
+    // State Register Declaration
+    reg [2:0] current_state, next_state;
+
+    // Initialize the state to a known value
+    initial begin
+        current_state = S000;
+    end
+
+    // Sequential Logic for State Transition
+    always @(posedge clk) begin
+        current_state <= next_state;
+    end
+
+    // Combinatorial Logic for Next State Logic
+    always @(*) begin
+        case (current_state)
+            S000: begin
+                if (x == 1'b0)
+                    next_state = S000;
+                else
+                    next_state = S001;
+            end
+            S001: begin
+                if (x == 1'b0)
+                    next_state = S001;
+                else
+                    next_state = S100;
+            end
+            S010: begin
+                if (x == 1'b0)
+                    next_state = S010;
+                else
+                    next_state = S001;
+            end
+            S011: begin
+                if (x == 1'b0)
+                    next_state = S001;
+                else
+                    next_state = S010;
+            end
+            S100: begin
+                if (x == 1'b0)
+                    next_state = S011;
+                else
+                    next_state = S100;
+            end
+            default: begin
+                next_state = S000; // Handle undefined states
+            end
+        endcase
+    end
+
+    // Output Logic for z
+    always @(*) begin
+        case (current_state)
+            S000, S001, S010: z = 1'b0;
+            S011, S100: z = 1'b1;
+            default: z = 1'b0; // Default case
+        endcase
+    end
+
+    // Output Y0 Logic
+    always @(*) begin
+        Y0 = next_state[0]; // Ensure Y0 is derived from next_state[0]
+    end
+
+endmodule
+```
+
+- **Verification:** Ensure that the state transitions and output logic strictly adhere to the FSM table.
+- **Debugging:** Consider adding print statements or assertions during simulation to verify state transitions and outputs at each clock cycle.
+
+Conduct another round of testing with these adjustments to evaluate if the mismatch errors are resolved.

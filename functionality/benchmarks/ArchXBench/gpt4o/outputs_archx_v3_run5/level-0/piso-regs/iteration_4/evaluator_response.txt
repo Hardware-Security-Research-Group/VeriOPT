@@ -1,0 +1,59 @@
+Upon reviewing the error messages, the serial output (`sout`) is consistently incorrect in comparison to the expected values, indicating a persistent issue with the shifting logic or the timing of the load operation. Let's evaluate potential reasons and necessary fixes:
+
+### Issues Identified:
+1. **Shift Direction:**
+   - The current logic uses a left shift (`shift_reg << 1`), which is contrary to the expected MSB-first order if the bits need to be shifted out from the MSB to LSB, as per the requirements.
+
+2. **Bit Order:**
+   - The bits need to be shifted out starting from the MSB. The current implementation shifts left, which does not align with the requirement to output MSB first.
+
+### Suggested Fixes:
+1. **Correct Shifting Logic:**
+   - The shift operation should be changed to a right shift to ensure the MSB is shifted out first.
+
+2. **Shift and Output Logic:**
+   - Adjust the logic to correctly assign the MSB to the `sout` and shift the register bits to the right.
+
+3. **Review Timing:**
+   - Ensure that the shift operation occurs after the load operation has been completed properly.
+
+Let's adjust the Verilog code accordingly:
+
+```verilog
+module piso_8bit(
+    input clk,       // Clock input
+    input rst,       // Synchronous reset (active high)
+    input load,      // Load enable signal (active high)
+    input [7:0] pin, // Parallel input
+    output reg sout  // Serial output
+);
+
+    // Step 2: Declare the necessary registers for data storage and output.
+    reg [7:0] shift_reg; // Register to hold parallel data and perform serial shifting
+
+    // Step 3: Implement an always block triggered by clk and rst.
+    always @(posedge clk) begin
+        // Step 4: Implement reset logic to clear the register.
+        if (rst) begin
+            shift_reg <= 8'b0; // Clear the shift register on reset
+            sout <= 1'b0;      // Initialize sout to 0
+        end
+        // Step 5: Implement load logic to load parallel input data.
+        else if (load) begin
+            shift_reg <= pin; // Load parallel data into shift register
+        end
+        // Step 6: Implement shift logic for serial output.
+        else begin
+            sout <= shift_reg[7];          // Fix: Assign MSB to sout for correct order
+            shift_reg <= shift_reg >> 1;   // Fix: Shift register right by one bit for MSB first
+        end
+    end
+
+endmodule
+```
+
+### Key Changes:
+- **Shift Operation:** Change the shift operation to right shift (`shift_reg >> 1`).
+- **Output Logic:** Confirm that `sout` is assigned the MSB (`shift_reg[7]`) before the shift operation.
+
+These changes should address the issue of the incorrect output and align the serial output with the expected sequence.

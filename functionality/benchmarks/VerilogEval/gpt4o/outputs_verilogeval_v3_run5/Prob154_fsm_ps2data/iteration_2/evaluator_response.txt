@@ -1,0 +1,112 @@
+The error output indicates a significant number of mismatches in the `out_bytes` and `done` signals, with the first mismatch occurring at time 210 ps. This suggests issues in the logic handling state transitions, message construction, or output generation. Let's evaluate the potential causes and propose fixes:
+
+### Potential Issues:
+
+1. **Synchronous Reset Handling:**
+   - Verify that the reset is properly applied to all relevant signals. The reset logic should ensure that all registers are initialized correctly before processing.
+
+2. **State Transition Logic:**
+   - Ensure that the FSM transitions correctly between states, especially during the `DONE` state, to ensure that `done` is asserted and the correct message is output.
+
+3. **Message Capturing:**
+   - Verify that each byte is captured correctly and stored in the appropriate position within the `message` register.
+
+4. **Output Timing:**
+   - The `done` signal should be asserted precisely in the cycle immediately after receiving the third byte, and `out_bytes` should reflect the complete message.
+
+### Suggested Fixes:
+
+1. **Ensure All Registers Are Properly Reset:**
+   - Double-check that the `reset` signal properly initializes all relevant registers, including `state`, `message`, `done`, and any other state-related registers.
+
+2. **Correct State Transition and Output Logic:**
+   - Implement a separate always block for state transitions to ensure clear separation between state update logic and output logic.
+   - Ensure the `done` signal is correctly triggered only after successfully capturing all three bytes.
+
+3. **Refine Message Construction:**
+   - Adjust the logic to ensure that bytes are captured in the correct order and stored in the `message` register.
+
+4. **Ensure Output Consistency:**
+   - Make sure that `out_bytes` is assigned the correct value when `done` is asserted.
+
+### Revised Code with Proposed Fixes:
+Let's update the code to address these potential issues.
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+// State declarations
+parameter IDLE  = 2'b00;
+parameter BYTE1 = 2'b01;
+parameter BYTE2 = 2'b10;
+parameter DONE  = 2'b11;
+
+// Register declarations for state and message handling
+reg [1:0] state, next_state;
+reg [23:0] message;
+
+// State transition logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        // Reset logic: Initialize state and message
+        state <= IDLE;
+        message <= 24'b0;
+        done <= 0;
+    end else begin
+        // Update state
+        state <= next_state;
+    end
+end
+
+// Next state logic and message construction
+always @(posedge clk) begin
+    case (state)
+        IDLE: begin
+            if (in[3] == 1) begin
+                next_state <= BYTE1;
+                message[23:16] <= in; // Capture first byte
+            end else begin
+                next_state <= IDLE;
+            end
+            done <= 0;
+        end
+        
+        BYTE1: begin
+            next_state <= BYTE2;
+            message[15:8] <= in; // Capture second byte
+            done <= 0;
+        end
+        
+        BYTE2: begin
+            next_state <= DONE;
+            message[7:0] <= in; // Capture third byte
+            done <= 0;
+        end
+        
+        DONE: begin
+            done <= 1; // Assert done signal
+            out_bytes <= message; // Output the constructed message
+            next_state <= IDLE; // Return to IDLE for next message
+        end
+        
+        default: begin
+            next_state <= IDLE;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Key Changes:
+- **Reset Logic:** Confirmed initialization of all relevant registers on reset.
+- **State Transition Logic:** Refined to ensure correct transitions and byte capturing.
+- **Output Logic:** Adjusted to ensure `done` and `out_bytes` are asserted correctly.
+
+After implementing these changes, simulate the module again to verify the functionality and correctness.

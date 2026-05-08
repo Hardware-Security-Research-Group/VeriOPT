@@ -1,0 +1,87 @@
+The error message indicates that the testbench is attempting to access an internal array `coeffs` within the DUT directly. This is not possible in Verilog, as internal variables of a module cannot be accessed directly from outside the module.
+
+### Analysis and Suggestions
+
+1. **Direct Access to Internal Variables:**
+   - The testbench is trying to directly set the `coeffs` array within the DUT, which is not allowed. Instead, coefficients need to be loaded through the interface provided by the module.
+
+2. **Suggested Fixes:**
+   - **Use the Existing Coefficient Load Interface:** 
+     - The `fp_highpass_fir` module already includes a mechanism to load coefficients via the `coeff_in`, `coeff_index`, and `coeff_wr_en` signals. This interface should be utilized to load the coefficients from the testbench.
+
+3. **Modification to the Testbench:**
+   - Update the testbench to drive the `coeff_in`, `coeff_index`, and `coeff_wr_en` signals to load coefficients into the DUT at the start of the simulation.
+
+### Code Modifications
+
+#### Modify the Testbench to Use the Coefficient Load Interface
+
+Update the testbench to load coefficients through the new interface:
+
+```verilog
+initial begin
+    // Reset and initialize
+    rst = 1;
+    valid_in = 0;
+    data_in = 0;
+    #20 rst = 0;
+    
+    // Load taps into DUT using the coefficient load interface
+    for (j = 0; j < TAP_CNT; j = j + 1) begin
+        @(posedge clk);
+        // Drive the new coefficient load interface signals
+        dut.coeff_wr_en = 1;
+        dut.coeff_index = j;
+        dut.coeff_in = coeffs[j];
+    end
+    @(posedge clk);
+    // Disable coefficient writing after loading
+    dut.coeff_wr_en = 0;
+    
+    // Read stimuli
+    infile = $fopen("inputs/stimuli.json","r");
+    if (infile == 0) begin $display("[FAIL] No stimuli"); $finish; end
+    idx = 0;
+    while (!$feof(infile)) begin
+        code = $fscanf(infile, "%h", samples[idx]);
+        if (code == 1) idx = idx + 1;
+        else            code = $fgetc(infile);
+    end
+    $fclose(infile);
+    N = idx;
+
+    // Open output
+    outfile = $fopen("outputs/dut_output.json","w");
+    $fwrite(outfile, "[\n");
+
+    // Drive & capture
+    for (idx = 0; idx < N; idx = idx + 1) begin
+        @(posedge clk);
+        valid_in = 1; data_in = samples[idx];
+        if (valid_out) begin
+            $fwrite(outfile, "  \"%h\"", data_out);
+            if (idx < N-1) $fwrite(outfile, ",\n");
+        end
+    end
+
+    // Flush
+    @(posedge clk);
+    valid_in = 0;
+    for (idx = 0; idx < TAP_CNT; idx = idx + 1) begin
+        @(posedge clk);
+        if (valid_out) begin
+            $fwrite(outfile, "  \"%h\"", data_out);
+            if (idx < TAP_CNT-1) $fwrite(outfile, ",\n");
+            else                 $fwrite(outfile, "\n");
+        end
+    end
+
+    // Finish
+    $fwrite(outfile, "]\n");
+    $fclose(outfile);
+    $display("[PASS] Highpass FIR test complete");
+    $finish;
+end
+```
+
+By implementing these changes, you will load coefficients into the `fp_highpass_fir` module using the provided interface, resolving the error related to direct access of internal variables.

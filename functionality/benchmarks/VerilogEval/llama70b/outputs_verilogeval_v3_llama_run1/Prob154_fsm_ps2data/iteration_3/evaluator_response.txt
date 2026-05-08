@@ -1,0 +1,73 @@
+The errors indicate that there are mismatches between the `out_bytes` and `done` outputs of the `TopModule` and the `RefModule`. The mismatches occur at time 210 and continue throughout the simulation.
+
+To fix these errors, we need to examine the logic of the `TopModule` and compare it with the `RefModule`. The `TopModule` is supposed to implement a finite state machine (FSM) that detects the start of a message in a byte stream. The FSM has four states: `IDLE`, `BYTE1`, `BYTE2`, and `BYTE3`. The `done` signal is asserted when the FSM is in the `BYTE3` state.
+
+Upon reviewing the code, I notice that the `done` signal is being reset when the FSM transitions from the `BYTE3` state to the `IDLE` state. However, the `out_bytes` signal is not being updated correctly.
+
+The issue seems to be with the way the `out_bytes` signal is being updated. The `out_bytes` signal is being updated in the `always` block, but it is not being updated correctly.
+
+To fix this, we need to update the `out_bytes` signal correctly. We can do this by updating the `out_bytes` signal in the `always` block, based on the current state of the FSM.
+
+Here is the corrected code:
+
+```verilog
+// ...
+
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= IDLE;
+        out_bytes_reg <= 24'd0;
+        done_reg <= 1'b0;
+    end else begin
+        // Implement the FSM logic
+        case (state)
+            IDLE: begin
+                // If in[3]=1, transition to BYTE1 state
+                if (in[3] == 1'b1) begin
+                    next_state <= BYTE1;
+                    // Store the current byte in out_bytes[23:16]
+                    out_bytes_reg <= {in, 16'd0};
+                end else begin
+                    next_state <= IDLE;
+                end
+            end
+            BYTE1: begin
+                // Transition to BYTE2 state
+                next_state <= BYTE2;
+                // Store the current byte in out_bytes[15:8]
+                out_bytes_reg <= {out_bytes_reg[23:8], in};
+            end
+            BYTE2: begin
+                // Transition to BYTE3 state
+                next_state <= BYTE3;
+                // Store the current byte in out_bytes[7:0]
+                out_bytes_reg <= {out_bytes_reg[23:8], in};
+            end
+            BYTE3: begin
+                // Assert done signal when the FSM is in the BYTE3 state
+                done_reg <= 1'b1;
+                // Transition to IDLE state
+                next_state <= IDLE;
+            end
+        endcase
+        state <= next_state;
+        // Reset done signal when transitioning from BYTE3 to IDLE
+        if (state == BYTE3 && next_state == IDLE) begin
+            done_reg <= 1'b0; // Reset done signal
+        end
+    end
+end
+
+// Update out_bytes signal
+always @(posedge clk) begin
+    if (done_reg) begin
+        out_bytes <= out_bytes_reg;
+    end else begin
+        out_bytes <= 24'd0;
+    end
+end
+
+// ...
+```
+
+With this fix, the `out_bytes` signal should be updated correctly, and the mismatches between the `TopModule` and `RefModule` should be resolved.

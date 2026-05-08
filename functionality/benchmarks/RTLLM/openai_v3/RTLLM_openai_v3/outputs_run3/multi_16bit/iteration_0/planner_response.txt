@@ -1,0 +1,113 @@
+To implement the unsigned 16-bit multiplier, we need to follow a structured approach. Here’s how we can plan the implementation in steps:
+
+### Parameters and Registers:
+1. **Registers**:
+   - `areg`: 16-bit register to store the multiplicand (ain).
+   - `breg`: 16-bit register to store the multiplier (bin).
+   - `yout_r`: 32-bit register to store the intermediate and final product.
+   - `i`: Register to serve as a shift counter.
+   - `done_r`: Register to signal the completion of the multiplication.
+
+2. **Control Signals**:
+   - `clk`: Clock signal.
+   - `rst_n`: Active-low reset signal.
+   - `start`: Signal to initiate the multiplication.
+   - `done`: Output flag for completion.
+
+### Implementation Steps:
+
+#### Step 1: Module Declaration
+- Declare the module `multi_16bit` with the specified input and output ports.
+
+#### Step 2: Register Initialization
+- Create always blocks sensitive to `posedge clk` and `negedge rst_n` to handle synchronous operations and asynchronous reset.
+  
+#### Step 3: Data Bit Control
+- On `negedge rst_n`, reset the shift counter `i` to 0.
+- On `posedge clk`, if `start` is active and `i` is less than 17, increment `i`.
+- If `start` is inactive, reset `i` to 0.
+
+#### Step 4: Multiplication Completion Flag
+- On `negedge rst_n`, reset `done_r` to 0.
+- On `posedge clk`, set `done_r` to 1 when `i` equals 16.
+- Reset `done_r` to 0 when `i` equals 17.
+
+#### Step 5: Shift and Accumulate Operation
+- On `negedge rst_n`, reset `areg`, `breg`, and `yout_r` to 0.
+- On `posedge clk`, if `start` is active:
+  - When `i` equals 0, load `ain` into `areg` and `bin` into `breg`.
+  - For `i` greater than 0 and less than 17, if the `(i-1)`th bit of `areg` is high, accumulate the shifted `breg` value into `yout_r`.
+
+#### Step 6: Output Assignment
+- Continuously assign `yout` the value of `yout_r`.
+- Assign `done` the value of `done_r`.
+
+### Complete Verilog Code:
+```verilog
+module multi_16bit (
+    input clk,
+    input rst_n,
+    input start,
+    input [15:0] ain,
+    input [15:0] bin,
+    output reg [31:0] yout,
+    output reg done
+);
+
+    reg [15:0] areg, breg;
+    reg [31:0] yout_r;
+    reg [4:0] i; // 5-bit counter to handle up to 17
+    reg done_r;
+
+    // Shift Counter and Control Logic
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+            i <= 5'd0;
+        else if (start && i < 5'd17)
+            i <= i + 5'd1;
+        else if (!start)
+            i <= 5'd0;
+    end
+
+    // Multiplication Completion Flag
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+            done_r <= 1'b0;
+        else if (i == 5'd16)
+            done_r <= 1'b1;
+        else if (i == 5'd17)
+            done_r <= 1'b0;
+    end
+
+    // Shift and Accumulate Operation
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            areg <= 16'd0;
+            breg <= 16'd0;
+            yout_r <= 32'd0;
+        end else if (start) begin
+            if (i == 5'd0) begin
+                areg <= ain;
+                breg <= bin;
+            end else if (i > 5'd0 && i < 5'd17) begin
+                if (areg[i-1])
+                    yout_r <= yout_r + (breg << (i-1));
+            end
+        end
+    end
+
+    // Output Assignment
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            yout <= 32'd0;
+            done <= 1'b0;
+        end else begin
+            yout <= yout_r;
+            done <= done_r;
+        end
+    end
+
+endmodule
+```
+
+This code efficiently implements the unsigned 16-bit multiplier based on shift and accumulate operations, following the specified control signals and parameters.

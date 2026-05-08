@@ -1,0 +1,109 @@
+The error report indicates that there are still significant mismatches for both outputs `p` and `q`, with the first mismatch for `p` occurring at 95 ps and for `q` at 120 ps. This suggests that the current state machine logic is not fully aligned with the intended behavior from the waveform.
+
+### Evaluation and Suggestions for Fixes
+
+1. **Detailed Waveform Analysis:**
+   - We need to conduct a more detailed analysis of the simulation waveform to identify specific patterns or conditions that were previously missed. Focus on the exact timing and conditions under which `p` and `q` should toggle.
+
+2. **State Machine Adjustment:**
+   - The transitions between states might not fully capture the necessary sequence of events for `p` and `q`. Adjustments to the state machine logic could be necessary to better match the expected behavior.
+
+3. **Timing and Synchronization:**
+   - Consider if there are timing or synchronization issues that could be causing the mismatches, ensuring that all state transitions and output updates occur at the correct times.
+
+### Proposed Fixes
+
+- **Refine State Transition Logic:**
+  - Adjust the conditions for state transitions to more accurately reflect the behavior seen in the simulation waveform.
+
+- **Implement Additional States if Necessary:**
+  - Consider whether additional states or conditions are needed to fully capture the behavior of `p` and `q`.
+
+- **Edge Detection for `a`:**
+  - Use edge detection for `a` to ensure transitions in `p` and `q` are correctly synchronized with the changes in `a`.
+
+Here's a refined approach to address these issues:
+
+```verilog
+module TopModule (
+    input clock,
+    input a,
+    output reg p,
+    output reg q
+);
+
+// Internal register for edge detection
+reg a_prev;
+
+// State encoding for FSM
+typedef enum reg [1:0] {
+    STATE_IDLE = 2'b00,     // Initial state
+    STATE_P_ACTIVE = 2'b01, // State when `p` should be active
+    STATE_Q_ACTIVE = 2'b10  // State when `q` should be active
+} state_t;
+
+// Current state register
+state_t current_state;
+
+// Initial reset logic
+initial begin
+    current_state = STATE_IDLE;
+    p = 0;
+    q = 0;
+    a_prev = 0;
+end
+
+// State transition logic with edge detection
+always @(posedge clock) begin
+    a_prev <= a; // Update previous state of `a`
+    
+    case (current_state)
+        STATE_IDLE: begin
+            // Transition from IDLE to P_ACTIVE on rising edge of `a`
+            if (a_prev == 0 && a == 1) begin
+                current_state <= STATE_P_ACTIVE;
+            end
+        end
+        STATE_P_ACTIVE: begin
+            // Transition to Q_ACTIVE on falling edge of `a`
+            if (a_prev == 1 && a == 0) begin
+                current_state <= STATE_Q_ACTIVE;
+            end
+        end
+        STATE_Q_ACTIVE: begin
+            // Transition back to IDLE on rising edge of `a`
+            if (a_prev == 0 && a == 1) begin
+                current_state <= STATE_IDLE;
+            end
+        end
+    endcase
+end
+
+// Output logic based on current state
+always @(posedge clock) begin
+    case (current_state)
+        STATE_IDLE: begin
+            p <= 0;
+            q <= 0;
+        end
+        STATE_P_ACTIVE: begin
+            p <= 1;
+            q <= 0;
+        end
+        STATE_Q_ACTIVE: begin
+            p <= 0;
+            q <= 1;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Summary of Implemented Fixes
+
+- **Edge Detection Logic:** Added logic to detect rising and falling edges of `a` to correctly toggle `p` and `q`.
+- **State Transition Logic:** Refined conditions to ensure proper transitions based on edge detection.
+- **Output Logic:** Further aligned the output logic with the expected state transitions.
+
+This refined approach requires testing to verify its correctness against the testbench. Further adjustments may be necessary based on the results.

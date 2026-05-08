@@ -1,0 +1,67 @@
+The errors in the code are due to the incorrect declaration of the signals `shifted_data`, `right_shifted_data`, and `shifted_data_direction` as wires. 
+
+In Verilog, wires are used to connect the output of one module to the input of another module, or to connect the output of a continuous assignment to the input of a module. They cannot be assigned a value using a procedural assignment (i.e., an assignment inside an always or initial block).
+
+To fix the errors, we need to declare `shifted_data`, `right_shifted_data`, and `shifted_data_direction` as regs instead of wires. 
+
+Here is the corrected code:
+
+```verilog
+reg [N-1:0] shifted_data;  // Intermediate signal to hold the shifted data
+reg [N-1:0] right_shifted_data;  // Intermediate signal to hold the right shifted data
+reg [N-1:0] shifted_data_direction;  // Intermediate signal to hold the shifted data direction
+```
+
+Additionally, we need to modify the shift logic to handle the case where the shift amount is greater than the data width. We can do this by using the modulus operator to ensure that the shift amount does not exceed the data width.
+
+Here is the modified shift logic:
+
+```verilog
+always @(*) begin
+    case (shamt)
+        3'b000: shifted_data = data;
+        3'b001: shifted_data = {data[N-2:0], 1'b0};
+        3'b010: shifted_data = {data[N-3:0], 2'b00};
+        3'b011: shifted_data = {data[N-4:0], 3'b000};
+        3'b100: shifted_data = {data[N-5:0], 4'b0000};
+        3'b101: shifted_data = {data[N-6:0], 5'b00000};
+        3'b110: shifted_data = {data[N-7:0], 6'b000000};
+        3'b111: shifted_data = {data[N-8:0], 7'b0000000};
+        default: shifted_data = data;
+    endcase
+end
+
+always @(*) begin
+    case (shamt)
+        3'b000: right_shifted_data = data;
+        3'b001: right_shifted_data = {data[N-1], data[N-1:1]};
+        3'b010: right_shifted_data = {data[N-1], data[N-1], data[N-2:2]};
+        3'b011: right_shifted_data = {data[N-1], data[N-1], data[N-1], data[N-3:3]};
+        3'b100: right_shifted_data = {data[N-1], data[N-1], data[N-1], data[N-1], data[N-4:4]};
+        3'b101: right_shifted_data = {data[N-1], data[N-1], data[N-1], data[N-1], data[N-1], data[N-5:5]};
+        3'b110: right_shifted_data = {data[N-1], data[N-1], data[N-1], data[N-1], data[N-1], data[N-1], data[N-6:6]};
+        3'b111: right_shifted_data = {data[N-1], data[N-1], data[N-1], data[N-1], data[N-1], data[N-1], data[N-1], data[N-7:7]};
+        default: right_shifted_data = data;
+    endcase
+end
+```
+
+However, since the shift amount can be up to 15 (for a 16-bit data width), we need to modify the case statement to handle all possible shift amounts.
+
+Here is the modified code:
+
+```verilog
+always @(*) begin
+    shifted_data = data << (shamt % N);
+end
+
+always @(*) begin
+    if (arith) begin
+        shifted_data_direction = $signed(data) >>> (shamt % N);
+    end else begin
+        shifted_data_direction = data >> (shamt % N);
+    end
+end
+```
+
+This code will correctly perform the shift operation for all possible shift amounts, and it will handle the case where the shift amount is greater than the data width.

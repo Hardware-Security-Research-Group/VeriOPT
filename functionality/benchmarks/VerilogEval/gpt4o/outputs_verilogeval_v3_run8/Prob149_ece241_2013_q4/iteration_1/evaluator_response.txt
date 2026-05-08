@@ -1,0 +1,130 @@
+The testbench results indicate several issues with the implemented `TopModule`:
+
+1. **Synchronous Reset Issue:**
+   - The error message indicates that the reset should be synchronous, but the current implementation seems to be treating it as asynchronous. This needs to be corrected by ensuring that the reset logic is applied only on the rising edge of the clock.
+
+2. **Output Mismatches:**
+   - The outputs `fr2`, `fr1`, `fr0`, and `dfr` have mismatches, indicating that the logic of the state machine may not be correctly implemented or not following the expected behavior as per the problem statement.
+
+### Suggested Fixes:
+
+1. **Synchronous Reset:**
+   - Modify the reset logic to ensure it is synchronous. The reset condition should be checked within the `always` block and should only affect the state and outputs on the rising edge of the clock.
+
+2. **State Transition and Output Logic:**
+   - Re-evaluate the state transition conditions and ensure they are correctly implemented. The current logic for state transitions and output assignments might not be accurately reflecting the intended behavior.
+   - Ensure that the `dfr` logic is correctly implemented to reflect changes based on the rising or falling water levels.
+
+3. **Detailed Review of Outputs:**
+   - Verify the output assignments in each state to ensure they match the expected outputs based on the sensor inputs and previous state.
+
+### Implementation of Fixes:
+
+Let me provide you with the updated Verilog code with these fixes:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [2:0] s,
+    output reg fr2,
+    output reg fr1,
+    output reg fr0,
+    output reg dfr
+);
+
+// States definition
+parameter STATE_ABOVE_S2 = 2'b00;
+parameter STATE_BETWEEN_S2_S1 = 2'b01;
+parameter STATE_BETWEEN_S1_S0 = 2'b10;
+parameter STATE_BELOW_S0 = 2'b11;
+
+// Registers for state tracking
+reg [1:0] current_state;
+reg [1:0] previous_state;
+
+// Synchronous reset and state machine implementation
+always @(posedge clk) begin
+    if (reset) begin
+        // On reset, set state to STATE_BELOW_S0 and assert all outputs
+        current_state <= STATE_BELOW_S0;
+        fr2 <= 1'b1;
+        fr1 <= 1'b1;
+        fr0 <= 1'b1;
+        dfr <= 1'b1;
+    end else begin
+        // State transitions based on sensor inputs
+        case (current_state)
+            STATE_ABOVE_S2: begin
+                if (s == 3'b111) begin
+                    fr2 <= 1'b0;
+                    fr1 <= 1'b0;
+                    fr0 <= 1'b0;
+                    dfr <= 1'b0;
+                end else if (s == 3'b011) begin
+                    current_state <= STATE_BETWEEN_S2_S1;
+                end else if (s == 3'b001) begin
+                    current_state <= STATE_BETWEEN_S1_S0;
+                end else begin
+                    current_state <= STATE_BELOW_S0;
+                end
+            end
+
+            STATE_BETWEEN_S2_S1: begin
+                fr2 <= 1'b0;
+                fr1 <= 1'b0;
+                fr0 <= 1'b1;
+                dfr <= (previous_state == STATE_BELOW_S0) ? 1'b1 : 1'b0;
+                if (s == 3'b111) begin
+                    current_state <= STATE_ABOVE_S2;
+                end else if (s == 3'b011) begin
+                    current_state <= STATE_BETWEEN_S2_S1;
+                end else if (s == 3'b001) begin
+                    current_state <= STATE_BETWEEN_S1_S0;
+                end else begin
+                    current_state <= STATE_BELOW_S0;
+                end
+            end
+
+            STATE_BETWEEN_S1_S0: begin
+                fr2 <= 1'b0;
+                fr1 <= 1'b1;
+                fr0 <= 1'b1;
+                dfr <= (previous_state == STATE_BELOW_S0) ? 1'b1 : 1'b0;
+                if (s == 3'b111) begin
+                    current_state <= STATE_ABOVE_S2;
+                end else if (s == 3'b011) begin
+                    current_state <= STATE_BETWEEN_S2_S1;
+                end else if (s == 3'b001) begin
+                    current_state <= STATE_BETWEEN_S1_S0;
+                end else begin
+                    current_state <= STATE_BELOW_S0;
+                end
+            end
+
+            STATE_BELOW_S0: begin
+                fr2 <= 1'b1;
+                fr1 <= 1'b1;
+                fr0 <= 1'b1;
+                dfr <= 1'b1;
+                if (s == 3'b111) begin
+                    current_state <= STATE_ABOVE_S2;
+                end else if (s == 3'b011) begin
+                    current_state <= STATE_BETWEEN_S2_S1;
+                end else if (s == 3'b001) begin
+                    current_state <= STATE_BETWEEN_S1_S0;
+                end else begin
+                    current_state <= STATE_BELOW_S0;
+                end
+            end
+        endcase
+    end
+
+    // Update the previous state
+    previous_state <= current_state;
+end
+
+endmodule
+```
+
+The above code includes the synchronous reset fix by checking the reset condition inside the `always @(posedge clk)` block. Ensure that the state transitions and outputs match the intended logic based on the water level and sensor inputs.

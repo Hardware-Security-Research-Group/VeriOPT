@@ -1,0 +1,64 @@
+### Evaluation of Errors
+
+The test results indicate that the serial output is still not matching the expected results. The failed cases suggest that the data is not being shifted correctly or the output is not being updated as expected.
+
+### Analysis
+
+1. **Shift Operation:**
+   - The shift operation is currently implemented as a left shift but should be a right shift to maintain the correct order for MSB-first output.
+   - The current approach incorrectly assigns `shift_reg <= {shift_reg[6:0], 1'b0};`, which shifts left. For MSB-first output, the shift should be right.
+
+2. **Serial Output Timing:**
+   - The serial output `sout` is updated in a separate always block but should be updated simultaneously with the shift operation to ensure correct timing.
+
+### Suggested Fixes
+
+1. **Correct the Shift Direction:**
+   - Change the shift direction to right to ensure the MSB is output first.
+   - Update `shift_reg` as `shift_reg <= {1'b0, shift_reg[7:1]};` to perform the correct right shift.
+
+2. **Combine Shift and Output Logic:**
+   - Move the `sout` assignment inside the same always block that performs the shift operation to ensure it captures the shifted data correctly.
+
+Here's the revised code with these changes:
+
+```verilog
+module piso_8bit(
+    input clk,           // Clock input
+    input rst,           // Synchronous reset (active high)
+    input load,          // Load enable signal (active high)
+    input [7:0] pin,     // Parallel input
+    output reg sout      // Serial output
+);
+
+    // Step 2: Register Declaration
+    reg [7:0] shift_reg; // 8-bit register for shift operations
+
+    // Step 3, 4, 5: Synchronous Reset, Parallel Load, and Serial Shift Logic
+    always @(posedge clk) begin
+        // Synchronous reset logic
+        if (rst) begin
+            // Step 3: Clear the shift register on reset
+            shift_reg <= 8'b0;
+            sout <= 1'b0;
+        end
+        else if (load) begin
+            // Step 4: Load parallel input into the shift register
+            shift_reg <= pin;
+        end
+        else begin
+            // Step 5: Shift the register contents to the right (MSB first)
+            // Fix: Shift right to output MSB first
+            sout <= shift_reg[7]; // Assign MSB to sout before shifting
+            shift_reg <= {1'b0, shift_reg[7:1]};
+        end
+    end
+
+endmodule
+```
+
+### Key Modifications
+- **Shift Direction:** Corrected to right shift by updating `shift_reg <= {1'b0, shift_reg[7:1]}`.
+- **Output Timing:** `sout` is now assigned the MSB from `shift_reg` before shifting, ensuring correct data output order.
+
+These changes should address the issues observed in the test results and align the module's behavior with the expected output from the testbench.

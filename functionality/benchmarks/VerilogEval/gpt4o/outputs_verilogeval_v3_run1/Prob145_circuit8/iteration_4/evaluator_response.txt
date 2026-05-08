@@ -1,0 +1,94 @@
+The testbench results indicate that there are still significant mismatches for both outputs `p` and `q`. The first mismatch for `p` occurs at `90ps`, and for `q` at `240ps`, suggesting that the logic does not fully align with the expected behavior. Let's analyze the errors and propose necessary fixes.
+
+### Error Analysis:
+
+1. **Output `p`:**
+   - The first mismatch occurs at `90ps`, which suggests that the conditions under which `p` is set or reset are not correctly implemented.
+   - The state machine logic may not be correctly capturing the transitions needed to match the waveform.
+
+2. **Output `q`:**
+   - The first mismatch occurs at `240ps`, indicating that `q` is not being set or reset correctly in response to `p` and `clock`.
+
+### Proposed Fixes:
+
+There might be issues with how the state transitions are being managed or the conditions under which `p` and `q` are set/reset. 
+
+#### Fix for `p`:
+- **Review State Machine Logic**: Ensure that the state transitions are implemented correctly to reflect the appropriate conditions for setting and resetting `p`.
+
+#### Fix for `q`:
+- **Synchronization with `p`**: Ensure that `q` correctly follows the transitions of `p` at the appropriate `clock` edges. `q` should be set when `p` is active and reset otherwise.
+
+### Revised Implementation Strategy:
+
+1. **Refine the State Machine for `p`:**
+   - Ensure that the state machine transitions are correctly triggered by the input `a` and `clock`.
+   
+2. **Improve Logic for `q`:**
+   - Ensure that `q` is synchronized with the transitions of `p` and follows the intended behavior according to the waveform.
+
+### Revised Code Implementation:
+
+Let's adjust the code based on the above analysis:
+
+```verilog
+module TopModule (
+    input wire clock,
+    input wire a,
+    output reg p,
+    output reg q
+);
+
+// Internal state to detect edge of 'a'
+reg a_prev;
+
+// State register for managing p and q
+reg state;
+
+// State Definitions
+localparam IDLE = 1'b0, ACTIVE = 1'b1;
+
+// Initial block for setting initial states
+initial begin
+    p = 0;
+    q = 0;
+    a_prev = 0;
+    state = IDLE;
+end
+
+// Always block for detecting edge of 'a' and setting 'p'
+always @(posedge clock) begin
+    a_prev <= a;  // Store the previous state of 'a' for edge detection
+
+    case (state)
+        IDLE: begin
+            if (a && !a_prev) begin
+                p <= 1; // Set 'p' to 1 on rising edge of 'a'
+                state <= ACTIVE;
+            end else begin
+                p <= 0; // Ensure 'p' is reset when not active
+            end
+        end
+        ACTIVE: begin
+            if (!a && a_prev) begin
+                p <= 0; // Reset 'p' when 'a' falls
+                state <= IDLE;
+            end
+        end
+    endcase
+end
+
+// Always block for setting 'q' based on 'p'
+always @(negedge clock) begin
+    if (p) begin
+        q <= 1; // Set 'q' when 'p' is set at the falling edge
+    end else begin
+        q <= 0; // Reset 'q' when 'p' is not active
+    end
+end
+
+endmodule
+```
+
+### Conclusion:
+The revised code aims to address the identified issues by refining the state machine logic and ensuring `q` is synchronized with `p`. Further testing is needed to ensure the correctness of these changes. Adjustments to the logic may still be required based on additional test results.

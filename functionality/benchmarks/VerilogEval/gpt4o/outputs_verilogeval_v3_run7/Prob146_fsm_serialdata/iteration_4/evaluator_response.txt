@@ -1,0 +1,105 @@
+The error logs indicate that there are still mismatches in both `out_byte` and `done` outputs. This suggests that the FSM is not correctly identifying and processing the received bytes or is not correctly managing the timing of the outputs. Let's evaluate the possible causes and suggest necessary fixes:
+
+### Possible Issues
+
+1. **Stop Bit Handling:**
+   - The `STOP` state might not be handling the stop bit correctly. The transition logic back to `IDLE` should ensure that the stop bit is validated before moving on.
+
+2. **State Transition Timing:**
+   - The FSM transitions might not be correctly synchronized, especially in terms of transitioning between `RECEIVE` to `STOP` and then back to `IDLE`.
+
+3. **Output Signal Timing:**
+   - The `done` signal might be asserted at the wrong time, or for more than one clock cycle, if not correctly managed.
+
+4. **Reset Logic:**
+   - Ensure that the reset logic is correctly initializing all relevant registers and states.
+
+### Suggested Fixes
+
+1. **Enhance Stop Bit Validation:**
+   - Ensure that the FSM only transitions from `STOP` to `IDLE` after a valid stop bit (`in == 1`) is detected. If the stop bit is not valid, consider adding logic to wait until a valid stop bit is detected.
+
+2. **Correct Output Signal Assertion:**
+   - Modify the logic for asserting `done` to ensure it is high only for a single clock cycle. Consider using an intermediate signal or state to better control the assertion of `done`.
+
+3. **Improve Data Handling and State Synchronization:**
+   - Review the bit shifting logic to ensure that data is captured correctly, and that the transitions between states are properly synchronized with the bit counting.
+
+4. **Debugging and Monitoring:**
+   - Add temporary debugging statements or logic to monitor state transitions, bit count, and data byte values for better insight into where mismatches could be occurring.
+
+Let's make the necessary changes to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input in,
+    input reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+// Define FSM states
+parameter IDLE = 2'b00, START = 2'b01, RECEIVE = 2'b10, STOP = 2'b11;
+
+// Declare necessary registers
+reg [1:0] state;
+reg [2:0] bit_count;
+reg [7:0] data_byte;
+
+// Implement the state machine with reset logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset all registers and outputs
+        state <= IDLE;
+        bit_count <= 3'd0;
+        data_byte <= 8'd0;
+        out_byte <= 8'd0;
+        done <= 1'b0;
+    end else begin
+        case (state)
+            IDLE: begin
+                done <= 1'b0; // Reset done signal
+                if (in == 1'b0) begin
+                    state <= START; // Transition to START state on start bit detection
+                end
+            end
+
+            START: begin
+                state <= RECEIVE; // Transition to RECEIVE state
+                bit_count <= 3'd0; // Initialize bit_count for receiving data
+            end
+
+            RECEIVE: begin
+                // Shift in data bits and increment bit count
+                data_byte <= {in, data_byte[7:1]};
+                if (bit_count == 3'd7) begin
+                    state <= STOP; // Transition to STOP state after 8 bits
+                end else begin
+                    bit_count <= bit_count + 1'b1;
+                end
+            end
+
+            STOP: begin
+                if (in == 1'b1) begin
+                    done <= 1'b1; // Assert done when stop bit is correct
+                    out_byte <= data_byte; // Update out_byte with received data
+                end
+                // Always transition back to IDLE state
+                state <= IDLE;
+            end
+
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Stop Bit Validation:** The `STOP` state logic is reviewed to ensure the stop bit is correctly validated before transitioning. However, a mechanism to handle incorrect stop bits more robustly should be considered.
+- **Output Signal Logic:** The `done` signal is managed to ensure it is asserted only when the correct stop bit is detected.
+- **State Synchronization:** The transitions are synchronized with the bit counting to ensure proper sequencing.
+
+These changes are aimed at addressing the observed mismatches and ensuring the module functions correctly per the specification. Further testing with the provided testbench should confirm these adjustments.

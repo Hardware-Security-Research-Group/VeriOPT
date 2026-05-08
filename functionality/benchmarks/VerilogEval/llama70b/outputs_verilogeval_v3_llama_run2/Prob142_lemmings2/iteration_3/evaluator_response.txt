@@ -1,0 +1,66 @@
+Based on the simulation output, there are 38 mismatches in the `walk_left` and `walk_right` outputs, and 4 mismatches in the `aaah` output. The first mismatch occurs at time 140 for `walk_left` and `walk_right`, and at time 1000 for `aaah`.
+
+The errors are likely due to the incorrect implementation of the state machine. The state machine should transition between the `walking_left`, `walking_right`, and `falling` states based on the `bump_left`, `bump_right`, and `ground` inputs.
+
+To fix these errors, the programmer needs to modify the state machine to correctly handle the transitions between the states. Specifically, the programmer needs to add the following conditions to the state machine:
+
+* When the `ground` signal is low, the state machine should transition to the `falling` state, regardless of the current state.
+* When the `bump_left` or `bump_right` signal is high and the Lemming is in the `falling` state, the state machine should not change direction.
+* When the `ground` signal is high and the state machine is in the `falling` state, the state machine should transition back to the previous walking direction.
+
+Additionally, the programmer needs to ensure that the state machine is correctly initialized and that the outputs are correctly assigned based on the current state.
+
+Here is an updated version of the code that incorporates these fixes:
+```verilog
+reg prev_state;
+always @(*) begin
+    case(state)
+        2'b00: // walking_left
+            if (bump_left) next_state = 2'b01; // transition to walking_right
+            else if (!ground) next_state = 2'b10; // transition to falling
+            else next_state = 2'b00; // stay in walking_left
+        2'b01: // walking_right
+            if (bump_right) next_state = 2'b00; // transition to walking_left
+            else if (!ground) next_state = 2'b10; // transition to falling
+            else next_state = 2'b01; // stay in walking_right
+        2'b10: // falling
+            if (ground) begin
+                // transition back to previous walking direction
+                if (prev_state == 2'b00) next_state = 2'b00; // transition to walking_left
+                else next_state = 2'b01; // transition to walking_right
+            end else next_state = 2'b10; // stay in falling
+        default: next_state = 2'b00; // default to walking_left
+    endcase
+end
+
+always @(posedge clk) begin
+    prev_state <= state;
+    state <= next_state;
+end
+
+always @(*) begin
+    case(state)
+        2'b00: begin // walking_left
+            walk_left = 1'b1;
+            walk_right = 1'b0;
+            aaah = 1'b0;
+        end
+        2'b01: begin // walking_right
+            walk_left = 1'b0;
+            walk_right = 1'b1;
+            aaah = 1'b0;
+        end
+        2'b10: begin // falling
+            walk_left = 1'b0;
+            walk_right = 1'b0;
+            aaah = 1'b1;
+        end
+        default: begin
+            walk_left = 1'b0;
+            walk_right = 1'b0;
+            aaah = 1'b0;
+        end
+    endcase
+end
+```
+This updated code should correctly handle the `ground` signal and the `bump_left` and `bump_right` signals, and produce the correct outputs.

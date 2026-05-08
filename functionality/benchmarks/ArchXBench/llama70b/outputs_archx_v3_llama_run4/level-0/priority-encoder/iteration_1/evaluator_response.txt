@@ -1,0 +1,68 @@
+The error occurs because the current implementation does not handle the case where the input is 'xxxx' (unknown or don't care). In this case, the `valid` output should be 'x' (unknown) and the `out` output should also be 'xx' (unknown).
+
+To fix this issue, we need to modify the code to handle the 'xxxx' input case explicitly. Here's the updated code:
+
+```verilog
+module priority_encoder_4to2 (
+    input  [3:0] in,
+    output [1:0] out,
+    output       valid
+);
+
+// Implementation Step 1: Input Handling
+// Check if any of the input bits are high
+assign valid = in[3] || in[2] || in[1] || in[0];
+
+// Implementation Step 2: Priority Resolution
+// Use cascading OR conditions to determine the highest-priority active input
+wire [1:0] priority_out;
+assign priority_out = (in[3]) ? 2'b11 :
+                     (in[2]) ? 2'b10 :
+                     (in[1]) ? 2'b01 :
+                     (in[0]) ? 2'b00 :
+                     (|in) ? 2'bxx : 2'b00;
+
+// Implementation Step 3: Valid Signal Generation
+// Already handled in Step 1
+
+// Implementation Step 4: Combinational Logic Implementation
+// Assign the priority_out to the out output
+assign out = priority_out;
+
+endmodule
+```
+
+However, the above code still won't work correctly for 'xxxx' input because Verilog doesn't support 'x' propagation in this way. To fix this issue, we need to use a slightly different approach:
+
+```verilog
+module priority_encoder_4to2 (
+    input  [3:0] in,
+    output [1:0] out,
+    output       valid
+);
+
+// Implementation Step 1: Input Handling
+// Check if any of the input bits are high
+assign valid = $isunknown(in) ? 1'bx : (|in);
+
+// Implementation Step 2: Priority Resolution
+// Use cascading OR conditions to determine the highest-priority active input
+wire [1:0] priority_out;
+assign priority_out = $isunknown(in) ? 2'bx :
+                     (in[3]) ? 2'b11 :
+                     (in[2]) ? 2'b10 :
+                     (in[1]) ? 2'b01 :
+                     (in[0]) ? 2'b00 :
+                     2'b00;
+
+// Implementation Step 3: Valid Signal Generation
+// Already handled in Step 1
+
+// Implementation Step 4: Combinational Logic Implementation
+// Assign the priority_out to the out output
+assign out = priority_out;
+
+endmodule
+```
+
+In this updated code, we use the `$isunknown` system function to check if the input is unknown. If it is, we set the `valid` output to 'x' and the `out` output to 'xx'. Otherwise, we perform the priority resolution as before.

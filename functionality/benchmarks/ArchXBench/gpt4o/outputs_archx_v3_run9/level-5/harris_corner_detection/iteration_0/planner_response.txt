@@ -1,0 +1,63 @@
+To tackle the design of the Harris Corner Detection module as specified, we will break down the problem into manageable parts, focusing on creating a pipelined architecture that efficiently processes image data in a streaming fashion. Here’s the detailed plan for implementing the `harris_corner` module:
+
+### Parameters
+- **IMG_WIDTH**: Width of the input image.
+- **IMG_HEIGHT**: Height of the input image.
+- **PIXEL_W**: Bit width of the input pixel.
+- **GRAD_W**: Bit width for gradient calculations.
+- **RESP_W**: Bit width for the response value.
+- **K_W**: Bit width for the Harris constant \( k \).
+
+### Implementation Steps
+
+**1. Module Declaration:**
+   - Define the `harris_corner` module with input and output ports as specified.
+
+**2. Stage 1: Gradient Computation (Stencil)**
+   - **Inputs:** `pixel_in`, `valid_in`
+   - **Outputs:** `I_x`, `I_y` (gradients in X and Y directions)
+   - **Substeps:**
+     - Use line buffers to store rows of the image.
+     - Implement Sobel operators for convolution to compute gradients:
+       - \( G_x = [-1, 0, +1; -2, 0, +2; -1, 0, +1] \)
+       - \( G_y = [-1, -2, -1; 0, 0, 0; +1, +2, +1] \)
+     - Accumulate results to obtain `I_x` and `I_y`.
+
+**3. Stage 2: Gaussian Smoothing and Gradient Products (Stencil)**
+   - **Inputs:** `I_x`, `I_y`
+   - **Outputs:** `I_x^2`, `I_y^2`, `I_x·I_y`
+   - **Substeps:**
+     - Compute products: `I_x^2`, `I_y^2`, `I_x·I_y`.
+     - Apply Gaussian smoothing using a 3x3 kernel to the computed products.
+
+**4. Stage 3: Harris Response Computation (Pointwise Arithmetic)**
+   - **Inputs:** Smoothed `I_x^2`, `I_y^2`, `I_x·I_y`, `k_param`
+   - **Outputs:** `R` (Harris response)
+   - **Substeps:**
+     - Compute determinant and trace of matrix \( M \):
+       - \(\text{det} = I_x^2 \cdot I_y^2 - (I_x I_y)^2\)
+       - \(\text{trace} = I_x^2 + I_y^2\)
+     - Compute Harris response \( R = \text{det} - k \cdot \text{trace}^2 \).
+
+**5. Stage 4: Thresholding (Pointwise Decision)**
+   - **Inputs:** `R`, `threshold`
+   - **Outputs:** `is_corner`, `valid_out`
+   - **Substeps:**
+     - Compare `R` with the `threshold`.
+     - Output `is_corner` as 1 if `R > threshold`, otherwise 0.
+     - Ensure `valid_out` is synchronized with `is_corner`.
+
+**6. Pipelining and Synchronization:**
+   - Ensure all stages are pipelined to maintain throughput of 1 pixel per cycle.
+   - Use control signals to manage data flow between stages, ensuring synchronization.
+
+**7. Fixed-Point Arithmetic:**
+   - Implement fixed-point arithmetic for all calculations to minimize resource usage and maintain precision.
+
+**8. Optional Output:**
+   - Provide a mechanism to output the full Harris response value `R` for debugging or analysis, if desired.
+
+**9. Testing and Validation:**
+   - Develop a testbench to verify the design under various scenarios, ensuring that the corner detection works as expected and meets performance specifications.
+
+This plan outlines a structured approach to implementing the Harris Corner Detection as a pipelined hardware design, leveraging fixed-point arithmetic and efficient resource management. Each stage is clearly defined with its inputs, outputs, and processing logic, ensuring clarity in the implementation phase.

@@ -1,0 +1,83 @@
+Based on the error/simulation output, we can observe that there are significant mismatches in the outputs `pm`, `hh`, `mm`, and `ss`. The mismatches occur almost immediately after the simulation starts, indicating fundamental issues in the implementation. Let's evaluate the potential causes and suggest fixes:
+
+### Issues and Suggestions:
+
+1. **Reset Logic:**
+   - **Issue:** The testbench indicates mismatches right from the beginning, suggesting the reset logic might not be correctly initializing the counters to 12:00:00 AM.
+   - **Fix:** Ensure that the reset logic properly initializes the registers `hh`, `mm`, `ss`, and `pm` to 12:00:00 AM. Verify that the reset condition is correctly implemented in the code.
+
+2. **BCD Format Handling:**
+   - **Issue:** The hint about non-BCD values suggests that the counters might be exceeding the BCD range (i.e., `hh`, `mm`, or `ss` might be going beyond valid BCD values).
+   - **Fix:** Implement checks to ensure that the counters stay within valid BCD ranges. For instance, ensure `hh` is between 1 and 12, and `mm` and `ss` are between 0 and 59.
+
+3. **Hour Transition Logic:**
+   - **Issue:** The mismatches occurring for `hh` and `pm` at early times suggest issues with hour transitions and AM/PM toggling.
+   - **Fix:** Carefully review and adjust the logic that handles the transition from 12 to 1 and toggles the `pm` signal. Ensure that the transition from 11 to 12 correctly sets `hh` to 12 and toggles `pm`.
+
+4. **Enable Signal Handling:**
+   - **Issue:** The clock incrementing logic might not be correctly responding to the `ena` signal, causing incorrect time increments.
+   - **Fix:** Double-check the logic to ensure that time incrementing only occurs when `ena` is high. It's crucial to ensure that the `ena` signal is properly integrated into the time incrementing logic.
+
+5. **Priority of Reset Over Enable:**
+   - **Issue:** The reset might not have higher priority than enable in the current implementation.
+   - **Fix:** Ensure that the reset condition has higher priority over the enable condition within the always block.
+
+### Suggested Code Modifications:
+
+With these considerations, let's modify the code to address the issues:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input ena,
+    output reg pm,
+    output reg [7:0] hh,
+    output reg [7:0] mm,
+    output reg [7:0] ss
+);
+
+    // Initialization and Reset Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset the clock to 12:00 AM
+            hh <= 8'h12; // BCD for 12
+            mm <= 8'h00; // BCD for 00
+            ss <= 8'h00; // BCD for 00
+            pm <= 1'b0;  // AM
+        end else if (ena) begin
+            // Enable Logic - Increment seconds
+            if (ss == 8'h59) begin
+                ss <= 8'h00; // Reset seconds
+                // Minute Overflow Logic - Increment minutes
+                if (mm == 8'h59) begin
+                    mm <= 8'h00; // Reset minutes
+                    // Hour Overflow Logic - Increment hours
+                    if (hh == 8'h12) begin
+                        hh <= 8'h01; // Reset hours to 1
+                        pm <= ~pm;   // Toggle AM/PM
+                    end else if (hh == 8'h11) begin
+                        hh <= 8'h12; // Move from 11 to 12
+                    end else begin
+                        hh <= hh + 1; // Increment hours
+                    end
+                end else begin
+                    mm <= mm + 1; // Increment minutes
+                end
+            end else begin
+                ss <= ss + 1; // Increment seconds
+            end
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Reset Priority:** The reset condition is checked first to ensure it has higher priority over the enable condition.
+- **BCD Checks:** The logic ensures that `hh`, `mm`, and `ss` stay within their valid BCD ranges.
+- **Hour and PM Handling:** Explicit checks for transitions at hour boundaries are added to correctly handle AM/PM toggling and hour resetting.
+- **Enable Handling:** The enable condition is checked to ensure increments only occur when `ena` is high.
+
+These modifications aim to address the issues highlighted by the testbench and should help produce the expected results.

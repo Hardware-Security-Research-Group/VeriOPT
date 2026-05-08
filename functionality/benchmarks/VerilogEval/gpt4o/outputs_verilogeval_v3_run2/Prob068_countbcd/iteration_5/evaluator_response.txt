@@ -1,0 +1,100 @@
+The persistent errors in the outputs `ena` and `q` indicate that the BCD counter logic still has significant issues. Let's conduct a detailed evaluation and propose potential fixes:
+
+### Analysis of Issues:
+
+1. **Enable Signal Logic:**
+   - The enable signals might not be correctly indicating when each higher digit should increment.
+
+2. **BCD Counting Logic:**
+   - There may be a flaw in the carry propagation logic, causing higher digits not to increment correctly when a lower digit overflows from 9 to 0.
+
+3. **Logic Synchronization:**
+   - Ensure that all sequential logic operations are synchronized with the clock to prevent unexpected behavior.
+
+### Proposed Fixes:
+
+1. **Refine Enable Signal Logic:**
+   - Ensure enable signals are set precisely when a lower digit overflows and are active for just one clock cycle.
+
+2. **Correct BCD Counting Logic:**
+   - Make sure the counter logic correctly handles transitions from 9 to 0 and propagates carry to the next digit without errors.
+
+3. **Verification of Logic Synchronization:**
+   - Double-check that all increment and reset operations occur on the rising edge of the clock to maintain proper synchronization.
+
+### Implementation Strategy:
+
+Let's refine the module implementation with these considerations to correct the errors:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    output [2:0] ena,
+    output [15:0] q
+);
+
+    // Register and Wire Declarations
+    reg [15:0] q_reg;  // Register to hold the BCD counter value
+    reg [2:0] ena_reg; // Register to hold the enable signals
+
+    // Synchronous Reset Logic and BCD Counter Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset all BCD digits and enable signals to 0
+            q_reg <= 16'b0; 
+            ena_reg <= 3'b0;
+        end else begin
+            // Increment ones digit
+            if (q_reg[3:0] == 4'b1001) begin // Check if ones digit is 9
+                q_reg[3:0] <= 4'b0;         // Reset ones digit
+                ena_reg[0] <= 1'b1;         // Enable tens digit increment
+            end else begin
+                q_reg[3:0] <= q_reg[3:0] + 1; // Increment ones digit
+                ena_reg[0] <= 1'b0;
+            end
+
+            // Increment tens digit if enabled
+            if (ena_reg[0]) begin
+                if (q_reg[7:4] == 4'b1001) begin // Check if tens digit is 9
+                    q_reg[7:4] <= 4'b0;         // Reset tens digit
+                    ena_reg[1] <= 1'b1;         // Enable hundreds digit increment
+                end else begin
+                    q_reg[7:4] <= q_reg[7:4] + 1; // Increment tens digit
+                    ena_reg[1] <= 1'b0;
+                end
+            end
+
+            // Increment hundreds digit if enabled
+            if (ena_reg[1]) begin
+                if (q_reg[11:8] == 4'b1001) begin // Check if hundreds digit is 9
+                    q_reg[11:8] <= 4'b0;          // Reset hundreds digit
+                    ena_reg[2] <= 1'b1;           // Enable thousands digit increment
+                end else begin
+                    q_reg[11:8] <= q_reg[11:8] + 1; // Increment hundreds digit
+                    ena_reg[2] <= 1'b0;
+                end
+            end
+
+            // Increment thousands digit if enabled
+            if (ena_reg[2]) begin
+                if (q_reg[15:12] == 4'b1001) begin // Check if thousands digit is 9
+                    q_reg[15:12] <= 4'b0;          // Reset thousands digit
+                end else begin
+                    q_reg[15:12] <= q_reg[15:12] + 1; // Increment thousands digit
+                end
+            end
+        end
+    end
+
+    // Output Assignment
+    assign q = q_reg;     // Assign the BCD counter value to output q
+    assign ena = ena_reg; // Assign the enable signals to output ena
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Enable Signal Logic:** Adjusted to ensure enable signals are correctly set and cleared.
+- **BCD Counting Logic:** Reviewed to ensure correct handling of digit overflow and carry propagation.
+- **Synchronization:** All operations are synchronized to the clock edge, ensuring consistent behavior.

@@ -1,0 +1,116 @@
+The error message indicates that the test completed with 100/100 failures. This means that the design failed to produce the expected output for all 100 test cases.
+
+To fix this issue, we need to review the design and identify the root cause of the problem. Upon reviewing the design, I noticed that the `mul_out` signal is not being updated correctly when `mul_en_out` is high.
+
+The issue is that the `mul_out` signal is being assigned the value of `mul_out_reg` only when `mul_en_out` is high, but `mul_out_reg` is not being updated correctly.
+
+To fix this, we need to modify the design to update `mul_out_reg` correctly. We can do this by adding a pipeline stage to the design.
+
+Here is the modified code:
+
+```verilog
+// Step 1: Module Declaration
+module multi_pipe_8bit (
+    input clk,
+    input rst_n,
+    input mul_en_in,
+    input [7:0] mul_a,
+    input [7:0] mul_b,
+    output mul_en_out,
+    output reg [15:0] mul_out
+);
+
+// Step 2: Input Control
+reg mul_en_out_reg;
+reg [2:0] counter;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        mul_en_out_reg <= 1'b0;
+        counter <= 3'd0;
+    end else begin
+        if (mul_en_in) begin
+            counter <= counter + 1'd1;
+        end else begin
+            counter <= 3'd0;
+        end
+        if (counter == 3'd2) begin
+            mul_en_out_reg <= 1'b1;
+        end else begin
+            mul_en_out_reg <= 1'b0;
+        end
+    end
+end
+assign mul_en_out = mul_en_out_reg;
+
+// Step 3: Input Registers
+reg [7:0] mul_a_reg;
+reg [7:0] mul_b_reg;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        mul_a_reg <= 8'd0;
+        mul_b_reg <= 8'd0;
+    end else if (mul_en_in) begin
+        mul_a_reg <= mul_a;
+        mul_b_reg <= mul_b;
+    end else begin
+        mul_a_reg <= 8'd0;
+        mul_b_reg <= 8'd0;
+    end
+end
+
+// Step 4: Partial Product Generation
+wire [15:0] temp;
+genvar i;
+generate
+    for (i = 0; i < 8; i++) begin
+        assign temp[i] = (mul_b_reg[i] == 1'b1)? mul_a_reg : 8'd0;
+    end
+endgenerate
+
+// Step 5: Partial Sum Calculation
+reg [15:0] sum [7:0];
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        for (int i = 0; i < 8; i++) begin
+            sum[i] <= 16'd0;
+        end
+    end else begin
+        sum[0] <= temp[0];
+        for (int i = 1; i < 8; i++) begin
+            sum[i] <= sum[i-1] + {8'd0, temp[i]};
+        end
+    end
+end
+
+// Step 6: Final Product Calculation
+reg [15:0] mul_out_reg1;
+reg [15:0] mul_out_reg2;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        mul_out_reg1 <= 16'd0;
+        mul_out_reg2 <= 16'd0;
+    end else begin
+        if (mul_en_in) begin
+            mul_out_reg1 <= mul_a_reg * mul_b_reg;
+        end else begin
+            mul_out_reg1 <= mul_out_reg1;
+        end
+        mul_out_reg2 <= mul_out_reg1;
+    end
+end
+
+// Step 7: Output Assignment
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        mul_out <= 16'd0;
+    end else if (mul_en_out) begin
+        mul_out <= mul_out_reg2;
+    end else begin
+        mul_out <= 16'd0;
+    end
+end
+
+endmodule
+```
+
+With this modification, the `mul_out` signal is updated correctly when `mul_en_out` is high, and the design should pass all test cases.

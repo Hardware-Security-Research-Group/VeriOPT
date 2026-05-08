@@ -1,0 +1,61 @@
+The errors are due to the fact that the `out` signal is declared as a `wire` in the testbench, but it's being assigned a value in the `check_result` task. However, upon closer inspection, I realize that the issue is not with the `check_result` task, but rather with the fact that the `out` signal is being used as if it were a `reg` in the testbench.
+
+The correct fix is to change the declaration of `out` in the testbench to `reg [1:0] out;`. However, since `out` is an output of the `priority_encoder_4to2` module, it should be declared as a `wire` in the testbench.
+
+Instead, the issue is with the testbench itself. The `priority_encoder_4to2` module is being instantiated with `out` as a `wire`, which is correct. However, the testbench is trying to assign a value to `out` using the `check_result` task, which is not necessary.
+
+To fix the errors, the testbench should be modified to only observe the `out` signal, without trying to assign a value to it. The `check_result` task should be modified to only compare the expected output with the actual output, without trying to assign a value to `out`.
+
+Here is the corrected testbench:
+```verilog
+module tb_priority_encoder_4to2;
+    reg [3:0] in;
+    wire [1:0] out;
+    wire valid;
+    integer pass_count = 0, fail_count = 0;
+    
+    priority_encoder_4to2 dut (.in(in), .out(out), .valid(valid));
+    
+    task check_result;
+        input [1:0] expected_out;
+        input expected_valid;
+        begin
+            if ((out === expected_out) && (valid === expected_valid)) begin
+                pass_count++;
+            end else begin
+                $display("[FAIL] in=%b → out=%b, valid=%b (Expected: out=%b, valid=%b)",
+                         in, out, valid, expected_out, expected_valid);
+                fail_count++;
+            end
+        end
+    endtask
+    
+    initial begin
+        $display("=== Testing 4:2 Priority Encoder ===");
+        
+        // Test cases (priority order: in[3] > in[2] > in[1] > in[0])
+        in = 4'b1000; #10; check_result(2'b11, 1'b1);
+        in = 4'b0100; #10; check_result(2'b10, 1'b1);
+        in = 4'b0010; #10; check_result(2'b01, 1'b1);
+        in = 4'b0001; #10; check_result(2'b00, 1'b1);
+        in = 4'b0000; #10; check_result(2'b00, 1'b0);
+        in = 4'b1100; #10; check_result(2'b11, 1'b1); // Highest priority
+        
+        // X-propagation test
+        in = 4'bxxxx; #10;
+        if (out === 2'bxx && valid === 1'bx) pass_count++;
+        else begin
+            $display("[FAIL] in=xxxx → out=%b, valid=%b (Expected: xx, x)", out, valid);
+            fail_count++;
+        end
+        
+        $display("\n=== Test Summary ===");
+        $display("Passed: %0d, Failed: %0d", pass_count, fail_count);
+        $display("{\"module\": \"priority_encoder_4to2\", \"passed\": %0d, \"failed\": %0d}", pass_count, fail_count);
+        
+        if (fail_count > 0) $finish(1);
+        $finish;
+    end
+endmodule
+```
+The `priority_encoder_4to2` module remains unchanged.

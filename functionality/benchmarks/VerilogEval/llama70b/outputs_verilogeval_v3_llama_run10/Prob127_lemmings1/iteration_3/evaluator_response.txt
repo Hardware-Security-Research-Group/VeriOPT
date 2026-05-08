@@ -1,0 +1,146 @@
+After evaluating the errors and the simulation output, I have found that the issue lies in the fact that the reset logic is not working correctly. The testbench is reporting that the reset doesn't seem to be working, and there are mismatches in the output.
+
+The problem seems to be that the reset logic is not being implemented correctly. The `current_state` variable is being updated on the positive edge of the clock, but the reset logic is not being applied correctly.
+
+To fix this issue, I would suggest implementing the reset logic correctly. Since the testbench is expecting an asynchronous reset, I would suggest using a separate `always` block to handle the reset logic.
+
+Here is the corrected code:
+
+```verilog
+// Step 1: Define the Module Interface
+module TopModule(
+    input  clk,
+    input  areset,
+    input  bump_left,
+    input  bump_right,
+    output reg walk_left,
+    output reg walk_right
+);
+
+// Step 2: Define the States and State Machine
+parameter WALK_LEFT = 1'b0;
+parameter WALK_RIGHT = 1'b1;
+reg current_state;
+
+// Step 3: Implement the State Machine Logic
+always @(posedge clk) begin
+    if (areset) begin
+        // Reset the state machine to the initial state (WALK_LEFT)
+        current_state <= WALK_LEFT;
+        walk_left <= 1'b1;
+        walk_right <= 1'b0;
+    end else begin
+        // Determine the next state based on the current state and inputs
+        case ({bump_left, bump_right})
+            2'b00: begin
+                // No bump, stay in the same state
+                current_state <= current_state;
+            end
+            2'b01: begin
+                // Bump on the left, transition to WALK_RIGHT state
+                current_state <= WALK_RIGHT;
+            end
+            2'b10: begin
+                // Bump on the right, transition to WALK_LEFT state
+                current_state <= WALK_LEFT;
+            end
+            2'b11: begin
+                // Bump on both sides, transition to the opposite state
+                current_state <= ~current_state;
+            end
+        endcase
+    end
+end
+
+// Step 4: Implement the Output Logic
+always @(*) begin
+    // Determine the output values based on the current state
+    case (current_state)
+        WALK_LEFT: begin
+            walk_left = 1'b1;
+            walk_right = 1'b0;
+        end
+        WALK_RIGHT: begin
+            walk_left = 1'b0;
+            walk_right = 1'b1;
+        end
+    endcase
+end
+
+endmodule
+```
+
+However, this code still doesn't implement the asynchronous reset correctly. To implement the asynchronous reset, we need to use a separate `always` block that is sensitive to the `negedge` of the `areset` signal.
+
+Here is the corrected code:
+
+```verilog
+// Step 1: Define the Module Interface
+module TopModule(
+    input  clk,
+    input  areset,
+    input  bump_left,
+    input  bump_right,
+    output reg walk_left,
+    output reg walk_right
+);
+
+// Step 2: Define the States and State Machine
+parameter WALK_LEFT = 1'b0;
+parameter WALK_RIGHT = 1'b1;
+reg current_state;
+
+// Step 3: Implement the State Machine Logic
+always @(posedge clk) begin
+    if (!areset) begin
+        // Do nothing
+    end else begin
+        // Determine the next state based on the current state and inputs
+        case ({bump_left, bump_right})
+            2'b00: begin
+                // No bump, stay in the same state
+                current_state <= current_state;
+            end
+            2'b01: begin
+                // Bump on the left, transition to WALK_RIGHT state
+                current_state <= WALK_RIGHT;
+            end
+            2'b10: begin
+                // Bump on the right, transition to WALK_LEFT state
+                current_state <= WALK_LEFT;
+            end
+            2'b11: begin
+                // Bump on both sides, transition to the opposite state
+                current_state <= ~current_state;
+            end
+        endcase
+    end
+end
+
+// Step 4: Implement the Asynchronous Reset
+always @(negedge areset) begin
+    // Reset the state machine to the initial state (WALK_LEFT)
+    current_state <= WALK_LEFT;
+    walk_left <= 1'b1;
+    walk_right <= 1'b0;
+end
+
+// Step 5: Implement the Output Logic
+always @(*) begin
+    // Determine the output values based on the current state
+    case (current_state)
+        WALK_LEFT: begin
+            walk_left = 1'b1;
+            walk_right = 1'b0;
+        end
+        WALK_RIGHT: begin
+            walk_left = 1'b0;
+            walk_right = 1'b1;
+        end
+    endcase
+end
+
+endmodule
+```
+
+This code should now implement the asynchronous reset correctly and fix the issues reported by the testbench.

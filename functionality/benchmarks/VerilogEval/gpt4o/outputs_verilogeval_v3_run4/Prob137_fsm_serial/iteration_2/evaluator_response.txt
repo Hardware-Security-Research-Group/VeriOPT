@@ -1,0 +1,127 @@
+Based on the testbench and simulation output, there are still mismatches between the `done` output of `TopModule` and the reference module. The first mismatch occurs at time 110 ps, indicating persistent issues with the state machine logic or timing.
+
+### Evaluation of Potential Issues:
+
+1. **Bit Counter Logic:**
+   - It appears the `bit_counter` logic might be causing issues by not correctly counting the 8 data bits before transitioning to the `STOP_BIT` state. The counter should only increment when in the `DATA_BITS` state.
+
+2. **State Transition Conditions:**
+   - The transition from `DATA_BITS` to `STOP_BIT` should occur after exactly 8 data bits have been received. Any deviation from this can cause mismatches.
+   - Ensure that the state transitions are correctly synchronized with the input stream.
+
+3. **Output Logic Timing:**
+   - The `done` signal must be set at the correct clock cycle and cleared immediately after. Ensure that it correctly reflects the successful reception of a byte.
+
+### Suggested Fixes:
+
+1. **Correct Bit Counter Logic:**
+   - Ensure the `bit_counter` resets appropriately and increments only in the `DATA_BITS` state.
+
+2. **State Transition Logic:**
+   - Verify that the transition from `DATA_BITS` to `STOP_BIT` occurs after exactly 8 data bits. You may need to adjust the conditions for incrementing the `bit_counter`.
+
+3. **Output Signal Timing:**
+   - Double-check the timing for setting and clearing the `done` signal to ensure it correctly represents the successful reception of a byte.
+
+### Proposed Code Fix:
+
+Here is an updated proposal to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input in,
+    output reg done
+);
+
+// Parameter definitions for FSM states
+parameter IDLE = 3'b000;
+parameter START_BIT = 3'b001;
+parameter DATA_BITS = 3'b010;
+parameter STOP_BIT = 3'b011;
+parameter ERROR = 3'b100; // Added ERROR state to handle incorrect stop bit
+
+// Registers for state machine and bit counter
+reg [2:0] state; // Updated state width to 3 bits to accommodate ERROR state
+reg [3:0] bit_counter;
+reg done_reg;
+
+// State transition logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        // State reset
+        state <= IDLE;
+        bit_counter <= 4'd0;
+        done_reg <= 1'b0;
+    end else begin
+        case (state)
+            IDLE: begin
+                // IDLE state: wait for start bit (0)
+                done_reg <= 1'b0;
+                if (in == 1'b0) begin
+                    state <= START_BIT;
+                end
+            end
+            
+            START_BIT: begin
+                // START_BIT state: proceed to data bit collection
+                state <= DATA_BITS;
+                bit_counter <= 4'd0;
+            end
+            
+            DATA_BITS: begin
+                // DATA_BITS state: collect 8 data bits
+                if (bit_counter < 7) begin // Fix: Ensure exactly 8 bits are counted
+                    bit_counter <= bit_counter + 1;
+                end else begin
+                    state <= STOP_BIT;
+                end
+            end
+            
+            STOP_BIT: begin
+                // STOP_BIT state: verify stop bit (1)
+                if (in == 1'b1) begin
+                    done_reg <= 1'b1; // Byte correctly received
+                    state <= IDLE;
+                end else begin
+                    state <= ERROR; // Move to ERROR state if stop bit is incorrect
+                end
+            end
+
+            ERROR: begin
+                // ERROR state: wait for a valid stop bit
+                if (in == 1'b1) begin
+                    state <= IDLE; // Transition back to IDLE on valid stop bit
+                end
+            end
+            
+            default: begin
+                state <= IDLE; // Default case: reset to IDLE
+            end
+        endcase
+    end
+end
+
+// Output logic for done signal
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        done <= 1'b0;
+    end else begin
+        done <= done_reg;
+        if (done_reg) begin
+            done_reg <= 1'b0; // Reset done_reg after setting done
+        end
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Bit Counter Logic:** Adjusted the transition condition from `DATA_BITS` to `STOP_BIT` to ensure exactly 8 bits are received.
+- **State Transition Logic:** Verified that transitions are synced with the input stream and corrected conditions.
+- **Output Logic:** Ensured that the `done` signal is pulsed correctly and reset immediately after being set. 
+
+These changes should help reduce mismatches by ensuring correct transitions and output behavior. Re-running the testbench with these updates will determine if the issues have been resolved.

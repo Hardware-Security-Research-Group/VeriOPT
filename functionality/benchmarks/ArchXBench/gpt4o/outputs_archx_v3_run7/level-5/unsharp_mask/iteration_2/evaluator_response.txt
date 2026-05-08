@@ -1,0 +1,80 @@
+The error message indicates that there is still an issue with the assignment to an entire array or array slice, which the simulator does not support. This suggests that the changes made earlier weren't sufficient, and a more careful approach to handling the array assignments is required.
+
+### Evaluation:
+
+1. **Issue Location**:
+   - The error might still be linked to the way values are assigned to the `window` array within the `line_buffer` module.
+
+2. **Array Assignment**:
+   - Even though the previous fix attempted to assign values individually, there might still be a misunderstanding in how these assignments are executed within the loops or how Verilog handles array indexing in different tool environments.
+
+### Suggested Fixes:
+
+1. **Explicit Element-by-Element Assignment**:
+   - Reassess the way elements of the `window` array are assigned. Ensure that each element is assigned directly and individually without complex indexing logic that might confuse certain simulators.
+
+2. **Simplify Indexing Logic**:
+   - Verify that the indexing logic does not inadvertently lead to unsupported slice assignments. Avoid complex expressions for indexing, and ensure that each index reference is straightforward and within bounds.
+
+3. **Update Line Buffer Logic**:
+   - Ensure that the `window` array is being populated correctly from the line buffer. You might need to explicitly iterate over each element and assign them separately without relying on conditional expressions within the loop.
+
+Here's how you might further simplify the assignment logic:
+
+```verilog
+module line_buffer #(parameter IMG_WIDTH = 256, parameter PIXEL_W = 8, parameter KERNEL_SIZE = 3)(
+    input clk,
+    input rst,
+    input valid_in,
+    input [PIXEL_W-1:0] pixel_in,
+    output reg [PIXEL_W-1:0] window[KERNEL_SIZE-1:0][KERNEL_SIZE-1:0],
+    output reg valid_out
+);
+    // Internal line buffers
+    reg [PIXEL_W-1:0] line_buf[KERNEL_SIZE-2:0][IMG_WIDTH-1:0];
+
+    integer i, j;
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset line buffers and window
+            for (i = 0; i < KERNEL_SIZE-1; i = i + 1) begin
+                for (j = 0; j < IMG_WIDTH; j = j + 1) begin
+                    line_buf[i][j] <= 0;
+                end
+            end
+            valid_out <= 0;
+        end else if (valid_in) begin
+            // Shift values in line buffers
+            for (i = KERNEL_SIZE-2; i > 0; i = i - 1) begin
+                line_buf[i] <= line_buf[i-1];
+            end
+            line_buf[0][0] <= pixel_in;
+            for (j = 1; j < IMG_WIDTH; j = j + 1) begin
+                line_buf[0][j] <= line_buf[0][j-1];
+            end
+            
+            // Fill window for convolution
+            for (i = 0; i < KERNEL_SIZE-1; i = i + 1) begin
+                for (j = 0; j < KERNEL_SIZE; j = j + 1) begin
+                    window[i][j] <= line_buf[i][IMG_WIDTH-j-1];
+                end
+            end
+            // Add current pixel to window
+            window[KERNEL_SIZE-1][0] <= pixel_in;
+
+            valid_out <= 1;
+        end else begin
+            valid_out <= 0;
+        end
+    end
+endmodule
+```
+
+### Additional Notes:
+
+- Ensure that each assignment in the loop is straightforward and direct.
+- Confirm that no unintended array slicing occurs within any loop or logic.
+- After making these adjustments, rerun the testbench to confirm that the issue is resolved.
+
+These changes should help in resolving the assignment issue with the `window` array.

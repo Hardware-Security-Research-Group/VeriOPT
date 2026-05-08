@@ -1,0 +1,108 @@
+Given the error output and the simulation results, it seems there are still issues with correctly identifying the start and stop bits, or with the timing of the state transitions. Let's address these potential issues:
+
+### Observations:
+1. **Mismatches in `out_byte` and `done`**:
+   - The mismatches indicate that either the bytes are not being correctly received or the `done` signal is not being asserted at the right time.
+
+2. **Timing of State Transitions**:
+   - The FSM might not be correctly aligned with the input `in` signal, leading to missed start or stop bits.
+
+### Potential Fixes and Improvements:
+
+1. **Ensure Proper Sampling**:
+   - Make sure that the `in` signal is sampled correctly at the appropriate times. This may require a specific sampling strategy to align with the bit stream.
+
+2. **Adjust State Transition Logic**:
+   - Verify that the state transitions occur at the correct time, especially transitioning from `RECEIVE` to `STOP`.
+
+3. **FSM Timing and Alignment**:
+   - Ensure that the FSM is correctly synchronized to the input stream, particularly ensuring that each bit is sampled at the correct clock edge.
+
+4. **Adjust `done` Signal Timing**:
+   - Ensure the `done` signal is correctly asserted only when a valid byte has been fully received and verified.
+
+### Suggested Code Modifications:
+
+Here's a revised approach to the FSM logic with additional considerations for timing and signal alignment:
+
+```verilog
+module TopModule(
+    input wire clk,
+    input wire in,
+    input wire reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+// Define the FSM States
+localparam IDLE = 2'b00, 
+           START = 2'b01, 
+           RECEIVE = 2'b10, 
+           STOP = 2'b11;
+
+// Declare Registers
+reg [1:0] state; // Current state of the FSM
+reg [2:0] bit_count; // Counter for number of bits received
+reg [7:0] data_byte; // Register to store the received data byte
+reg sample_in; // Register to sample input
+
+// Implement the State Machine
+always @(posedge clk) begin
+    if (reset) begin
+        // Handle Reset
+        state <= IDLE;
+        bit_count <= 3'd0;
+        data_byte <= 8'd0;
+        done <= 1'b0;
+        sample_in <= 1'b1; // Assume line is idle
+    end else begin
+        sample_in <= in; // Sample the input signal at every clock edge
+        case (state)
+            IDLE: begin
+                // Wait for the start bit (0)
+                if (sample_in == 1'b0) begin
+                    state <= START;
+                end
+                done <= 1'b0; // Ensure done is low in IDLE
+            end
+
+            START: begin
+                // Confirm the start bit is 0 and move to RECEIVE state
+                if (sample_in == 1'b0) begin
+                    state <= RECEIVE;
+                    bit_count <= 3'd0; // Reset bit count for new byte
+                end else begin
+                    state <= IDLE; // Remain in IDLE if start bit is not valid
+                end
+            end
+
+            RECEIVE: begin
+                // Shift in the data bits into data_byte
+                data_byte <= {sample_in, data_byte[7:1]};
+                bit_count <= bit_count + 1'b1;
+                if (bit_count == 3'd7) begin
+                    state <= STOP; // Move to STOP state after 8 bits
+                end
+            end
+
+            STOP: begin
+                // Check the stop bit (1)
+                if (sample_in == 1'b1) begin
+                    done <= 1'b1; // Set done if stop bit is correct
+                    out_byte <= data_byte; // Output the received byte
+                end else begin
+                    done <= 1'b0; // Reset done if stop bit is not correct
+                end
+                state <= IDLE; // Always return to IDLE after STOP
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Additional Considerations:
+- **Input Sampling**: By explicitly sampling the input `in` signal into `sample_in`, we ensure a consistent value is used throughout the FSM states.
+- **Test with Various Patterns**: Verify with various bit patterns to ensure robustness against noise and timing issues.
+- **Clock Domain Considerations**: Ensure that all operations are synchronized to the same clock to avoid metastability issues.

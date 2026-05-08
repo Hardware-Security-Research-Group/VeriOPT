@@ -1,0 +1,105 @@
+After analyzing the error output, it appears that the TopModule is still producing incorrect output for the walk_left, walk_right, and aaah signals. The errors occur at time 30 ps and continue to accumulate until the end of the simulation.
+
+To fix the errors, I would suggest the following changes:
+
+1. **Review the state machine logic**: The current state machine logic seems to be incorrect, leading to incorrect transitions between states. The state machine should be re-examined to ensure that it correctly implements the Lemmings behavior.
+2. **Check the reset condition**: The reset condition should be checked to ensure that it is correctly resetting the state machine to the initial state (IDLE_LEFT) when areset is asserted.
+3. **Improve the output logic**: The output logic should be improved to ensure that the walk_left, walk_right, and aaah signals are correctly generated based on the current state.
+4. **Add additional logic to handle the case where the Lemming is bumped on both sides**: The current code does not handle the case where the Lemming is bumped on both sides at the same time. Additional logic should be added to handle this case correctly.
+
+Specifically, I would suggest the following changes:
+
+* In the state machine logic, the next_state should be updated based on the current state and the input signals. The current state machine logic seems to be missing some transitions, which can lead to incorrect behavior.
+* The reset condition should be checked to ensure that it is correctly resetting the state machine to the initial state (IDLE_LEFT) when areset is asserted.
+* The output logic should be improved to ensure that the walk_left, walk_right, and aaah signals are correctly generated based on the current state. For example, the walk_left signal should be set to 1 when the state is IDLE_LEFT, and the aaah signal should be set to 1 when the state is FALLING.
+* Additional logic should be added to handle the case where the Lemming is bumped on both sides at the same time. This can be done by adding an additional state to the state machine that handles this case correctly.
+
+By making these changes, the errors in the output should be reduced, and the simulation should produce the correct output for the walk_left, walk_right, and aaah signals.
+
+Additionally, I would suggest adding a previous state variable to keep track of the previous state and update the state accordingly. This will help in handling the case where the ground reappears and the Lemming was walking in a certain direction before the fall.
+
+Here is an updated version of the code with the suggested changes:
+
+```verilog
+module TopModule(
+    input  clk,
+    input  areset,
+    input  bump_left,
+    input  bump_right,
+    input  ground,
+    output walk_left,
+    output walk_right,
+    output aaah
+);
+
+parameter IDLE_LEFT = 2'b00;
+parameter IDLE_RIGHT = 2'b01;
+parameter FALLING = 2'b10;
+
+reg [1:0] state;
+reg [1:0] next_state;
+reg prev_state;
+
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        state <= IDLE_LEFT;
+        prev_state <= IDLE_LEFT;
+    end else begin
+        case (state)
+            IDLE_LEFT: begin
+                if (bump_right) begin
+                    if (bump_left) begin
+                        next_state <= IDLE_LEFT;
+                    end else begin
+                        next_state <= IDLE_RIGHT;
+                        prev_state <= IDLE_LEFT;
+                    end
+                end else if (~ground) begin
+                    next_state <= FALLING;
+                    prev_state <= IDLE_LEFT;
+                end else begin
+                    next_state <= IDLE_LEFT;
+                end
+            end
+            IDLE_RIGHT: begin
+                if (bump_left) begin
+                    if (bump_right) begin
+                        next_state <= IDLE_RIGHT;
+                    end else begin
+                        next_state <= IDLE_LEFT;
+                        prev_state <= IDLE_RIGHT;
+                    end
+                end else if (~ground) begin
+                    next_state <= FALLING;
+                    prev_state <= IDLE_RIGHT;
+                end else begin
+                    next_state <= IDLE_RIGHT;
+                end
+            end
+            FALLING: begin
+                if (ground) begin
+                    if (prev_state == IDLE_LEFT) begin
+                        next_state <= IDLE_LEFT;
+                    end else begin
+                        next_state <= IDLE_RIGHT;
+                    end
+                end else begin
+                    next_state <= FALLING;
+                end
+            end
+            default: begin
+                next_state <= IDLE_LEFT;
+            end
+        endcase
+        state <= next_state;
+    end
+end
+
+assign walk_left = (state == IDLE_LEFT);
+assign walk_right = (state == IDLE_RIGHT);
+assign aaah = (state == FALLING);
+
+endmodule
+```
+
+This updated code includes the suggested changes and should produce the correct output for the walk_left, walk_right, and aaah signals.

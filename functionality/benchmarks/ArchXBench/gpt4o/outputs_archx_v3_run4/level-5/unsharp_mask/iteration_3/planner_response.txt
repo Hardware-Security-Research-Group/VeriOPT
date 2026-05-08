@@ -1,0 +1,55 @@
+The problem statement outlines a complex image processing pipeline for the Unsharp Mask operation, which involves both stencil (neighborhood-based) and pointwise (per-pixel) operations. To implement this in Verilog, we need to break it down into stages and determine the necessary steps and components, keeping in mind the constraints and objectives outlined.
+
+### Parameters and Registers:
+- **Parameters**:
+  - `IMG_WIDTH`, `IMG_HEIGHT`: Dimensions of the image.
+  - `PIXEL_W`: Bit-width of pixel data.
+  - `GAIN_W`: Bit-width of the gain factor.
+
+- **Registers and Wires**:
+  - `blur_pixel`, `high_freq`, `scaled_high_freq`, `sharpened_pixel`: Intermediate signals for each stage.
+  - `line_buffer`: Buffer to store lines of pixels for stencil operations.
+  - `valid_stages`: Valid signals for handshaking between pipeline stages.
+  - `convolution_kernel`: Parameters or registers to define the Gaussian blur kernel.
+
+### Implementation Steps:
+
+#### Step 1: Input Handling
+- a. Latch the input pixel and valid signal on each clock cycle.
+- b. Ensure that the pixel stream is buffered properly to handle the pipeline's input rate.
+
+#### Step 2: Stencil Stage (Gaussian Blur)
+- a. Implement a line-buffer using shift registers or RAM to hold rows of the image.
+- b. Compute the 3×3 Gaussian convolution on the current pixel using the line-buffer.
+- c. Use fixed or parameterizable coefficients for the Gaussian kernel.
+- d. Output `blur_pixel` and a valid signal (`valid_stages[0]`) to the next stage.
+
+#### Step 3: Pointwise Subtraction (High-Frequency Component)
+- a. Subtract `blur_pixel` from `pixel_in` to obtain the high-frequency component.
+- b. Ensure proper timing by using pipelined registers to handle the valid signal.
+- c. Output `high_freq` and a valid signal (`valid_stages[1]`) to the next stage.
+
+#### Step 4: Pointwise Scaling (Gain Application)
+- a. Multiply `high_freq` by the gain factor.
+- b. Ensure overflow/underflow protection by clamping or saturating the result.
+- c. Output `scaled_high_freq` and a valid signal (`valid_stages[2]`) to the next stage.
+
+#### Step 5: Reconstruction (Sharpened Output)
+- a. Add `scaled_high_freq` back to the original `pixel_in`.
+- b. Clamp or saturate the result to ensure it fits within the 8-bit range [0, 255].
+- c. Output `sharpened_pixel` and a valid signal (`valid_out`) to the output.
+
+#### Step 6: Output Handling
+- a. Latch the final `sharpened_pixel` to the `pixel_out`.
+- b. Ensure synchronization with the `valid_out` signal to indicate the validity of the output pixel.
+
+#### Step 7: Pipeline Control and Synchronization
+- a. Implement handshake logic (valid/ready) for each stage to ensure smooth data flow.
+- b. Use FIFO buffers if necessary between stages to manage data flow and prevent stalls.
+
+#### Optional Extensions:
+- a. Implement tunable Gaussian coefficients for different levels of blurring.
+- b. Extend the window size beyond 3×3 if required.
+- c. Implement support for multi-channel (RGB) images by replicating the pipeline for each channel.
+
+This detailed breakdown provides a structured approach to implement the Unsharp Mask operation in hardware using Verilog. The key is to ensure each stage is properly pipelined and that the handshaking mechanism manages the streaming data effectively.

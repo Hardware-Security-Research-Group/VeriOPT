@@ -1,0 +1,96 @@
+The error messages indicate that many of the test cases are failing, with the computed values for `x1` and `x2` being significantly different from the expected values. This suggests issues in the iterative computation, particularly in the fixed-point arithmetic operations or the convergence logic.
+
+Here's a step-by-step evaluation of potential issues and proposed fixes:
+
+### Evaluation of Errors
+
+1. **Fixed-point Arithmetic Overflow:**
+   - The large discrepancies in `x1` and `x2` suggest possible overflow in intermediate calculations. This could occur if the results of multiplications and additions exceed the capacity of the registers.
+
+2. **Inverse Calculation:**
+   - The computation of `inv_a11` and `inv_a22` might not be correctly managing scaling in fixed-point arithmetic. If the inverse calculation is incorrect, it would lead to incorrect updates of `x1` and `x2`.
+
+3. **Iteration Logic:**
+   - If the iteration count is too high or if the method does not converge due to the nature of the system matrix (non-diagonal dominance), it could lead to incorrect results.
+
+4. **Bit-width of Intermediate Calculations:**
+   - Intermediate calculations, particularly multiplications, should use a larger bit-width to accommodate the increased value range and prevent overflow.
+
+### Suggested Fixes
+
+1. **Increase Bit-width for Intermediate Calculations:**
+   - Use a bit-width larger than `2*DATA_WIDTH` for intermediate results of multiplications to prevent overflow. Ensure that all arithmetic operations preserve the necessary precision.
+
+2. **Correct Inverse Calculation:**
+   - Ensure the inverse is calculated correctly in fixed-point format, considering the scaling factor:
+     ```verilog
+     inv_a11 <= (1 << (2*FRAC)) / a11;
+     inv_a22 <= (1 << (2*FRAC)) / a22;
+     ```
+   - Verify that `a11` and `a22` are never zero to prevent division by zero.
+
+3. **Adjust Scaling and Shifting:**
+   - After each multiplication, ensure that the result is correctly shifted back to the original fixed-point format by using `>> FRAC`.
+
+4. **Reduce Iteration Count:**
+   - To avoid excessive iterations and potential non-convergence, consider reducing the iteration count or adding a convergence check based on the change in `x1` and `x2` across iterations.
+
+5. **Debug with Simpler Test Cases:**
+   - Start with simpler test cases to debug the calculations step-by-step, ensuring each intermediate value is as expected, before tackling more complex cases.
+
+### Implementation of Fixes
+
+Here's how you can update the code:
+
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        state <= IDLE;
+        x1_reg <= 0;
+        x2_reg <= 0;
+        x1 <= 0;
+        x2 <= 0;
+        ready <= 0;
+        iteration_count <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (start) begin
+                    x1_reg <= x1_init;
+                    x2_reg <= x2_init;
+                    iteration_count <= 0;
+                    state <= CALC;
+                end
+            end
+
+            CALC: begin
+                // Updated intermediate calculations with larger bit-width
+                reg [2*DATA_WIDTH-1:0] temp1, temp2;
+                temp1 = (b1 - ((a12 * x2_reg) >> FRAC)) * inv_a11;
+                temp2 = (b2 - ((a21 * x1_next) >> FRAC)) * inv_a22;
+                
+                // Ensure correct scaling
+                x1_next = temp1 >> FRAC;
+                x2_next = temp2 >> FRAC;
+
+                x1_reg <= x1_next;
+                x2_reg <= x2_next;
+                iteration_count <= iteration_count + 1;
+
+                // Adjust iteration limit or add convergence check
+                if (iteration_count == 8'd100) begin
+                    state <= DONE;
+                end
+            end
+
+            DONE: begin
+                x1 <= x1_reg;
+                x2 <= x2_reg;
+                ready <= 1;
+            end
+        endcase
+    end
+end
+```
+
+By addressing these areas, you should see improvements in the accuracy of the results and fewer failing test cases.

@@ -1,0 +1,65 @@
+The error identified from the testbench output is related to the handling of `x` states (unknown values) in the input `in`. Specifically, the testbench expects that when the input is `4'bxxxx`, the outputs `out` and `valid` should also reflect unknown states (`2'bxx` and `1'bx`, respectively). However, the current implementation defaults to `2'b00` and `1'b0`, which is not the expected behavior when working with unknown inputs.
+
+### Suggested Fixes:
+
+1. **Handle Unknown Inputs:**
+   - Modify the combinational logic to propagate unknown states (`x`) from the input `in` to the outputs `out` and `valid`. This can be done using additional checks in the always block to verify if any part of the input is unknown.
+
+### Updated Implementation:
+
+Here's how you can modify the existing code to handle `x` states:
+
+```verilog
+// Module Declaration
+module priority_encoder_4to2 (
+    input  [3:0] in,   // 4-bit input vector
+    output reg [1:0] out, // 2-bit binary output indicating highest-priority active input
+    output reg valid  // Output high if any input is active
+);
+
+// Combinational Logic for Priority Encoding
+always @(*) begin
+    // Default values indicating unknown states
+    out = 2'bxx;
+    valid = 1'bx;
+
+    // Check for unknown states in the input
+    if (^in === 1'bx) begin
+        // If any bit of `in` is unknown, propagate unknown to outputs
+        out = 2'bxx;
+        valid = 1'bx;
+    end else begin
+        // Initialize to default values
+        out = 2'b00;
+        valid = 1'b0;
+
+        // Check for highest-priority active input and assign output
+        if (in[3]) begin
+            // Step 2a: If in[3] is high, set out to 2'b11
+            out = 2'b11;
+            valid = 1'b1;
+        end else if (in[2]) begin
+            // Step 2b: If in[2] is high, set out to 2'b10
+            out = 2'b10;
+            valid = 1'b1;
+        end else if (in[1]) begin
+            // Step 2c: If in[1] is high, set out to 2'b01
+            out = 2'b01;
+            valid = 1'b1;
+        end else if (in[0]) begin
+            // Step 2d: If in[0] is high, set out to 2'b00
+            out = 2'b00;
+            valid = 1'b1;
+        end
+    end
+end
+
+endmodule
+```
+
+### Explanation:
+
+- **Unknown State Check:** The expression `(^in === 1'bx)` checks if any bit in the input `in` is `x`. The XOR reduction operator `^` will result in `x` if any operand is unknown.
+- **Output Propagation:** If any input bit is `x`, both `out` and `valid` are set to unknown states (`2'bxx` and `1'bx`), thereby correctly propagating the unknown state to the outputs.
+
+This change should address the testbench error and ensure the priority encoder behaves correctly with unknown input values.

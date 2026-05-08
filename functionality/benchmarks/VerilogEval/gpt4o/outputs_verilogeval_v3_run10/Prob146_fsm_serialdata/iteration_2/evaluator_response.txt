@@ -1,0 +1,112 @@
+The simulation output indicates there are still mismatches in both `out_byte` and `done` signals, although the number of mismatches has decreased. Here are some potential issues and suggestions for fixing them:
+
+### Potential Issues and Fixes:
+
+1. **State Transition on Stop Bit:**
+   - The transition from `DATA` to `STOP` should only occur after 8 data bits are fully shifted in. Ensure that the FSM does not prematurely check for the stop bit before all data bits are received.
+
+2. **Handling of Unintended Bits:**
+   - If the stop bit is incorrect, the FSM currently returns to `IDLE`. However, if noise or unintended bits are received, the FSM may misinterpret the start of the next byte. Consider adding a mechanism to flush any extra bits before transitioning back to `IDLE`.
+
+3. **Glitch Handling:**
+   - Ensure that the FSM properly handles glitches or noise in the input signal which can cause false state transitions. This might require adding debouncing logic or checking for stable inputs over consecutive clock cycles.
+
+4. **Synchronization Issues:**
+   - Ensure that the `done` signal is only asserted when the byte is correctly received and validated. This might require additional checks to confirm that the state sequence is followed correctly.
+
+5. **Correctness of Data Shifting:**
+   - Verify that the data bits are shifted in the correct order (LSB-first) and that each bit is properly captured during the `DATA` state.
+
+### Suggested Code Fixes:
+
+Let's refine the code to address these issues:
+
+```verilog
+module TopModule (
+    input wire clk,
+    input wire in,
+    input wire reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+// Parameters for state encoding
+parameter IDLE  = 3'b000;
+parameter START = 3'b001;
+parameter DATA  = 3'b010;
+parameter STOP  = 3'b011;
+parameter DONE  = 3'b100;
+
+// Registers to hold the current state and data
+reg [2:0] state;
+reg [2:0] bit_count;
+reg [7:0] shift_reg;
+
+// State Machine Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset Logic
+        state <= IDLE;
+        bit_count <= 3'b000;
+        shift_reg <= 8'b00000000;
+        done <= 1'b0;
+        out_byte <= 8'b00000000;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (in == 1'b0) begin
+                    // Detect start bit
+                    state <= START;
+                end
+                done <= 1'b0; // Ensure done is de-asserted
+            end
+
+            START: begin
+                if (in == 1'b0) begin
+                    // Confirm start bit, move to DATA state
+                    state <= DATA;
+                    bit_count <= 3'b000;
+                end else begin
+                    // If not start bit, return to IDLE
+                    state <= IDLE;
+                end
+            end
+
+            DATA: begin
+                // Shift in the data bits
+                shift_reg <= {in, shift_reg[7:1]};
+                bit_count <= bit_count + 1;
+                if (bit_count == 3'b111) begin
+                    // After 8 bits, move to STOP state
+                    state <= STOP;
+                end
+            end
+
+            STOP: begin
+                if (in == 1'b1) begin
+                    // Correct stop bit, move to DONE state
+                    state <= DONE;
+                end else begin
+                    // Incorrect stop bit, return to IDLE
+                    state <= IDLE;
+                end
+            end
+
+            DONE: begin
+                // Assert done and output the received byte
+                done <= 1'b1;
+                out_byte <= shift_reg;
+                // Return to IDLE to process the next byte
+                state <= IDLE;
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Additional Considerations:
+- Ensure the FSM handles noise or glitches in the input line by considering stable detection mechanisms.
+- Consider adding a timer or counter in the `STOP` state to ensure stable detection of the stop bit.
+- Verify the testbench to ensure that it aligns with the intended protocol and handles edge cases effectively.

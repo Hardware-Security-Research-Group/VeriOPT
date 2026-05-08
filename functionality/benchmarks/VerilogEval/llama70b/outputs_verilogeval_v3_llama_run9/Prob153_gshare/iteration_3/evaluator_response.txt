@@ -1,0 +1,49 @@
+The simulation output shows that there are 111 mismatches in the `predict_taken` output and 432 mismatches in the `predict_history` output. The first mismatch occurred at time 30 for both outputs.
+
+The hint message "Hint: Your reset doesn't seem to be working" suggests that the reset logic is not functioning correctly.
+
+After analyzing the code, I suspect that the issue is due to the fact that the reset logic is not properly synchronized with the clock.
+
+To fix these issues, I suggest the following modifications:
+
+1. **Reset logic**: The reset logic should be modified to ensure that the reset signal is properly synchronized with the clock. This can be done by adding a clocked reset signal that is asserted only when the clock is high.
+2. **Predict_taken signal**: The predict_taken signal should be updated based on the predict_pht signal and the train_valid and train_taken signals. However, during the reset phase, the predict_taken signal should be reset to a default value (e.g., 0).
+3. **Global_history register**: The global_history register should be updated based on the predict_valid signal and the predict_taken signal. However, during the reset phase, the global_history register should be reset to a default value (e.g., 0).
+
+Here is an example of how the modified code could look:
+```verilog
+// Reset logic
+reg reset_sync;
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        reset_sync <= 1'b1;
+    end else begin
+        reset_sync <= 1'b0;
+    end
+end
+
+// Predict_taken signal
+always @(posedge clk) begin
+    if (reset_sync) begin
+        predict_taken_reg <= 1'b0;
+    end else if (train_valid) begin
+        predict_taken_reg <= train_taken;
+    end else begin
+        predict_taken_reg <= (predict_pht == 2'b11 || predict_pht == 2'b10);
+    end
+end
+
+// Global_history register
+always @(posedge clk) begin
+    if (reset_sync) begin
+        global_history <= 7'b0;
+    end else if (predict_valid) begin
+        if (predict_taken) begin
+            global_history <= {global_history[5:0], 1'b1};
+        end else begin
+            global_history <= {global_history[5:0], 1'b0};
+        end
+    end
+end
+```
+These modifications should fix the issues and ensure that the predict_taken signal, global_history register, and reset logic are properly synchronized with the clock.

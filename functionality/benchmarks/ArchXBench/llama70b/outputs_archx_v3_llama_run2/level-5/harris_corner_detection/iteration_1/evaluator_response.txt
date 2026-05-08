@@ -1,0 +1,87 @@
+Based on the error message, it appears that there are syntax errors in the code.
+
+The first error message points to line 75 of the code, which is likely due to the line where the Gaussian smoothing is applied:
+
+```verilog
+smooth_x2 <= (smooth_x2 + smooth_x2 + smooth_x2 + smooth_x2 + smooth_x2 + smooth_x2 + smooth_x2 + smooth_x2 + smooth_x2) / 9;
+```
+
+This line is not a valid Verilog statement, as it is trying to add a signal to itself multiple times and then divide by 9. To fix this, you should replace this line with the correct implementation of the Gaussian smoothing filter.
+
+The second error message points to line 173, which is likely due to the line where the `line_buffer` module is instantiated:
+
+```verilog
+line_buffer #(
+    .WIDTH(PIXEL_W),
+    .DEPTH(IMG_WIDTH)
+) line_buffer_inst (
+    .clk(clk),
+    .rst(rst),
+    .data_in(pixel_in),
+    .valid_in(valid_in),
+    .data_out(pixel_buf),
+    .valid_out(pixel_buf_valid)
+);
+```
+
+This line is likely causing an error because the `line_buffer` module is not correctly implemented.
+
+To fix these errors, you should review the code and ensure that all the statements are valid Verilog syntax. Additionally, you should verify that the `line_buffer` module is correctly implemented and that the Gaussian smoothing filter is applied correctly.
+
+Here is an example of how you can fix the Gaussian smoothing filter:
+
+```verilog
+reg [GRAD_W-1:0] smooth_x2, smooth_y2, smooth_xy; // Registers to store smoothed values
+always @(posedge clk) begin
+    // Step 3.1: Compute I_x²
+    smooth_x2 <= (grad_x * grad_x + grad_x * grad_x + grad_x * grad_x +
+                  grad_x * grad_x + grad_x * grad_x + grad_x * grad_x +
+                  grad_x * grad_x + grad_x * grad_x + grad_x * grad_x) / 9;
+    // Step 3.2: Compute I_y²
+    smooth_y2 <= (grad_y * grad_y + grad_y * grad_y + grad_y * grad_y +
+                  grad_y * grad_y + grad_y * grad_y + grad_y * grad_y +
+                  grad_y * grad_y + grad_y * grad_y + grad_y * grad_y) / 9;
+    // Step 3.3: Compute I_x·I_y
+    smooth_xy <= (grad_x * grad_y + grad_x * grad_y + grad_x * grad_y +
+                  grad_x * grad_y + grad_x * grad_y + grad_x * grad_y +
+                  grad_x * grad_y + grad_x * grad_y + grad_x * grad_y) / 9;
+end
+```
+
+And here is an example of how you can fix the `line_buffer` module:
+
+```verilog
+module line_buffer #(
+    parameter WIDTH = 128,
+    parameter DEPTH = 8
+) (
+    input clk,
+    input rst,
+    input [WIDTH-1:0] data_in,
+    input valid_in,
+    output [WIDTH-1:0] data_out [0:DEPTH-1],
+    output valid_out [0:DEPTH-1]
+);
+reg [WIDTH-1:0] data_buf [0:DEPTH-1];
+reg valid_buf [0:DEPTH-1];
+always @(posedge clk) begin
+    if (rst) begin
+        for (int i = 0; i < DEPTH; i++) begin
+            data_buf[i] <= 0;
+            valid_buf[i] <= 0;
+        end
+    end else if (valid_in) begin
+        for (int i = DEPTH-1; i > 0; i--) begin
+            data_buf[i] <= data_buf[i-1];
+            valid_buf[i] <= valid_buf[i-1];
+        end
+        data_buf[0] <= data_in;
+        valid_buf[0] <= 1;
+    end
+end
+assign data_out = data_buf;
+assign valid_out = valid_buf;
+endmodule
+```
+
+Note that these are just examples and may need to be modified to fit the specific requirements of your design.

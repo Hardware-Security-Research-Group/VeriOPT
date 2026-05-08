@@ -1,0 +1,95 @@
+The persistent mismatches in both the `out_bytes` and `done` outputs suggest that there may be issues with the state transition logic or the timing of the outputs. Let's evaluate potential issues and suggest necessary fixes:
+
+### Evaluation of Potential Issues:
+
+1. **State Transition and Capture Logic:**
+   - The FSM may not be accurately capturing the bytes in sequence or managing the transitions correctly. There could be an assumption about input timing that isn't aligning with the testbench.
+
+2. **Output Timing:**
+   - The timing of the `done` signal may not be correctly aligned with the capture and update of `out_bytes`.
+
+3. **Data Storage and Output Logic:**
+   - Ensure that the byte storage and the concatenation into `out_bytes` are happening as expected only when a valid message is received.
+
+### Suggested Fixes:
+
+1. **Enhance State Transition Conditions:**
+   - Double-check the conditions for transitioning between states to ensure that they align perfectly with the input data stream timing from the testbench.
+
+2. **Refine Output Assertion Logic:**
+   - Ensure the `done` signal is asserted only after a complete message is correctly captured and `out_bytes` is updated accordingly.
+
+3. **Synchronize Done and Output Update:**
+   - Make sure `done` is asserted at the correct cycle in relation to when `out_bytes` is ready and valid.
+
+4. **Debugging Aids:**
+   - Incorporate additional signals or conditional logging to track the exact state and values of bytes at each clock cycle. This can help pinpoint where the logic diverges from expected outcomes.
+
+Here's a refined version of the code addressing these potential issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+    // Step 2: Define State Machine States
+    typedef enum reg [1:0] {
+        IDLE  = 2'b00,
+        BYTE1 = 2'b01,
+        BYTE2 = 2'b10,
+        BYTE3 = 2'b11
+    } state_t;
+    
+    // Step 3: Declare Registers
+    reg [1:0] state;  // Register for state tracking
+    reg [7:0] byte1, byte2, byte3;  // Registers for message storage
+
+    // Step 4: Implement the FSM Logic
+    always @(posedge clk) begin
+        // Step 5: Reset Logic
+        if (reset) begin
+            state    <= IDLE;   // Initialize state to IDLE
+            done     <= 0;      // Clear done signal
+            byte1    <= 8'd0;   // Reset byte1 storage
+            byte2    <= 8'd0;   // Reset byte2 storage
+            byte3    <= 8'd0;   // Reset byte3 storage
+            out_bytes <= 24'd0; // Reset output bytes
+        end else begin
+            case (state)
+                // Step 6: State Transitions and Byte Storage
+                IDLE: begin
+                    done <= 0;  // Clear done signal in IDLE state
+                    if (in[3] == 1) begin
+                        state <= BYTE1;  // Transition to BYTE1 on in[3] = 1
+                        byte1 <= in;     // Store first byte
+                    end
+                end
+
+                BYTE1: begin
+                    state <= BYTE2;  // Transition to BYTE2
+                    byte2 <= in;     // Store second byte
+                end
+
+                BYTE2: begin
+                    state <= BYTE3;  // Transition to BYTE3
+                    byte3 <= in;     // Store third byte
+                end
+
+                BYTE3: begin
+                    state <= IDLE;  // Transition back to IDLE
+                    done <= 1;      // Step 8: Assert done signal for one cycle
+                    out_bytes <= {byte1, byte2, byte3};  // Step 7: Update out_bytes with concatenated message
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Follow-Up:
+Re-run the simulation with the revised code to verify that the issues have been addressed. If mismatches persist, further detailed debugging may be necessary to identify specific cycles where logic diverges from expectations. Consider using additional logging or signal tracing to aid in this process.

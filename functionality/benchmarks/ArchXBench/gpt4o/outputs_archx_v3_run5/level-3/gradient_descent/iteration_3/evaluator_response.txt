@@ -1,0 +1,147 @@
+The "Timeout" error indicates that the testbench is not completing its execution as expected, likely because the `ready` signal is never being asserted, causing the `wait (ready == 1);` statement to hang indefinitely. Let's evaluate possible causes and suggest fixes:
+
+### Possible Causes of Timeout:
+
+1. **FSM Not Transitioning to DONE State:**
+   - The FSM might not be transitioning from the `CALC` state to the `DONE` state, preventing the `ready` signal from being asserted.
+
+2. **Convergence Condition:**
+   - The convergence condition `(product < 1 && product > -1)` may not be reached due to the nature of fixed-point arithmetic, especially if the product does not approach zero within `MAX_ITER` iterations.
+
+3. **Incorrect Iteration Count Handling:**
+   - The `iter_count` might not be correctly compared to `MAX_ITER`, or it might not be incremented properly, preventing the FSM from reaching the `DONE` state.
+
+### Suggested Fixes:
+
+1. **Review Convergence Condition:**
+   - Adjust the convergence condition to ensure it accounts for the precision of the fixed-point representation. Consider using a more forgiving threshold or scaling factor.
+
+2. **Ensure Proper Iteration Count Incrementation:**
+   - Verify that `iter_count` is incremented correctly and checked against `MAX_ITER` to ensure the FSM transitions to `DONE`.
+
+3. **Debugging Aid:**
+   - Add debugging statements or assertions to check the values of `iter_count` and `product` to confirm that the conditions are being evaluated as expected.
+
+### Code Adjustments:
+
+Here are the suggested changes to address these issues:
+
+```verilog
+module gradient_descent_poly #(
+    parameter N = 16,   // Bit-width
+    parameter M = 8,    // Fractional bits
+    parameter MAX_ITER = 100
+)(
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] x,
+    input signed [N-1:0] alpha,
+    input signed [N-1:0] a,
+    input signed [N-1:0] b,
+    output reg signed [N-1:0] x_next,
+    output reg ready
+);
+
+    // FSM States
+    typedef enum reg [1:0] {
+        IDLE = 2'b00,
+        CALC = 2'b01,
+        DONE = 2'b10
+    } state_t;
+
+    state_t state, next_state;
+
+    // Intermediate registers and variables
+    reg signed [N+M-1:0] f_prime; // Extended bit-width for fixed-point multiplication
+    reg signed [N+M-1:0] product; // For alpha * f'(x)
+    reg [7:0] iter_count;         // Iteration counter
+
+    // FSM and Output Logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset logic
+            state <= IDLE;
+            x_next <= 0;
+            ready <= 0;
+            iter_count <= 0;
+        end else begin
+            state <= next_state;
+
+            // Iteration and calculation logic
+            case (state)
+                IDLE: begin
+                    // Latch inputs and initialize
+                    if (start) begin
+                        x_next <= x;
+                        iter_count <= 0;
+                        ready <= 0; // Reset ready signal
+                    end
+                end
+
+                CALC: begin
+                    // Gradient calculation: f'(x) = ((2 * a * x) >>> M) + b
+                    f_prime <= ((2 * a * x_next) >>> M) + b;
+
+                    // Gradient descent update: x_next = x - alpha * (f'(x))
+                    product <= (alpha * f_prime) >>> M;
+                    x_next <= x_next - product;
+
+                    // Increment iteration count
+                    iter_count <= iter_count + 1;
+
+                    // Check for convergence or max iterations
+                    if (iter_count >= MAX_ITER || (product < (1 << M) && product > -(1 << M))) begin
+                        next_state <= DONE;
+                    end
+                end
+
+                DONE: begin
+                    // Output is ready
+                    ready <= 1;
+                end
+            endcase
+        end
+    end
+
+    // State Transition Logic
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (start) begin
+                    next_state = CALC;
+                end else begin
+                    next_state = IDLE;
+                end
+            end
+
+            CALC: begin
+                if (iter_count >= MAX_ITER || (product < (1 << M) && product > -(1 << M))) begin
+                    next_state = DONE;
+                end else begin
+                    next_state = CALC;
+                end
+            end
+
+            DONE: begin
+                if (rst) begin
+                    next_state = IDLE;
+                end else begin
+                    next_state = DONE;
+                end
+            end
+
+            default: begin
+                next_state = IDLE;
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Convergence Threshold:** The condition `(product < (1 << M) && product > -(1 << M))` is used to check if the product is below the fixed-point resolution, which accounts for the precision and ensures the condition is met more reliably.
+- **Ready Signal Reset:** Ensure the `ready` signal is reset in the `IDLE` state to avoid any stale signals affecting the FSM behavior.
+- **Debugging:** While not included in the code above, consider adding debug statements to print or log values of `iter_count` and `product` for further insight during testing.

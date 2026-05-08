@@ -1,0 +1,49 @@
+Based on the error message, it appears that there are 1894 mismatches between the reference module `RefModule` and the design module `TopModule`. The first mismatch occurs at time 80.
+
+After analyzing the testbench and the code, I notice that the issue might be due to the fact that the `TopModule` does not correctly handle the case where `shift_ena` and `count_ena` are both 0.
+
+In the current implementation, when `shift_ena` and `count_ena` are both 0, the value of `q_reg` is not updated. However, the reference module `RefModule` might be expecting the value of `q_reg` to remain unchanged in this case.
+
+To fix the issue, we need to modify the `TopModule` to correctly handle the case where `shift_ena` and `count_ena` are both 0.
+
+Here is the modified `TopModule` code:
+
+```verilog
+module TopModule(
+    input clk,
+    input shift_ena,
+    input count_ena,
+    input data,
+    output [3:0] q
+);
+
+reg [3:0] q_reg; 
+
+always @(posedge clk) begin
+    if (shift_ena && !count_ena) begin
+        q_reg <= {data, q_reg[3:1]};
+    end
+    else if (count_ena && !shift_ena) begin
+        if (q_reg != 0) begin
+            q_reg <= q_reg - 1;
+        end
+    end
+    else if (shift_ena && count_ena) begin
+        q_reg <= {data, q_reg[3:1]};
+    end
+    else begin // Fix: Handle the case where shift_ena and count_ena are both  q_reg <= q_reg; // Do not update q_reg in this case
+    end
+end
+
+assign q = q_reg;
+
+initial begin
+    q_reg <= 4'd0;
+end
+
+endmodule
+```
+
+In this modified code, we have added an `else` condition to handle the case where `shift_ena` and `count_ena` are both 0. In this case, the value of `q_reg` is not updated.
+
+With this modification, the `TopModule` should now correctly handle all possible cases and produce the expected output.

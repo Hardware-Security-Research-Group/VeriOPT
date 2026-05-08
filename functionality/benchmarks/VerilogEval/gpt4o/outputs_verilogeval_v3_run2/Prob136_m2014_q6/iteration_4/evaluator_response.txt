@@ -1,0 +1,95 @@
+The increased number of mismatches suggests that there might still be issues with the state machine implementation or the output logic that are not aligning with the expected behavior. Let's take a deeper dive into the potential causes and consider adjustments to the state machine logic and output logic:
+
+### Potential Issues and Fixes:
+
+1. **State Transition Logic:**
+   - Re-assess the transition conditions to ensure they align perfectly with the state diagram. Pay particular attention to the conditions that dictate when to move between states, especially those that involve transitions to states E and F.
+
+2. **Output Logic:**
+   - Check the logic for setting `z` to ensure that it is being set correctly based on the current state, not just relying on the next state. Ensure that it is synchronized correctly with the state transitions.
+
+3. **Synchronous vs. Asynchronous Reset:**
+   - Ensure the reset logic correctly initializes the state machine and output. Consider if the reset should be synchronous to the clock to ensure proper initialization across different simulation scenarios.
+
+### Suggested Code Fixes:
+
+Let's adjust the code to ensure proper state transitions and output logic:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input w,
+    output reg z
+);
+
+// Define state parameters for A, B, C, D, E, F
+parameter A = 3'b000; // State A
+parameter B = 3'b001; // State B
+parameter C = 3'b010; // State C
+parameter D = 3'b011; // State D
+parameter E = 3'b100; // State E
+parameter F = 3'b101; // State F
+
+// Declare registers for current state and next state
+reg [2:0] current_state, next_state;
+
+// State transition logic on clock edge and synchronous reset
+always @(posedge clk) begin
+    if (reset) begin
+        current_state <= A; // Synchronous reset to state A
+        z <= 0; // Reset z to 0
+    end else begin
+        current_state <= next_state; // Update current state to next state
+    end
+end
+
+// Determine next state based on current state and input `w`
+always @(*) begin
+    case (current_state)
+        A: begin
+            if (w) next_state = A; // Stay in A if w is 1
+            else next_state = B; // Transition to B if w is 0
+        end
+        B: begin
+            if (w) next_state = D; // Transition to D if w is 1
+            else next_state = C; // Transition to C if w is 0
+        end
+        C: begin
+            if (w) next_state = D; // Transition to D if w is 1
+            else next_state = E; // Transition to E if w is 0
+        end
+        D: begin
+            if (w) next_state = A; // Transition to A if w is 1
+            else next_state = F; // Transition to F if w is 0
+        end
+        E: begin
+            if (w) next_state = D; // Transition to D if w is 1
+            else next_state = E; // Stay in E if w is 0
+        end
+        F: begin
+            if (w) next_state = D; // Transition to D if w is 1
+            else next_state = C; // Transition to C if w is 0
+        end
+        default: next_state = A; // Default case for safety
+    endcase
+end
+
+// Output logic: set `z` based on the current state
+always @(posedge clk) begin
+    case (current_state)
+        E, F: z <= 1; // Set z to 1 in states E and F
+        default: z <= 0; // Set z to 0 in other states
+    endcase
+end
+
+endmodule
+```
+
+### Summary of Fixes:
+
+- **Ensure Correct State Transitions:** Double-check that each state transition is correctly capturing the logic.
+- **Synchronize Output Logic:** Update `z` based on the `current_state` within a clock edge to ensure correct synchronization.
+- **Synchronous Reset:** Use a synchronous reset to ensure the state machine initializes correctly with respect to the clock.
+
+By implementing these fixes, we aim to correct any timing or edge case issues that may have led to the mismatches. Re-testing the module should confirm if the issues have been resolved.

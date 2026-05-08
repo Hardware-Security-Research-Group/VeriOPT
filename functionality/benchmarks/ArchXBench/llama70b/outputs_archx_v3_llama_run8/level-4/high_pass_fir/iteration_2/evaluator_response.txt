@@ -1,0 +1,54 @@
+The errors are due to the fact that `valid_out` and `data_out` are declared as wires in the testbench, but are being assigned values in the testbench code.
+
+To fix the errors, you need to change the declarations of `valid_out` and `data_out` to `reg` instead of `wire`. This will allow you to assign values to them in the testbench code.
+
+However, since `valid_out` and `data_out` are actually outputs of the `highpass_fir` module, it's better to create separate variables to store the values of the outputs, and then compare those variables with the expected values.
+
+Here's the corrected testbench code:
+
+```verilog
+reg valid_out_reg;
+reg [DATA_W+GAIN_W-1:0] data_out_reg;
+```
+
+Then, assign the values of `valid_out` and `data_out` to these registers:
+
+```verilog
+always @(posedge clk) begin
+    valid_out_reg <= dut.valid_out;
+    data_out_reg <= dut.data_out;
+end
+```
+
+Finally, use these registers in the rest of the testbench code:
+
+```verilog
+// Stream input samples and capture valid outputs
+for (idx = 0; idx < N; idx = idx + 1) begin
+    @(posedge clk);
+    valid_in = 1;
+    data_in  = samples[idx];
+    if (valid_out_reg) begin
+        $fwrite(outfile, "  %0d", data_out_reg);
+        $fwrite(outfile, (idx < N-1) ? ",\n" : "\n");
+    end
+end
+
+// Stop feeding new samples
+@(posedge clk);
+valid_in = 0;
+
+// Flush pipeline outputs
+for (flush_cnt = 0; flush_cnt < TAP_CNT; flush_cnt = flush_cnt + 1) begin
+    @(posedge clk);
+    if (valid_out_reg) begin
+        $fwrite(outfile, "  %0d", data_out_reg);
+        if (flush_cnt < TAP_CNT-1)
+            $fwrite(outfile, ",\n");
+        else
+            $fwrite(outfile, "\n");
+    end
+end
+```
+
+This should fix the errors and allow the testbench to run correctly.

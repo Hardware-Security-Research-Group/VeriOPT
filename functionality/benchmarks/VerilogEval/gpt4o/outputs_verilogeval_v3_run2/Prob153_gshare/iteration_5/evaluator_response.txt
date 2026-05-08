@@ -1,0 +1,99 @@
+The error output indicates significant issues with the reset functionality and mismatches in both `predict_taken` and `predict_history` signals. Let's evaluate the potential issues and suggest necessary fixes.
+
+### Potential Issues and Fixes
+
+1. **Asynchronous Reset:**
+   - **Issue:** The reset functionality may not be initializing all necessary components correctly, leading to mismatches immediately after reset.
+   - **Fix:** Ensure that all state elements, including the `global_history` and the PHT, are properly initialized during an asynchronous reset.
+
+2. **Global History and Prediction Logic:**
+   - **Issue:** There may be an issue with how the global history is updated and utilized in prediction logic, especially after reset.
+   - **Fix:** Double-check the conditions under which the `global_history` is updated or restored, ensuring it reflects the correct branch history.
+
+3. **PHT State Initialization:**
+   - **Issue:** The initial state of the PHT counters may not be optimal, which could affect early predictions.
+   - **Fix:** Consider initializing the PHT counters to a state that reflects more balanced behavior, such as neutral (e.g., `2'b01` for weakly not taken).
+
+### Suggested Code Adjustments
+
+Here are specific code adjustments to address these issues:
+
+- **Ensure Proper Initialization on Reset:** Ensure that the asynchronous reset correctly initializes all state elements.
+- **Correct Global History Management:** Verify the conditions and timing for updating the global history to ensure it is consistent with branch outcomes.
+
+### Revised Code with Adjustments
+
+Here is the revised code that incorporates these suggestions:
+
+```verilog
+module TopModule(
+    input clk,
+    input areset,
+
+    input predict_valid,
+    input [6:0] predict_pc,
+    output reg predict_taken,
+    output reg [6:0] predict_history,
+
+    input train_valid,
+    input train_taken,
+    input train_mispredicted,
+    input [6:0] train_history,
+    input [6:0] train_pc
+);
+
+    // Parameters and Registers
+    parameter PHT_SIZE = 128;
+    parameter HISTORY_BITS = 7;
+
+    reg [HISTORY_BITS-1:0] global_history;
+    reg [1:0] PHT [0:PHT_SIZE-1];
+    reg [1:0] predict_counter;
+    wire [HISTORY_BITS-1:0] index; 
+    wire [HISTORY_BITS-1:0] train_index;
+
+    // Fix: Index Calculation for prediction and training
+    assign index = predict_pc ^ global_history;
+    assign train_index = train_pc ^ train_history;
+
+    // Fix: Prediction Logic - Use PHT state to determine predict_taken
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Fix: Properly reset global history
+            global_history <= 7'b0;
+        end else if (predict_valid && !train_valid) begin
+            // Read PHT before any updates
+            predict_counter = PHT[index];
+            predict_taken = (predict_counter >= 2);
+            predict_history = global_history;
+            // Fix: Update global history based on prediction
+            global_history <= {global_history[HISTORY_BITS-2:0], predict_taken};
+        end
+    end
+
+    // Fix: Training Logic to update PHT counters
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Fix: Initialize PHT counters to weakly not taken state
+            integer i;
+            for (i = 0; i < PHT_SIZE; i = i + 1) begin
+                PHT[i] <= 2'b01;
+            end
+        end else if (train_valid) begin
+            // Update PHT based on training
+            if (train_taken && PHT[train_index] < 3) begin
+                PHT[train_index] <= PHT[train_index] + 1;
+            end else if (!train_taken && PHT[train_index] > 0) begin
+                PHT[train_index] <= PHT[train_index] - 1;
+            end
+            // Fix: Restore global history on misprediction
+            if (train_mispredicted) begin
+                global_history <= train_history;
+            end
+        end
+    end
+
+endmodule
+```
+
+These changes aim to address the reset functionality and ensure the correct behavior of the prediction and training logic.

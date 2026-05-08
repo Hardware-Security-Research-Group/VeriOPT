@@ -1,0 +1,48 @@
+The testbench results indicate that there are 6 failed test cases out of 50. The failed test cases are:
+
+* Test Case 5: data=f0f0, shamt=15, dir=1, arith=1, Expected=ffff, Got=0001
+* Test Case 10: data=84c5, shamt=10, dir=1, arith=1, Expected=ffe1, Got=0021
+* Test Case 28: data=cec2, shamt=8, dir=1, arith=1, Expected=ffce, Got=00ce
+* Test Case 29: data=db12, shamt=14, dir=1, arith=1, Expected=ffff, Got=0003
+* Test Case 33: data=99fa, shamt=6, dir=1, arith=1, Expected=fe67, Got=0267
+* Test Case 39: data=addc, shamt=10, dir=1, arith=1, Expected=ffeb, Got=002b
+
+All of these failed test cases are related to arithmetic right shift operations. The issue seems to be with the way the arithmetic right shift is implemented in the barrel shifter module.
+
+The problem lies in the fact that the `$signed` function is used to sign-extend the input data before performing the arithmetic right shift. However, this function returns a 32-bit signed value, which is then shifted right. The result of this shift operation is a 32-bit value, but the output of the barrel shifter module is only 16 bits.
+
+To fix this issue, we need to modify the arithmetic right shift operation to ensure that the result is a 16-bit value. We can do this by casting the result of the shift operation to a 16-bit value.
+
+Here is the corrected code:
+```verilog
+always @(*) begin
+    // Check the direction of the shift
+    if (dir == 0) begin
+        // Left shift: shift the data to the left by the specified amount
+        out = data << shamt;
+    end else if (arith == 1) begin
+        // Arithmetic right shift: sign-extend the most significant bit and shift to the right
+        out = { {(N){$signed(data)[N-1]}}, $signed(data) >>> shamt };
+    end else begin
+        // Logical right shift: fill the vacant bits with zeros and shift to the right
+        out = data >> shamt;
+    end
+end
+```
+Alternatively, we can also use the following code to perform the arithmetic right shift:
+```verilog
+always @(*) begin
+    // Check the direction of the shift
+    if (dir == 0) begin
+        // Left shift: shift the data to the left by the specified amount
+        out = data << shamt;
+    end else if (arith == 1) begin
+        // Arithmetic right shift: sign-extend the most significant bit and shift to the right
+        out = $signed({{(N){data[N-1]}}, data}) >>> shamt;
+    end else begin
+        // Logical right shift: fill the vacant bits with zeros and shift to the right
+        out = data >> shamt;
+    end
+end
+```
+Both of these modifications should fix the issue with the arithmetic right shift operation and ensure that the barrel shifter module produces the correct output for all test cases.

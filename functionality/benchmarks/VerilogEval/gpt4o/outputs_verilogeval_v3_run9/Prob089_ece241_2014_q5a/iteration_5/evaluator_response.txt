@@ -1,0 +1,103 @@
+Given the persistent high number of mismatches, it appears that the fundamental logic of the state machine for the 2's complement operation is flawed. Let's re-evaluate the approach:
+
+### Key Issues:
+1. **State Transition and Logic Errors**: The state machine may not be correctly transitioning between states or correctly processing the input to achieve the desired 2's complement output.
+2. **Carry Propagation**: There's likely an error in how the carry is being propagated and utilized in the state transitions, especially in the `ADD_ONE` stage.
+3. **Misalignment with Moore Machine Design**: The design may need to be revisited to align better with a Moore state machine architecture where outputs depend only on the current state.
+
+### Suggested Fixes:
+
+1. **Re-structure the State Machine**:
+   - Ensure that the state transitions correctly handle each incoming bit to produce the 2's complement output.
+   - Reassess the conditions for state transitions to ensure correct sequencing.
+
+2. **Correct Carry Logic**:
+   - Carefully manage the carry bit to ensure it correctly influences the output generation, particularly during the transition from `INVERT` to `ADD_ONE`.
+
+3. **Moore Machine Output**:
+   - Ensure the output in each state is only dependent on the state itself, which is a characteristic of a Moore state machine.
+
+4. **Test and Validate**:
+   - Incrementally test each part of the design to isolate issues and ensure correct functionality.
+
+### Revised Code Approach:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input x,
+    output reg z
+);
+
+// Define state parameters for the state machine
+parameter IDLE = 2'b00;
+parameter INVERT = 2'b01;
+parameter ADD_ONE = 2'b10;
+
+// State registers for current and next state
+reg [1:0] current_state, next_state;
+
+// Register to hold the carry for the ADD_ONE state
+reg carry;
+
+// State Transition Logic
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Reset Logic: Initialize state and output on asynchronous reset
+        current_state <= IDLE;
+        z <= 0;
+        carry <= 0; // Initialize carry to 0
+    end else begin
+        // Update the current state on clock edge
+        current_state <= next_state;
+    end
+end
+
+// Next State and Output Logic
+always @(*) begin
+    // Default assignments for next state and output
+    next_state = current_state;
+    z = 0;
+
+    case (current_state)
+        IDLE: begin
+            // Transition to INVERT state when reset is released
+            next_state = INVERT;
+        end
+
+        INVERT: begin
+            // Output is the inverse of input
+            z = ~x;
+            // Transition to ADD_ONE if x is 0
+            if (x == 0) begin
+                next_state = ADD_ONE;
+                carry = 1; // Set carry to 1 for addition
+            end else begin
+                carry = 0; // Reset carry if input is 1
+            end
+        end
+
+        ADD_ONE: begin
+            // Output is the inverted input plus carry
+            z = (~x) ^ carry;
+            // Update carry for the next cycle
+            carry = (~x) & carry;
+            // Transition back to INVERT state to continue processing
+            next_state = INVERT;
+        end
+
+        default: begin
+            // Default case to handle unexpected states
+            next_state = IDLE;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Summary:
+- The above approach aims to realign the logic with the expected behavior of a Moore state machine.
+- Ensure careful management of state transitions and carry propagation.
+- Test the design incrementally to ensure each stage functions as intended.

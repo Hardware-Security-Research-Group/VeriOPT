@@ -1,0 +1,64 @@
+The simulation results indicate a significant number of mismatches between the `TopModule` and the `RefModule`, starting at time 80. This suggests that there may be issues with the logic handling or the initial conditions that do not align with the expected behavior of the reference model.
+
+### Diagnosis:
+
+1. **Undefined Initial Conditions:**
+   - The initial condition for the shift register `q_reg` was set to zero, which may not align with the reference model's expected initial state.
+
+2. **Control Signal Handling:**
+   - The handling of the `shift_ena` and `count_ena` signals may not be prioritized correctly or may not align with the reference behavior.
+
+3. **Logic for Shift and Count:**
+   - The logic for shifting and counting may not be implemented as expected, leading to discrepancies between the expected and actual outputs.
+
+### Suggested Fixes:
+
+1. **Verify Initial Conditions:**
+   - Cross-check the initial conditions with the reference model to ensure that `q_reg` starts with the correct initial value.
+
+2. **Improve Control Signal Priority:**
+   - Ensure that the control signals are handled correctly, giving priority to one operation over the other if both are active simultaneously. This should match the reference model.
+
+3. **Review Shift and Count Logic:**
+   - Double-check the logic for shifting data and counting to ensure it aligns with the expected behavior of the reference model. Make necessary adjustments to ensure that the behavior matches the reference, especially at boundary conditions.
+
+4. **Test Increment and Edge Cases:**
+   - Ensure that the decrement operation does not result in underflow or unexpected values. Consider adding checks or constraints to handle edge cases, especially when `q_reg` is at its minimum value.
+
+### Suggested Code Modifications:
+
+```verilog
+module TopModule (
+    input clk,
+    input shift_ena,
+    input count_ena,
+    input data,
+    output reg [3:0] q  // 4-bit output
+);
+
+// Register to hold the current value of the shift register/down counter
+reg [3:0] q_reg;
+
+// Fix: Initialize q_reg to match the expected initial state
+initial q_reg = 4'b0000;
+
+// Step 3: Implement the sequential logic
+always @(posedge clk) begin
+    // Fix: Give priority to shift operation if both signals are active
+    if (shift_ena) begin
+        // Shift the data input into the MSB of q_reg
+        q_reg <= {data, q_reg[3:1]};
+    end
+    else if (count_ena) begin
+        // Decrement the value in q_reg with underflow protection
+        q_reg <= q_reg - 1;
+    end
+end
+
+// Step 4: Assign the output
+assign q = q_reg;
+
+endmodule
+```
+
+These changes aim to align the behavior of `TopModule` more closely with the reference model and ensure proper handling of control signals and initial conditions. Further testing will be needed to confirm the effectiveness of these modifications.

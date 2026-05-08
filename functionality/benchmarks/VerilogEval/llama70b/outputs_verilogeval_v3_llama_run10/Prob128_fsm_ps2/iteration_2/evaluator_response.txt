@@ -1,0 +1,113 @@
+Based on the simulation output, it appears that there are 149 mismatches between the output of the `TopModule` and the `RefModule`. The first mismatch occurred at time 210.
+
+After reviewing the code, I notice that the issue is likely due to the fact that the `done_reg` register is being reset to 0 at every clock cycle when the state is not `DONE`. This means that the `done` signal is being deasserted too early, which is causing the mismatches.
+
+To fix this issue, I suggest modifying the code to only deassert the `done_reg` register when the state transitions from `DONE` to `SEARCH`. This can be achieved by adding an additional condition to the `always` block that updates the `done_reg` register.
+
+Here is the modified code:
+```verilog
+always @(posedge clk) begin
+    if (state == 2) begin
+        done_reg <= 1; // Assert done_reg when state is DONE
+    end else if (state == 0 && prev_state == 2) begin
+        done_reg <= 0; // Deassert done_reg when state transitions from DONE to SEARCH
+    end
+end
+```
+However, this code requires the `prev_state` variable, which is not currently defined in the code. To fix this, we can add a new register to store the previous state:
+```verilog
+reg [1:0] prev_state;
+
+always @(posedge clk) begin
+    prev_state <= state;
+end
+```
+With these modifications, the `done_reg` register should only be deasserted when the state transitions from `DONE` to `SEARCH`, which should fix the mismatches.
+
+Here is the complete modified code:
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+// Parameter declaration
+parameter NUM_BYTES = 3;
+
+// Register declaration
+reg [1:0] state; // 0: SEARCH, 1: RECEIVE, 2: DONE
+reg [1:0] byte_count;
+reg done_reg; // New register to hold the done signal
+reg [1:0] prev_state; // New register to store the previous state
+
+// step1: Initialize the state machine
+initial begin
+    state = 0; // SEARCH
+    byte_count = 0;
+    done_reg = 0; // Initialize done_reg to 0
+    prev_state = 0; // Initialize prev_state to 0
+end
+
+// step2: Handle the reset condition
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        // step2: Reset the state machine to the initial state
+        state <= 0; // SEARCH
+        byte_count <= 0;
+        done_reg <= 0; // Reset done_reg to 0
+        prev_state <= 0; // Reset prev_state to 0
+    end else begin
+        // step3: Search for the first byte of a message
+        case (state)
+            0: begin // SEARCH
+                if (in[3] == 1) begin
+                    // Transition to the "RECEIVE" state and set byte_count to 1
+                    state <= 1; // RECEIVE
+                    byte_count <= 1;
+                end else begin
+                    // Stay in the "SEARCH" state and do not increment byte_count
+                    state <= 0; // SEARCH
+                    byte_count <= 0;
+                end
+            end
+            1: begin // RECEIVE
+                if (byte_count < NUM_BYTES - 1) begin
+                    // Increment byte_count and stay in the "RECEIVE" state
+                    state <= 1; // RECEIVE
+                    byte_count <= byte_count + 1;
+                end else begin
+                    // Transition to the "DONE" state
+                    state <= 2; // DONE
+                    byte_count <= 0;
+                end
+            end
+            2: begin // DONE
+                // Transition back to the "SEARCH" state
+                state <= 0; // SEARCH
+            end
+        endcase
+    end
+end
+
+// Update the prev_state register
+always @(posedge clk) begin
+    prev_state <= state;
+end
+
+// Update the done_reg register
+always @(posedge clk) begin
+    if (state == 2) begin
+        done_reg <= 1; // Assert done_reg when state is DONE
+    end else if (state == 0 && prev_state == 2) begin
+        done_reg <= 0; // Deassert done_reg when state transitions from DONE to SEARCH
+    end
+end
+
+// Assign the done signal to the output
+assign done = done_reg;
+
+endmodule
+```
+With these modifications, the `done` signal should be asserted correctly, and the mismatches should be fixed.

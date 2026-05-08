@@ -1,0 +1,31 @@
+module TopModule(
+    input clk,
+    input resetn,
+    input in,
+    output reg out
+);
+
+// Step 2: Define the internal signals and registers
+reg [3:0] shift_reg;
+
+// Step 3: Implement the synchronous reset logic
+// Step 4: Implement the shift register logic
+// Step 6: Implement the always block for the shift register
+always @(posedge clk or negedge resetn) begin
+    // Step 3: Implement the synchronous reset logic
+    if (~resetn) begin
+        // Reset the shift register to 0 when resetn is 0
+        shift_reg <= 4'b0000;
+    end else begin
+        // Step 4: Implement the shift register logic
+        // Shift the input in into the shift register on the positive edge of the clock
+        // Shift the bits in the shift register to the right on the positive edge of the clock
+        shift_reg <= {shift_reg[2:0], in};
+    end
+end
+
+// Step 5: Implement the output logic
+// Assign the output out to the last bit of the shift register
+assign out = shift_reg[0];
+
+endmodule

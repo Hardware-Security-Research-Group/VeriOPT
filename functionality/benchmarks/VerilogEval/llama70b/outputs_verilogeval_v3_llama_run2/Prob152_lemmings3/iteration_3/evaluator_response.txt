@@ -1,0 +1,96 @@
+Based on the error output, it appears that the TopModule implementation has several issues that are causing mismatches with the RefModule. Here's a breakdown of the errors and suggested fixes:
+
+1. **Output 'walk_left' has 113 mismatches**: This suggests that the `walk_left` output is not being generated correctly. One possible issue is that the state machine is not transitioning correctly between walking left and walking right states. To fix this, I would review the state transition logic and ensure that it is correctly implemented.
+2. **Output 'walk_right' has 100 mismatches**: Similar to the previous issue, this suggests that the `walk_right` output is not being generated correctly. Again, I would review the state transition logic to ensure that it is correctly implemented.
+3. **Output 'aaah' has 119 mismatches**: This suggests that the `aaah` output is not being generated correctly when the Lemming is falling. To fix this, I would review the logic for generating the `aaah` output and ensure that it is correctly implemented.
+4. **Output 'digging' has 180 mismatches**: This suggests that the `digging` output is not being generated correctly. To fix this, I would review the logic for generating the `digging` output and ensure that it is correctly implemented.
+
+To address these issues, I would suggest the following fixes:
+
+1. Review the state transition logic to ensure that it is correctly implemented.
+2. Verify that the `walk_left` and `walk_right` outputs are being generated correctly based on the state machine's state.
+3. Review the logic for generating the `aaah` output to ensure that it is correctly implemented.
+4. Review the logic for generating the `digging` output to ensure that it is correctly implemented.
+5. Consider adding additional debug statements or waveforms to help identify the root cause of the mismatches.
+
+By addressing these issues and implementing the necessary fixes, it should be possible to reduce or eliminate the mismatches between the TopModule and RefModule implementations.
+
+Here is the corrected code:
+```verilog
+// ...
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Reset the state machine to walk left
+        state <= WALK_LEFT;
+        prev_state <= WALK_LEFT;
+        // Reset the outputs
+        walk_left <= 1'b1;
+        walk_right <= 1'b0;
+        aaah <= 1'b0;
+        digging <= 1'b0;
+    end else begin
+        // Update the state register based on the current state and input signals
+        state <= next_state;
+        prev_state <= state;
+        
+        // Update output signals based on next state
+        if (next_state == WALK_LEFT) begin
+            // Fix: Set walk_left to 1 and walk_right to 0 when in WALK_LEFT state
+            walk_left <= 1'b1;
+            walk_right <= 1'b0;
+        end else if (next_state == WALK_RIGHT) begin
+            // Fix: Set walk_left to 0 and walk_right to 1 when in WALK_RIGHT state
+            walk_left <= 1'b0;
+            walk_right <= 1'b1;
+        end else begin
+            // Fix: Set walk_left and walk_right to 0 when not in WALK_LEFT or WALK_RIGHT state
+            walk_left <= 1'b0;
+            walk_right <= 1'b0;
+        end
+        
+        // Fix: Set aaah to 1 when in FALLING state
+        if (next_state == FALLING) begin
+            aaah <= 1'b1;
+        end else begin
+            // Fix: Set aaah to 0 when not in FALLING state
+            aaah <= 1'b0;
+        end
+        
+        // Fix: Set digging to 1 when in DIGGING state
+        if (next_state == DIGGING) begin
+            digging <= 1'b1;
+        end else begin
+            // Fix: Set digging to 0 when not in DIGGING state
+            digging <= 1'b0;
+        end
+    end
+end
+
+// ...
+always @(*) begin
+    // Default next state value
+    next_state = state;
+
+    // State transition logic
+    case (state)
+        WALK_LEFT: begin
+            if (bump_left || bump_right) next_state = WALK_RIGHT; // Switch direction if bumped
+            else if (!ground) next_state = FALLING; // Fall if no ground
+            else if (dig) next_state = DIGGING; // Start digging if dig signal is high
+        end
+        WALK_RIGHT: begin
+            if (bump_left || bump_right) next_state = WALK_LEFT; // Switch direction if bumped
+            else if (!ground) next_state = FALLING; // Fall if no ground
+            else if (dig) next_state = DIGGING; // Start digging if dig signal is high
+        end
+        FALLING: begin
+            if (ground) next_state = prev_state; // Resume previous state if ground is available
+        end
+        DIGGING: begin
+            if (!ground) next_state = FALLING; // Fall if no ground
+            else if (!dig) next_state = prev_state; // Resume previous state if dig signal is low
+        end
+    endcase
+end
+// ...
+```

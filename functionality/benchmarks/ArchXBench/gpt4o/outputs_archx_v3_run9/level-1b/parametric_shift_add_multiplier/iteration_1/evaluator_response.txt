@@ -1,0 +1,43 @@
+Based on the testbench results and error messages, it's evident that the majority of tests failed. The primary issues seem to revolve around incorrect multiplication results, especially for non-trivial operand combinations, both in signed and unsigned modes. Let's evaluate the potential causes and suggest fixes:
+
+### Issues and Possible Causes
+
+1. **Incorrect Accumulation Logic:**
+   - The accumulation logic in the `COMPUTE` state may not be correctly processing multiple bits per cycle. The use of a `repeat` construct is non-standard in Verilog for this purpose and may not be synthesizing as intended.
+   - The logic for determining which bits of the multiplier to process per cycle is likely incorrect, resulting in erroneous calculations.
+
+2. **Sign Extension:**
+   - The sign extension logic is defined but not integrated into the main computation. This could lead to incorrect results when signed multiplication is enabled.
+
+3. **Cycle Counting:**
+   - The expected cycles for completion are given as 4, but the testbench indicates cycles are consistently 5. This discrepancy suggests that the computation is not parallelized as intended.
+
+4. **Parallel Processing Logic:**
+   - The `PARALLEL_OPS` parameter is not being used effectively to determine how many bits of the multiplier are processed per cycle. The current code processes one bit at a time.
+
+### Suggested Fixes
+
+1. **Revise the Accumulation Logic:**
+   - Replace the `repeat` statement with a `for` loop to iterate over the number of bits specified by `PARALLEL_OPS`. Ensure that the correct bits are selected and shifted for accumulation.
+   - Example:
+     ```verilog
+     for (integer i = 0; i < PARALLEL_OPS; i = i + 1) begin
+         if (multiplier_reg[counter * PARALLEL_OPS + i]) begin
+             accumulator <= accumulator + (multiplicand_reg << (counter * PARALLEL_OPS + i));
+         end
+     end
+     ```
+
+2. **Integrate Sign Extension:**
+   - Incorporate the `sign_ext` wire into the computation to handle signed arithmetic correctly. Ensure that both the multiplicand and the accumulator are sign-extended when `signed_mode` is enabled.
+   - Modify the accumulation logic to use `sign_ext` for signed operations.
+
+3. **Correct Cycle Counting:**
+   - Ensure that the `counter` and `state` transitions are managed correctly. The `counter` should increment only when a full set of `PARALLEL_OPS` operations are completed.
+   - Adjust the `DONE` state transition condition to reflect the proper number of cycles.
+
+4. **Test and Validate:**
+   - After implementing these changes, rerun the testbench to validate the fixes.
+   - Pay special attention to edge cases and ensure that both signed and unsigned multiplications are handled correctly.
+
+By implementing these fixes, you should be able to address the current issues and achieve the correct functionality for the parallel shift-and-add multiplier.

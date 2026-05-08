@@ -1,0 +1,76 @@
+The error log indicates that the computed outputs (`x1` and `x2`) are incorrect for all test cases, sometimes showing very high values or remaining close to zero. This suggests issues with precision and scaling in the calculations. Let's evaluate potential reasons and propose fixes:
+
+### Potential Issues and Fixes
+
+1. **Precision in Fixed-Point Arithmetic**:
+   - **Issue**: The fixed-point arithmetic might be suffering from precision loss, especially in calculating `inv_a11` and `inv_a22`.
+   - **Fix**: Ensure that all arithmetic operations, especially divisions and multiplications, maintain sufficient precision. Use wider intermediate variables for calculations to prevent overflow and maintain accuracy.
+
+2. **Scaling in Arithmetic Operations**:
+   - **Issue**: Incorrect scaling could lead to precision loss or overflow in the results.
+   - **Fix**: Carefully manage scaling during arithmetic operations. Ensure that the right shifts (`>>`) are applied correctly to adjust the results back to the desired fixed-point format.
+
+3. **Initialization and Latching**:
+   - **Issue**: Incorrect initialization or latching might cause initial values not to be set correctly.
+   - **Fix**: Verify that the initialization values are latched correctly and that the FSM transitions occur as expected.
+
+4. **FSM Logic and Iteration Count**:
+   - **Issue**: The FSM might not be iterating correctly, leading to insufficient updates for convergence.
+   - **Fix**: Ensure that the FSM logic correctly iterates for the specified number of iterations and that updates are performed correctly within the `CALC` state.
+
+### Suggested Code Modifications
+
+Here's a focused modification to address some of these issues:
+
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        state <= IDLE;
+        iteration_count <= 0;
+        x1_current <= 0;
+        x2_current <= 0;
+        ready <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (start) begin
+                    x1_current <= x1_init;
+                    x2_current <= x2_init;
+                    iteration_count <= 0;
+                    state <= CALC;
+                end
+                ready <= 0;
+            end
+
+            CALC: begin
+                // Update next estimates using correct fixed-point scaling
+                x1_next <= ((b1 - (a12 * x2_current)) * inv_a11) >> (2*FRAC); // Ensure correct scaling
+                x2_next <= ((b2 - (a21 * x1_next)) * inv_a22) >> (2*FRAC);    // Ensure correct scaling
+                
+                // Update current estimates
+                x1_current <= x1_next;
+                x2_current <= x2_next;
+                
+                iteration_count <= iteration_count + 1;
+                
+                if (iteration_count >= MAX_ITERATIONS) begin
+                    state <= DONE;
+                end
+            end
+
+            DONE: begin
+                x1 <= x1_current;
+                x2 <= x2_current;
+                ready <= 1;
+            end
+        endcase
+    end
+end
+```
+
+### Additional Considerations
+
+- **Debugging Aids**: Use simulation waveforms or additional debug outputs to verify that the state transitions and arithmetic calculations are occurring as expected.
+- **Review Arithmetic Operations**: Double-check all arithmetic operations to ensure they are performed correctly, especially regarding fixed-point scaling and handling of wide intermediate results.
+
+Make these changes and rerun the simulation to verify if the issues are resolved.

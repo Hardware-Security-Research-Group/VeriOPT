@@ -1,0 +1,107 @@
+The persistent mismatches suggest that there are still issues with the FSM implementation or byte counting logic. Here are some potential areas of concern and suggested fixes:
+
+### Potential Issues and Fixes
+
+1. **Byte Counter Initialization and Reset**:
+   - The byte counter might not be resetting correctly when transitioning back to `IDLE`.
+   - **Fix**: Ensure that the byte counter resets to zero whenever the FSM returns to the `IDLE` state.
+
+2. **State Transition and Byte Counting**:
+   - The FSM might not be correctly incrementing the byte counter or handling state transitions.
+   - **Fix**: Ensure that the byte counter is only incremented after a valid byte is fully processed. This might require additional logic to track when a byte is considered processed.
+
+3. **Handling Multiple Consecutive Messages**:
+   - The FSM might not be handling consecutive messages correctly, especially if they start immediately after one another.
+   - **Fix**: Make sure that the FSM can immediately start processing a new message after finishing the previous one. The byte counter and state should reset properly without delay.
+
+4. **Output Signal Timing**:
+   - The `done` signal should be reset immediately after being set, to ensure it does not remain high for more than one clock cycle.
+   - **Fix**: Adjust the `done` signal logic to ensure it is only high for one cycle.
+
+### Suggested Code Modifications
+
+To address these issues, I will modify the FSM to ensure proper byte counting, state transitions, and output signaling:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+// State Definitions
+localparam IDLE  = 2'b00;
+localparam BYTE1 = 2'b01;
+localparam BYTE2 = 2'b10;
+localparam BYTE3 = 2'b11;
+
+// Registers for Current and Next State
+reg [1:0] state, next_state;
+reg [1:0] byte_counter; // Fixed: Ensure proper byte counting
+
+// State Transition Logic (Sequential)
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        // Fix: Ensure FSM resets to IDLE and counter resets on synchronous reset
+        state <= IDLE;
+        byte_counter <= 2'b00; // Reset byte counter
+        done <= 0; // Ensure done is reset
+    end else begin
+        // Update state and byte counter
+        state <= next_state;
+        // Fix: Reset byte counter when returning to IDLE
+        if (state == IDLE) begin
+            byte_counter <= 2'b00;
+        end else if (next_state != IDLE) begin
+            byte_counter <= byte_counter + 1;
+        end
+    end
+end
+
+// Next State Logic (Combinational)
+always @(*) begin
+    // Default next_state and output
+    next_state = state;
+    done = 0;
+
+    case (state)
+        IDLE: begin
+            if (in[3] == 1'b1) begin
+                // Fix: Transition to BYTE1 when in[3] is 1
+                next_state = BYTE1;
+            end
+        end
+
+        BYTE1: begin
+            if (byte_counter == 2'b01) begin // Fix: Ensure transition only after first byte is processed
+                next_state = BYTE2;
+            end
+        end
+
+        BYTE2: begin
+            if (byte_counter == 2'b10) begin // Fix: Ensure transition only after second byte is processed
+                next_state = BYTE3;
+            end
+        end
+
+        BYTE3: begin
+            if (byte_counter == 2'b11) begin // Fix: Signal done after third byte is processed
+                done = 1;
+                next_state = IDLE; // Transition back to IDLE for the next message
+            end
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Byte Counter**: Adjusted to reset properly when transitioning to `IDLE` and increment correctly after each byte is processed.
+- **State Transition Logic**: Ensured transitions occur based on valid byte processing.
+- **Output Signal Timing**: Ensured `done` is set for only one cycle and reset immediately after.
+- **Handling Consecutive Messages**: Ensured proper handling of the FSM state and counter for consecutive messages.
+
+These changes should address the mismatches by ensuring accurate message boundary detection and signaling. Retest the updated code to verify improvements.

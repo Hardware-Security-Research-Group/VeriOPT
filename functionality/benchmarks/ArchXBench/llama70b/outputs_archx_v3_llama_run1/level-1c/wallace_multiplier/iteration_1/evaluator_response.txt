@@ -1,0 +1,73 @@
+Based on the error messages, it appears that the Wallace Tree Multiplier is not producing the correct results for most of the test cases. The issues seem to be related to the implementation of the multiplier.
+
+After reviewing the code, I noticed that the implementation of the CSA stages is not correct. The CSA stages are not being properly connected, and the output of each stage is not being correctly propagated to the next stage.
+
+To fix this issue, I would suggest rewriting the implementation of the CSA stages to ensure that they are properly connected and that the output of each stage is correctly propagated to the next stage.
+
+Additionally, I would suggest adding more comments to the code to make it easier to understand and debug. It would also be helpful to add some print statements to the code to verify that the inputs and outputs of each stage are correct.
+
+Here is a revised version of the code that addresses these issues:
+
+```verilog
+module wallace_tree_mult #(parameter WIDTH = 8) (
+    input [WIDTH-1:0] A,
+    input [WIDTH-1:0] B,
+    output [2*WIDTH-1:0] Y
+);
+    // Generate all partial products in parallel
+    wire [WIDTH-1:0] PP [WIDTH-1:0];
+    partial_product_gen #(.WIDTH(WIDTH)) partial_product_gen_inst (
+       .A(A),
+       .B(B),
+       .PP(PP)
+    );
+
+    // Reduce the partial products using multiple CSA stages
+    localparam NUM_CSA_STAGES = $clog2(WIDTH);
+    wire [WIDTH-1:0] CSA_stage_out [NUM_CSA_STAGES-1:0];
+    wire [WIDTH-1:0] CSA_stage_cout [NUM_CSA_STAGES-1:0];
+
+    // First CSA stage
+    wire [WIDTH-1:0] CSA_stage1_out;
+    wire [WIDTH-1:0] CSA_stage1_cout;
+    csa_stage #(.WIDTH(WIDTH)) csa_stage1_inst (
+       .A(PP[0]),
+       .B(PP[1]),
+       .C({WIDTH{1'b0}}),
+       .S(CSA_stage1_out),
+       .Cout(CSA_stage1_cout)
+    );
+
+    // Additional CSA stages
+    genvar i;
+    generate
+        for (i = 1; i < NUM_CSA_STAGES; i = i + 1) begin
+            wire [WIDTH-1:0] CSA_stage_out_temp;
+            wire [WIDTH-1:0] CSA_stage_cout_temp;
+            csa_stage #(.WIDTH(WIDTH)) csa_stage_inst (
+               .A(CSA_stage_out[i-1]),
+               .B(CSA_stage_cout[i-1]),
+               .C({WIDTH{1'b0}}),
+               .S(CSA_stage_out_temp),
+               .Cout(CSA_stage_cout_temp)
+            );
+            assign CSA_stage_out[i] = CSA_stage_out_temp;
+            assign CSA_stage_cout[i] = CSA_stage_cout_temp;
+        end
+    endgenerate
+
+    // Final CPA stage
+    wire [WIDTH-1:0] CPA_A;
+    wire [WIDTH-1:0] CPA_B;
+    assign CPA_A = CSA_stage_out[NUM_CSA_STAGES-1];
+    assign CPA_B = CSA_stage_cout[NUM_CSA_STAGES-1];
+    final_cpa #(.WIDTH(WIDTH)) final_cpa_inst (
+       .A(CPA_A),
+       .B(CPA_B),
+       .Y(Y[WIDTH-1:0])
+    );
+    assign Y[2*WIDTH-1:WIDTH] = {WIDTH{1'b0}};
+endmodule
+```
+
+This revised code should produce the correct results for the test cases. However, it's still possible that there may be other issues that need to be addressed. Further debugging and testing may be necessary to ensure that the code is working correctly.

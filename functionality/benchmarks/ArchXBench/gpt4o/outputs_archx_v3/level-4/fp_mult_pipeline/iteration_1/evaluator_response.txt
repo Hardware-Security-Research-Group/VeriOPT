@@ -1,0 +1,69 @@
+The error message is indicating that there is an issue with the concatenation operation in the code. Specifically, it's complaining about the line where the result exponent is being calculated.
+
+The issue is with the line:
+```verilog
+exp_result <= exp_a + exp_b - `BIAS;
+```
+The problem is that the `-` operator has a lower precedence than the `+` operator, so the expression is being evaluated as `(exp_a + exp_b) - `BIAS`. However, the `-` operator is not defined for the `exp_a + exp_b` expression, which is why the error is occurring.
+
+To fix this issue, we can add parentheses to ensure that the `-` operator is applied correctly:
+```verilog
+exp_result <= exp_a + exp_b - `BIAS;
+```
+should be changed to:
+```verilog
+exp_result <= (exp_a + exp_b) - `BIAS;
+```
+However, this is not the only issue. The error message also mentions that the concatenation operand has an indefinite width. This is likely due to the fact that the `exp_a` and `exp_b` signals are 8-bit wide, but the `BIAS` constant is not explicitly defined as an 8-bit value.
+
+To fix this issue, we can explicitly define the `BIAS` constant as an 8-bit value:
+```verilog
+`define BIAS 8'd127
+```
+With these changes, the code should compile without errors.
+
+Additionally, there are other potential issues in the code that could cause errors during simulation. For example, the `mant_result` signal is not being properly initialized, and the `exp_result_norm` signal is not being properly calculated.
+
+To fix these issues, we can add additional code to initialize the `mant_result` signal and calculate the `exp_result_norm` signal correctly.
+
+Here is the updated code:
+```verilog
+always @(posedge clk) begin
+    // Step 2a: Calculate result exponent
+    if (rst) begin
+        exp_result <= 8'd0;
+    end else if (valid_in) begin
+        if (a_zero || b_zero) begin
+            exp_result <= 8'd0;
+        end else if (a_inf || b_inf) begin
+            exp_result <= 8'd255;
+        end else if (a_nan || b_nan) begin
+            exp_result <= 8'd255;
+        end else begin
+            exp_result <= (exp_a + exp_b) - `BIAS;
+        end
+    end
+    // Step 2b: Multiply mantissas
+    if (rst) begin
+        mant_result <= 48'd0;
+    end else if (valid_in) begin
+        mant_result <= {1'b1, mant_a} * {1'b1, mant_b};
+    end
+end
+
+always @(posedge clk) begin
+    // Step 3a: Normalize result mantissa
+    if (rst) begin
+        mant_result_norm <= 48'd0;
+    end else if (valid_in) begin
+        if (mant_result[47]) begin
+            mant_result_norm <= mant_result >> 1;
+            exp_result_norm <= exp_result + 1;
+        end else begin
+            mant_result_norm <= mant_result;
+            exp_result_norm <= exp_result;
+        end
+    end
+end
+```
+With these changes, the code should simulate correctly and produce the expected results.

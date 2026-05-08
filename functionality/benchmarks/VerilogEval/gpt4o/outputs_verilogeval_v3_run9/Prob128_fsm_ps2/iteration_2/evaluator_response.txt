@@ -1,0 +1,104 @@
+Based on the error logs and the testbench results, it appears there are still mismatches in the `done` signal, although the number of mismatches has decreased. Let's evaluate the potential reasons and suggest necessary fixes.
+
+### Evaluation of Errors:
+1. **Mismatch in 'done' Signal:**
+   - There are 68 mismatches out of 400 samples.
+   - The first mismatch occurred at time 240 ps.
+
+### Potential Sources of Error:
+- **State Transition Timing:** The timing of state transitions might not align perfectly with the input stream.
+- **Done Signal Assertion:** The `done` signal might still not be asserted at the correct cycle after processing the third byte.
+- **Handling of Sequential Logic:** Ensure that the state transitions and `done` signal assignments are correctly synchronized with the clock.
+
+### Suggested Fixes:
+
+1. **Review State Transition and Timing:**
+   - Ensure that each state transition aligns with the clock cycle after receiving the correct byte in the stream.
+   - Make sure that the `done` signal is asserted only after the completion of the third byte and before transitioning back to `IDLE`.
+
+2. **Use Separate Logic for `done` Timing:**
+   - Consider using a flag or counter to ensure that the `done` signal is asserted for exactly one clock cycle after the third byte.
+   - This can help in aligning the `done` signal assertion with the expected cycle in the testbench.
+
+3. **Ensure Proper Use of Non-blocking Assignments:**
+   - Make sure to use non-blocking assignments (`<=`) in sequential logic to ensure proper timing and avoid race conditions.
+
+### Updated Implementation:
+Below is an updated version of the code addressing the suggested fixes:
+
+```verilog
+`timescale 1ns/1ns
+
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+    // Parameters for state encoding
+    parameter IDLE = 2'b00;
+    parameter BYTE1 = 2'b01;
+    parameter BYTE2 = 2'b10;
+    parameter BYTE3 = 2'b11;
+
+    // Registers to hold the current state
+    reg [1:0] state, next_state;
+    reg done_flag; // Additional flag to control done timing
+
+    // State Transition Logic
+    // Always block triggered on positive edge of clock and active high reset
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset condition - Initialize state to IDLE and done to 0
+            state <= IDLE;
+            done <= 0;
+            done_flag <= 0; // Reset done_flag
+        end else begin
+            // Transition to the next state
+            state <= next_state;
+            done <= done_flag; // Update done based on done_flag
+        end
+    end
+
+    // Next state logic based on current state and input
+    always @(*) begin
+        done_flag = 0; // Default done_flag to 0
+        case (state)
+            // IDLE State Logic
+            IDLE: begin
+                if (in[3] == 1)
+                    next_state = BYTE1; // Transition to BYTE1 if in[3] is 1
+                else
+                    next_state = IDLE;  // Remain in IDLE
+            end
+
+            // BYTE1 State Logic
+            BYTE1: begin
+                next_state = BYTE2; // Transition to BYTE2
+            end
+
+            // BYTE2 State Logic
+            BYTE2: begin
+                next_state = BYTE3; // Transition to BYTE3
+            end
+
+            // BYTE3 State Logic
+            BYTE3: begin
+                next_state = IDLE; // Transition back to IDLE
+                done_flag = 1; // Assert done_flag to signal done
+            end
+
+            default: begin
+                next_state = IDLE; // Default case for safety
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Summary:
+- The suggested fixes involve using a `done_flag` to separate the timing of the `done` signal, ensuring it is asserted correctly after the third byte.
+- The use of non-blocking assignments aligns with proper sequential logic practices.
+- These changes should help in reducing mismatches by aligning the `done` signal assertion with the expected cycles.

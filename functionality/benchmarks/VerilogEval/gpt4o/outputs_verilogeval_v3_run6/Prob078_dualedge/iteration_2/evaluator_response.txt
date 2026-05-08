@@ -1,0 +1,55 @@
+The simulation output indicates there are still a significant number of mismatches between the `TopModule` and the reference module (`RefModule`). Specifically, there are 128 mismatches out of 224 samples, which suggests that the dual-edge behavior is not functioning as expected. Let's evaluate potential issues and suggest fixes based on the current approach.
+
+### Issues and Suggestions
+
+1. **Sequential Logic for Output Update**:
+   - The current logic that updates `q` based on `clk ? q_pos : q_neg` may not be correctly capturing the dual-edge behavior. This logic assumes that `q` should reflect the state of `d` at the last edge, but it seems to not fully synchronize the behavior expected in a dual-edge triggered system.
+
+2. **Synchronization and Timing**:
+   - The logic for updating `q` may be causing synchronization issues due to the sequential nature of FPGA logic. The assignment of `q` based on the previous clock state might not be capturing the latest changes to `d` as expected.
+
+### Suggested Fixes
+
+To ensure the flip-flop behaves correctly as a dual-edge triggered flip-flop, consider the following:
+
+1. **Use Separate Always Blocks**:
+   - Instead of using a clock-based conditional assignment for `q`, update `q` explicitly in separate `always` blocks for both positive and negative edges.
+
+2. **Ensure Correct Edge Behavior**:
+   - Capture the value of `d` at both edges and update `q` accordingly in respective `always` blocks to ensure correct behavior.
+
+Here's an updated approach to implement these suggestions:
+
+```verilog
+module TopModule (
+    input clk,   // Clock input
+    input d,     // Data input
+    output reg q // Data output
+);
+
+// Internal register to store the previous value of 'd'
+reg d_prev;
+
+// Positive Edge Capture
+// Capture the value of 'd' on the positive edge of 'clk'
+always @(posedge clk) begin
+    d_prev <= d;
+    q <= d_prev; // Update q with the value stored in d_prev
+end
+
+// Negative Edge Capture
+// Capture the value of 'd' on the negative edge of 'clk'
+always @(negedge clk) begin
+    d_prev <= d;
+    q <= d_prev; // Update q with the value stored in d_prev
+end
+
+endmodule
+```
+
+### Explanation
+
+- **Separate Always Blocks**: This new approach uses two separate `always` blocks to handle the positive and negative edges of the clock. Each block updates `q` based on the most recent value captured in `d_prev`.
+- **Capturing and Updating**: By storing `d` in `d_prev` and updating `q` with `d_prev` in each edge-triggered block, the changes to `d` can be properly reflected in `q`.
+
+This approach should more accurately simulate a dual-edge triggered flip-flop's behavior by explicitly updating `q` at each clock edge. Test this implementation to see if it resolves the mismatches.

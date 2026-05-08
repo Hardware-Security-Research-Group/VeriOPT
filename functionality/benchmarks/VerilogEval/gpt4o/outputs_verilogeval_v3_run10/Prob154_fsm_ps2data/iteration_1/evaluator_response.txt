@@ -1,0 +1,100 @@
+The simulation results indicate significant mismatches between the `TopModule` and the `RefModule`. Let's analyze the potential causes of these mismatches and propose fixes:
+
+### Potential Issues and Fixes:
+
+1. **Reset Logic:**
+   - The reset logic should be synchronous, but the current implementation resets the state and outputs based on the asynchronous reset signal. Ensure that reset is handled synchronously within the `always @(posedge clk)` block.
+
+2. **State Transitions:**
+   - The FSM transitions immediately upon receiving a byte instead of waiting for the next clock cycle. Ensure state transitions occur correctly by checking conditions at the appropriate clock cycle.
+   
+3. **Output Timing:**
+   - The `done` signal should be asserted in the cycle immediately after the third byte is received, but the current code might not handle this correctly. Ensure `done` is set in the correct clock cycle to indicate the reception of a complete message.
+
+4. **Output Buffer:**
+   - The `out_bytes` should hold the correct message at the time `done` is asserted. Validate that buffering of bytes is handled correctly and `out_bytes` is updated only when `done` is set.
+
+5. **FSM Logic:**
+   - Review the logic to ensure proper byte capturing and state transition conditions, especially the condition checking `in[3]` to identify the start of the message.
+
+### Suggested Code Modifications:
+
+Here's how you can adjust the code to address these potential issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+    // State Declaration
+    typedef enum reg [1:0] {
+        IDLE  = 2'b00,
+        BYTE1 = 2'b01,
+        BYTE2 = 2'b10,
+        BYTE3 = 2'b11
+    } state_t;
+
+    state_t state, next_state;
+
+    // Buffer Register
+    reg [23:0] buffer;
+
+    // FSM Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            state <= IDLE;
+            done <= 0;
+            buffer <= 24'd0;
+        end else begin
+            state <= next_state;
+            if (state == BYTE1) buffer[23:16] <= in;
+            if (state == BYTE2) buffer[15:8] <= in;
+            if (state == BYTE3) buffer[7:0] <= in;
+        end
+    end
+
+    // Next state logic and output control
+    always @(*) begin
+        next_state = state;
+        done = 0;
+
+        case (state)
+            IDLE: begin
+                if (in[3]) next_state = BYTE1; // Detect start of message
+            end
+            BYTE1: begin
+                next_state = BYTE2;
+            end
+            BYTE2: begin
+                next_state = BYTE3;
+            end
+            BYTE3: begin
+                next_state = IDLE;
+                done = 1; // Assert done for one cycle after third byte
+            end
+        endcase
+    end
+
+    // Output Logic
+    always @(posedge clk) begin
+        if (done) begin
+            out_bytes <= buffer; // Load buffer into out_bytes when done
+        end else begin
+            out_bytes <= 24'd0; // Clear out_bytes when not done
+        end
+    end
+
+endmodule
+```
+
+### Key Changes:
+- **Synchronous Reset:** Reset handled within the clocked `always` block.
+- **State Transitions:** Ensure states transition correctly and buffer updates occur synchronously.
+- **Output Timing:** `done` signal and `out_bytes` update logic adjusted for timing.
+- **Output Control:** Clear `out_bytes` when `done` is not asserted to prevent mismatches.
+
+These changes aim to align the implementation with the expected behavior and correct the errors identified during testing. Please proceed with re-evaluating the code against the testbench to verify these fixes.

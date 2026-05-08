@@ -1,0 +1,99 @@
+The testbench results indicate that the implementation still has significant issues. Let's analyze the errors and suggest fixes:
+
+### Errors and Analysis
+
+1. **Reset Logic**:
+   - The testbench does not explicitly mention a reset issue, but given the mismatches, it's important to verify that the reset logic correctly initializes the clock to `12:00:00 AM`.
+
+2. **BCD Representation**:
+   - The hint about non-BCD values suggests that values are exceeding the valid BCD ranges. This usually happens if the increment logic does not correctly handle carry-overs in the BCD format.
+
+3. **Increment and Transition Logic**:
+   - The numerous mismatches suggest problems in the increment logic, possibly in handling the carry from `59` to `00` in seconds and minutes, and from `12` to `01` in hours.
+
+4. **AM/PM Logic**:
+   - The mismatches in `pm` indicate that the toggle logic might not be functioning correctly when wrapping from `11` to `12`.
+
+### Suggested Fixes
+
+1. **Reset Logic Correction**:
+   - Ensure that the reset sets `hh`, `mm`, and `ss` correctly, and make sure the reset has priority over any other operations.
+
+2. **BCD Constraints and Increment Logic**:
+   - Implement logic to correctly handle BCD carry-over. For instance, ensure that when incrementing from `9` to `10` in BCD, the tens place is correctly incremented.
+
+3. **AM/PM Toggle Logic**:
+   - Ensure that the `pm` toggle occurs only when the hour transitions from `11` to `12`.
+
+4. **Use of BCD Arithmetic**:
+   - Consider implementing BCD arithmetic for increments to ensure the logic maintains valid BCD values. This could involve manually controlling the lower and upper nibbles of `hh`, `mm`, and `ss`.
+
+### Implementation of Fixes
+
+Below is an updated implementation incorporating these suggestions:
+
+```verilog
+module TopModule (
+    input clk,        // Clock signal
+    input reset,      // Active high synchronous reset
+    input ena,        // Enable signal for clock increment
+    output reg pm,    // AM/PM indicator
+    output reg [7:0] hh, // Hours in BCD
+    output reg [7:0] mm, // Minutes in BCD
+    output reg [7:0] ss  // Seconds in BCD
+);
+
+// Always block triggered on the positive edge of the clock
+always @(posedge clk) begin
+    // Fix: Ensure synchronous reset logic is prioritized and correct
+    if (reset) begin
+        hh <= 8'h12; // Reset hours to BCD 12
+        mm <= 8'h00; // Reset minutes to BCD 00
+        ss <= 8'h00; // Reset seconds to BCD 00
+        pm <= 1'b0;  // Set to AM on reset
+    end else if (ena) begin
+        // Fix: Use BCD arithmetic for increments
+        // Increment seconds
+        if (ss[3:0] == 4'h9) begin
+            if (ss[7:4] == 4'h5) begin
+                ss <= 8'h00; // Wrap seconds
+                // Increment minutes
+                if (mm[3:0] == 4'h9) begin
+                    if (mm[7:4] == 4'h5) begin
+                        mm <= 8'h00; // Wrap minutes
+                        // Increment hours
+                        if (hh[3:0] == 4'h9) begin
+                            hh[3:0] <= 4'h0;
+                            if (hh[7:4] == 4'h1) begin
+                                hh[7:4] <= 4'h0;
+                                pm <= ~pm; // Toggle AM/PM
+                            end else begin
+                                hh[7:4] <= hh[7:4] + 4'h1;
+                            end
+                        end else if (hh == 8'h11) begin
+                            hh <= 8'h12; // Wrap to 12
+                            pm <= ~pm; // Toggle AM/PM
+                        end else begin
+                            hh <= hh + 8'h1;
+                        end
+                    end else begin
+                        mm[7:4] <= mm[7:4] + 4'h1;
+                        mm[3:0] <= 4'h0;
+                    end
+                end else begin
+                    mm[3:0] <= mm[3:0] + 4'h1;
+                end
+            end else begin
+                ss[7:4] <= ss[7:4] + 4'h1;
+                ss[3:0] <= 4'h0;
+            end
+        end else begin
+            ss[3:0] <= ss[3:0] + 4'h1;
+        end
+    end
+end
+
+endmodule
+```
+
+This version of the code aims to ensure that reset and increment logic maintain BCD constraints and handle transitions correctly. Testing this updated version should help identify if these changes resolve the issues.

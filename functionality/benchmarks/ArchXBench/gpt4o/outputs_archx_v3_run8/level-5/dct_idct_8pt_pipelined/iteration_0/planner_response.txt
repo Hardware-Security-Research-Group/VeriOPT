@@ -1,0 +1,50 @@
+As a planner, let's break down the problem and determine the necessary implementation steps to design the pipelined 8-point 1D DCT/IDCT module. Here's a detailed plan:
+
+### Parameters and Internal Signals
+
+- **Parameters**
+  - `DATA_W = 12`: Input sample width.
+  - `COEFF_W = 16`: Cosine coefficient width.
+  - `OUT_W = 18`: Output width, allowing for growth.
+
+- **Internal Signals**
+  - `cosine_coeffs[7:0][COEFF_W-1:0]`: Precomputed cosine coefficients.
+  - `pipeline_regs[PIPELINE_DEPTH-1:0][OUT_W-1:0]`: Pipeline registers for intermediate values.
+  - `mac_result[OUT_W-1:0]`: Result from the multiply-accumulate operations.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+- Declare the module `dct1d_8_pipeline` with input and output ports as specified.
+
+#### Step 2: Cosine Coefficient ROM
+- Implement a ROM or a function to generate/hold precomputed cosine coefficients. This can be done using a lookup table initialized with cosine values in fixed-point format.
+
+#### Step 3: Input Handling and Pipeline Setup
+- **Input Latching**: Latch the input sample and control signals (`sample_in`, `valid_in`, `mode`, `index`) into pipeline registers.
+- **Index Handling**: Use the input `index` to select the corresponding cosine coefficients for the DCT/IDCT calculation.
+
+#### Step 4: Multiply-Accumulate (MAC) Structure
+- **MAC Calculation**: Implement the MAC array or core that computes the sum of products for the DCT:
+  \[
+  X_k = \sum_{n=0}^{7} x_n \cdot \cos\left[\frac{\pi}{8}(n + 0.5)k\right]
+  \]
+- **Mode Selection**: Use the `mode` signal to switch between DCT and IDCT calculations. IDCT may involve sign/mirror logic and scaling adjustments.
+
+#### Step 5: Pipeline the Data Path
+- **Pipeline Stages**: Implement sufficient pipeline stages to ensure full throughput once the pipeline is filled. This involves creating a series of registers to store intermediate MAC results.
+- **Latency Management**: Ensure the pipeline latency is consistent, typically 6-10 cycles, allowing one input and one output per cycle after the initial delay.
+
+#### Step 6: Output Handling
+- **Valid Output**: Generate the `valid_out` signal to indicate when the `coeff_out` is valid.
+- **Output Index**: Pass the `index_out` through the pipeline to maintain synchronization with the output coefficients.
+- **Scaling and Clamping**: Apply any necessary scaling (e.g., divide by 8 for IDCT) and clamp the final output to prevent overflow.
+
+#### Step 7: Reset and Control Logic
+- Implement reset logic to initialize the pipeline and control signals correctly on reset (`rst`).
+
+#### Step 8: Optional Enhancements
+- **AAN Algorithm**: Consider using the AAN algorithm for a more efficient DCT implementation, minimizing the number of multipliers needed.
+- **Shared Datapath**: Optimize the design by reusing the datapath for both DCT and IDCT operations, using control logic to handle the differences.
+
+By following these steps, the design will be able to compute the 8-point 1D DCT and IDCT efficiently in a pipelined manner, handling one sample per cycle after the pipeline is filled.

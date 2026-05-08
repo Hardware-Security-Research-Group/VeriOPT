@@ -1,0 +1,76 @@
+The error messages indicate that there is an issue with the use of the loop variable `i` in the part-select expressions within the always block. In Verilog, part-select expressions must be constant at compile-time, and using a variable like `i` directly in such expressions is not allowed. 
+
+Here's the evaluation and suggested fixes:
+
+### Error Analysis
+1. **Part Select Expressions Must Be Constant:**
+   - The error arises because the code tries to extract bits using non-constant part-select expressions involving `i`, which Verilog does not permit.
+
+### Suggested Fixes
+To address these issues, we need to modify the approach to access bits in `remainder` and `a_reg`:
+
+1. **Avoid Non-constant Part Selects:**
+   - Use bit shifts instead of part-selects to handle bits at specific positions during each loop iteration.
+   - Instead of extracting bits using `remainder[15-i:8-i]`, shift the bits appropriately and mask them.
+
+2. **Refactor Bit Extraction and Comparison:**
+   - Use a left shift operation on `remainder` and concatenate the appropriate bit from `a_reg` during each iteration to simulate the effect of shifting in a new bit from `a_reg`.
+   - Calculate the `temp` value by shifting the `remainder` and masking it to align with the divisor width.
+
+Here's how the revised code might look:
+
+```verilog
+module div_16bit (
+    input [15:0] A,   // 16-bit dividend
+    input [7:0] B,    // 8-bit divisor
+    output reg [15:0] result, // 16-bit quotient
+    output reg [15:0] odd     // 16-bit remainder
+);
+
+    // Internal registers
+    reg [15:0] a_reg;        // Register to hold the dividend
+    reg [7:0] b_reg;         // Register to hold the divisor
+    reg [15:0] remainder;    // Register to hold the current remainder
+    reg [15:0] quotient;     // Register to hold the current quotient
+    integer i;               // Loop iteration variable
+
+    // Step 2: Combinational always block for initial setup
+    always @(*) begin
+        // Load the dividend and divisor into registers
+        a_reg = A;
+        b_reg = B;
+    end
+
+    // Step 3: Combinational always block for division process
+    always @(*) begin
+        // Initialize remainder with the dividend
+        remainder = 16'b0;
+        // Initialize quotient to zero
+        quotient = 16'b0;
+
+        // Loop through each bit of the dividend
+        for (i = 15; i >= 0; i = i - 1) begin
+            // Shift remainder left by 1 and concatenate with the current bit from a_reg
+            remainder = (remainder << 1) | a_reg[i];
+
+            // Step 3b: Compare extracted bits with divisor
+            if (remainder[15:8] >= b_reg) begin
+                // Step 3c: If remainder bits are greater or equal
+                quotient[i] = 1'b1;  // Set the corresponding bit in quotient
+                remainder[15:8] = remainder[15:8] - b_reg; // Update remainder
+            end
+        end
+    end
+
+    // Step 4: Output assignment
+    assign result = quotient; // Assign computed quotient to result
+    assign odd = remainder;   // Assign computed remainder to odd
+
+endmodule
+```
+
+### Key Changes
+- **Bit Shifting**: The remainder is managed by shifting and concatenating without using non-constant part selects.
+- **Comparison**: The comparison now uses `remainder[15:8]` directly after shifting, which is a valid constant width for comparison against `b_reg`.
+
+This approach should resolve the errors and allow the module to compile and function correctly.

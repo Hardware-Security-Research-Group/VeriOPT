@@ -1,0 +1,141 @@
+Given the testbench results and the mismatch counts, let's evaluate the errors and suggest necessary fixes to the `TopModule` implementation.
+
+### Observations and Analysis:
+
+1. **Mismatches in `walk_left` and `walk_right`:**
+   - The first mismatches occur at time 110 for both `walk_left` and `walk_right`.
+   - This suggests that there may be an issue with the state transition logic, particularly when handling bumps or switching directions.
+
+2. **Mismatches in `aaah`:**
+   - The first mismatch occurs at time 690, suggesting an issue with transitioning into or out of the `FALLING` state.
+   - The `fall_counter` logic may not be correctly implemented to handle the transition into the `SPLATTER` state after falling for 20 cycles.
+
+3. **Mismatches in `digging`:**
+   - The first mismatch occurs at time 620, indicating potential issues with transitioning into the `DIGGING` state.
+   - The logic for handling digging and falling precedence may need adjustment.
+
+### Suggested Fixes:
+
+1. **Fix Direction Handling:**
+   - Introduce a register to store the last walking direction (`last_direction`) when entering the `FALLING` or `DIGGING` states.
+   - Use this register to determine the correct direction when transitioning back to walking states after falling or digging.
+
+2. **Adjust Falling Logic:**
+   - Ensure that the `fall_counter` logic correctly counts falling cycles and resets upon entering states other than `FALLING`.
+   - Properly transition to `SPLATTER` when `fall_counter` exceeds 20 upon hitting the ground.
+
+3. **Precedence Logic for State Transition:**
+   - Ensure that falling (`ground = 0`) has the highest precedence, followed by digging (`dig = 1`), and then direction changes due to bumps.
+   - Verify that the `DIGGING` state is only entered when on the ground and not falling.
+
+### Code Adjustments:
+
+Let's integrate these fixes into the `TopModule`:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    input dig,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah,
+    output reg digging
+);
+
+// State definitions using parameters
+parameter IDLE = 3'b000;
+parameter WALK_LEFT = 3'b001;
+parameter WALK_RIGHT = 3'b010;
+parameter FALLING = 3'b011;
+parameter DIGGING = 3'b100;
+parameter SPLATTER = 3'b101;
+
+// Registers for state and counters
+reg [2:0] state, next_state;
+reg [4:0] fall_counter; // 5-bit counter to track fall duration
+reg last_direction; // 1: right, 0: left
+
+// Step 2: Initialize State and Counters
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        state <= WALK_LEFT; // Reset to initial state
+        fall_counter <= 5'd0; // Initialize fall counter
+        last_direction <= 1'b0; // Initialize last direction to left
+    end else begin
+        state <= next_state; // Update state
+        if (state == FALLING)
+            fall_counter <= fall_counter + 1'b1; // Increment fall counter in FALLING state
+        else
+            fall_counter <= 5'd0; // Reset counter in other states
+    end
+end
+
+// Step 3: State Transition Logic
+always @(*) begin
+    case (state)
+        WALK_LEFT: begin
+            if (!ground)
+                next_state = FALLING; // Transition to FALLING if ground is 0
+            else if (dig)
+                next_state = DIGGING; // Transition to DIGGING if dig is 1
+            else if (bump_left)
+                next_state = WALK_RIGHT; // Transition to WALK_RIGHT if bumped
+            else
+                next_state = WALK_LEFT; // Remain in WALK_LEFT
+        end
+        WALK_RIGHT: begin
+            if (!ground)
+                next_state = FALLING; // Transition to FALLING if ground is 0
+            else if (dig)
+                next_state = DIGGING; // Transition to DIGGING if dig is 1
+            else if (bump_right)
+                next_state = WALK_LEFT; // Transition to WALK_LEFT if bumped
+            else
+                next_state = WALK_RIGHT; // Remain in WALK_RIGHT
+        end
+        DIGGING: begin
+            if (!ground)
+                next_state = FALLING; // Transition to FALLING if ground is 0
+            else
+                next_state = DIGGING; // Remain in DIGGING
+        end
+        FALLING: begin
+            if (ground) begin
+                if (fall_counter > 5'd20)
+                    next_state = SPLATTER; // Transition to SPLATTER if fall too long
+                else
+                    next_state = (last_direction) ? WALK_RIGHT : WALK_LEFT; // Resume last direction if ground is 1
+            end else
+                next_state = FALLING; // Remain in FALLING
+        end
+        SPLATTER: begin
+            next_state = SPLATTER; // Remain in SPLATTER
+        end
+        default: begin
+            next_state = WALK_LEFT; // Default to WALK_LEFT
+        end
+    endcase
+end
+
+// Step 4: Output Logic
+always @(*) begin
+    walk_left = (state == WALK_LEFT);
+    walk_right = (state == WALK_RIGHT);
+    aaah = (state == FALLING);
+    digging = (state == DIGGING);
+end
+
+// Update last_direction when changing walking states
+always @(posedge clk) begin
+    if (state == WALK_LEFT || state == WALK_RIGHT)
+        last_direction <= (state == WALK_RIGHT);
+end
+
+endmodule
+```
+
+These changes should address the issues by ensuring proper state transitions and handling of the Lemming's direction before falling. Make sure to test this revised module with the testbench to verify its functionality.

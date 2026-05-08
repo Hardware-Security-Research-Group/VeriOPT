@@ -1,0 +1,52 @@
+The error message "Timeout" indicates that the testbench has timed out, meaning that it has not completed within a certain time limit. This could be due to an infinite loop or a deadlock in the testbench.
+
+Upon reviewing the code, I notice that the testbench is waiting for the "done" signal to be asserted by the DUT (Design Under Test). However, in the DUT, the "done" signal is only asserted when the counter reaches the width of the dividend.
+
+If the divisor is zero, the division operation will not proceed, and the counter will not be incremented. As a result, the "done" signal will not be asserted, and the testbench will wait indefinitely, causing a timeout.
+
+To fix this issue, we need to modify the DUT to handle the case where the divisor is zero. We can do this by adding a check for division by zero and setting the "done" signal accordingly.
+
+Here is the modified code:
+
+```verilog
+// Step 3: Implement the datapath
+reg [WIDTH-1:0] remainder_reg;
+reg [WIDTH-1:0] quotient_reg;
+reg [WIDTH-1:0] counter_reg;
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset the registers
+        remainder_reg <= 0;
+        quotient_reg <= 0;
+        counter_reg <= 0;
+    end else if (state == 2'b10) begin
+        // Check for division by zero
+        if (divisor == 0) begin
+            // Handle division by zero error
+            quotient_reg <= 0;
+            remainder_reg <= 0;
+            state <= 2'b11; // Set done signal
+        end else begin
+            // Step 3: Implement the arithmetic shift and subtraction
+            if (counter_reg == 0) begin
+                remainder_reg <= dividend;
+            end else begin
+                remainder_reg <= {remainder_reg[WIDTH-2:0], 1'b0};
+            end
+            if (remainder_reg >= divisor) begin
+                remainder_reg <= remainder_reg - divisor;
+                quotient_reg <= quotient_reg + 1;
+            end else begin
+                // Step 3: Implement the restoration logic
+                remainder_reg <= remainder_reg;
+            end
+            counter_reg <= counter_reg + 1;
+            if (counter_reg == WIDTH) begin
+                state <= 2'b11; // Set done signal
+            end
+        end
+    end
+end
+```
+
+With this modification, the DUT will handle the case where the divisor is zero and set the "done" signal accordingly, preventing the testbench from timing out.

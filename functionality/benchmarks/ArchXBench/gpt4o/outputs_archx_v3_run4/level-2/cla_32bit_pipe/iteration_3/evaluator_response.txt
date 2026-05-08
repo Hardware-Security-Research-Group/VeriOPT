@@ -1,0 +1,134 @@
+The test results indicate that the outputs of the pipelined CLA adder are not matching the expected results for the majority of test cases. This suggests issues with the carry propagation or pipeline stage synchronization. Let's evaluate the potential causes and suggest fixes:
+
+### Key Issues and Fixes:
+
+1. **Carry Propagation Synchronization:**
+   - The carry signals between the pipeline stages might not be synchronized properly. Ensure that the carry signals are correctly latched and propagated through the pipeline stages.
+
+2. **Pipeline Latency Handling:**
+   - The design should account for the pipeline latency of 4 cycles. Ensure that each pipeline stage is correctly handling the latency and that outputs are properly aligned.
+
+3. **Initialization and Reset:**
+   - Ensure that all registers, including pipeline registers and carry signals, are properly initialized during reset to prevent any undefined behavior.
+
+4. **Sequential Logic for Pipeline Registers:**
+   - Ensure that all pipeline registers are correctly capturing the intermediate results and carry signals at each clock edge.
+
+5. **Verification of Carry Calculation Logic:**
+   - Double-check the carry lookahead logic to ensure correctness in the calculation of carry signals for each 8-bit segment.
+
+### Suggested Code Fix:
+
+- **Review Carry Propagation and Pipeline Register Logic:**
+  - Verify the logic for updating pipeline registers and ensure that carry signals are correctly latched and passed to the next stage.
+
+- **Ensure Proper Initialization:**
+  - Verify that all registers are properly initialized during reset.
+
+- **Adjust Pipeline Handling to Align with Latency:**
+  - Make sure that the design accounts for the fixed 4-cycle latency and aligns outputs accordingly.
+
+Here's how you might implement these changes in the Verilog code:
+
+```verilog
+module cla_8bit(
+    input [7:0] a,
+    input [7:0] b,
+    input cin,
+    output [7:0] sum,
+    output cout
+);
+    wire [7:0] p, g, c;
+    assign p = a ^ b; // Propagate
+    assign g = a & b; // Generate
+    assign c[0] = cin;
+    assign c[1] = g[0] | (p[0] & c[0]);
+    assign c[2] = g[1] | (p[1] & c[1]);
+    assign c[3] = g[2] | (p[2] & c[2]);
+    assign c[4] = g[3] | (p[3] & c[3]);
+    assign c[5] = g[4] | (p[4] & c[4]);
+    assign c[6] = g[5] | (p[5] & c[5]);
+    assign c[7] = g[6] | (p[6] & c[6]);
+    assign cout = g[7] | (p[7] & c[7]);
+    assign sum = p ^ c; // Sum
+endmodule
+
+module pipelined_cla_32bit(
+    input clk,
+    input rst,
+    input [31:0] A,
+    input [31:0] B,
+    input cin,
+    output reg [31:0] sum,
+    output reg cout
+);
+
+    // Internal wires and registers for the pipeline stages
+    reg [7:0] sum_stage1, sum_stage2, sum_stage3, sum_stage4;
+    reg carry_stage1, carry_stage2, carry_stage3, carry_stage4;
+
+    // Carry signals between stages
+    reg [3:0] pipeline_carry;
+
+    // Stage 1: Process bits 0-7 using cla_8bit module
+    cla_8bit stage1 (
+        .a(A[7:0]),
+        .b(B[7:0]),
+        .cin(cin),
+        .sum(sum_stage1),
+        .cout(carry_stage1)
+    );
+
+    // Stage 2: Process bits 8-15 using cla_8bit module
+    cla_8bit stage2 (
+        .a(A[15:8]),
+        .b(B[15:8]),
+        .cin(pipeline_carry[0]),
+        .sum(sum_stage2),
+        .cout(carry_stage2)
+    );
+
+    // Stage 3: Process bits 16-23 using cla_8bit module
+    cla_8bit stage3 (
+        .a(A[23:16]),
+        .b(B[23:16]),
+        .cin(pipeline_carry[1]),
+        .sum(sum_stage3),
+        .cout(carry_stage3)
+    );
+
+    // Stage 4: Process bits 24-31 using cla_8bit module
+    cla_8bit stage4 (
+        .a(A[31:24]),
+        .b(B[31:24]),
+        .cin(pipeline_carry[2]),
+        .sum(sum_stage4),
+        .cout(carry_stage4)
+    );
+
+    // Clock and reset logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset all pipeline registers and outputs
+            sum <= 32'b0;
+            cout <= 1'b0;
+            pipeline_carry <= 4'b0; // Reset pipeline carry
+        end else begin
+            // Update pipeline registers with carry propagation
+            pipeline_carry[0] <= carry_stage1;
+            pipeline_carry[1] <= carry_stage2;
+            pipeline_carry[2] <= carry_stage3;
+            // Assign final outputs for sum and carry-out
+            sum <= {sum_stage4, sum_stage3, sum_stage2, sum_stage1};
+            cout <= carry_stage4;
+        end
+    end
+
+endmodule
+```
+
+### Key Changes:
+- **Pipeline Carry Logic**: Double-check the logic for updating `pipeline_carry` registers to ensure correct carry propagation between stages.
+- **Initialization and Clock Handling**: Verify that all registers are properly initialized and updated at each clock edge.
+
+These changes aim to address the synchronization and carry propagation issues observed in the test results.

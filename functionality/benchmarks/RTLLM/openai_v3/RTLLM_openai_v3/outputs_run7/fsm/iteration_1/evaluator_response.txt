@@ -1,0 +1,103 @@
+Based on the testbench provided and the error message, it seems that the FSM is not correctly outputting the `MATCH` signal at the expected times. The testbench is expecting the `MATCH` signal to be `1` at specific points in time, but it seems the FSM is not behaving as expected.
+
+### Possible Issues and Fixes:
+
+1. **Edge-Triggered Output:**
+   - The `MATCH` signal should be set on the same cycle as the last bit of the sequence `10011`. The FSM might need adjustment to ensure `MATCH` gets set to `1` right after detecting the sequence correctly.
+
+2. **Incorrect State Transition:**
+   - The state transitions might not be correctly aligning with the expected output cycle. Double-check the logic for transitions and ensure each transition is leading to the correct output at the right time.
+
+3. **Reset Condition:**
+   - Ensure the reset condition initializes the state correctly to `IDLE` and that the FSM can start detecting the sequence immediately after reset.
+
+### Suggested Fixes:
+
+- **Modify the Output Logic:** Ensure that `MATCH` is set correctly when the FSM reaches the `MATCH_STATE`. Adjust the timing so that `MATCH` is set on the correct clock cycle.
+- **Check Transition Logic:** Ensure the transitions between states are properly handling the loop detection and restarting the sequence detection as necessary.
+- **Adjust the State Machine Logic:** If necessary, adjust the state machine to ensure that it properly handles the continuous input and loops back to detect the sequence correctly.
+
+Let's apply these fixes by reviewing the state transition and output logic:
+
+```verilog
+module fsm (
+    input wire CLK,    // Clock signal
+    input wire RST,    // Reset signal
+    input wire IN,     // Input signal
+    output reg MATCH   // Output signal indicating a match
+);
+
+// Step 1: Define the FSM States
+typedef enum reg [2:0] {
+    IDLE = 3'b000,  // Initial state
+    S1   = 3'b001,  // Detected '1'
+    S2   = 3'b010,  // Detected '10'
+    S3   = 3'b011,  // Detected '100'
+    S4   = 3'b100,  // Detected '1001'
+    MATCH_STATE = 3'b101 // Detected '10011'
+} state_t;
+
+// Step 2: Declare Registers
+reg [2:0] current_state, next_state;
+
+// Step 3: Implement the State Transition Logic
+always @(posedge CLK or posedge RST) begin
+    if (RST) begin
+        current_state <= IDLE; // Step 6: Implement Reset Logic
+    end else begin
+        current_state <= next_state;
+    end
+end
+
+// Step 4: Determine Next State Logic
+always @(*) begin
+    case (current_state)
+        IDLE: begin
+            if (IN) next_state = S1;
+            else next_state = IDLE;
+        end
+        S1: begin
+            if (!IN) next_state = S2;
+            else next_state = S1;
+        end
+        S2: begin
+            if (!IN) next_state = S3;
+            else next_state = S1;
+        end
+        S3: begin
+            if (IN) next_state = S4;
+            else next_state = IDLE;
+        end
+        S4: begin
+            if (IN) next_state = MATCH_STATE;
+            else next_state = S2;
+        end
+        MATCH_STATE: begin
+            if (IN) next_state = S1;
+            else next_state = S3;
+        end
+        default: next_state = IDLE;
+    endcase
+end
+
+// Step 5: Implement Output Logic
+always @(posedge CLK or posedge RST) begin
+    if (RST) begin
+        MATCH <= 1'b0; // Reset MATCH output
+    end else begin
+        if (current_state == S4 && IN == 1) begin
+            MATCH <= 1'b1; // Set MATCH to 1 immediately when '10011' is completed
+        end else begin
+            MATCH <= 1'b0; // Otherwise, MATCH is 0
+        end
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Output Logic Adjustment:** The `MATCH` output is now directly tied to the transition from `S4` when `IN` is `1`, ensuring that `MATCH` is set at the correct time.
+- **State Transition Adjustments:** The logic was modified to ensure the FSM transitions correctly based on the input sequence, maintaining the ability to detect continuous sequences. 
+
+Re-run the testbench after applying these fixes to verify the correctness of the implementation.

@@ -1,0 +1,91 @@
+The error messages indicate that there are issues with the way the arrays are being indexed in the code. Specifically, the errors are occurring on lines 146 and 148 of the code.
+
+The issue is that the code is trying to use a non-constant expression as an array index. In Verilog, array indices must be constant expressions, which means they must be known at compile time.
+
+To fix this issue, we need to modify the code to use constant expressions as array indices. One way to do this is to use a parameter to define the size of the array, and then use that parameter as the index.
+
+Here is the corrected code:
+```verilog
+module conv2d #(
+    parameter DATA_W      = 8,
+    parameter IMG_WIDTH   = 64,
+    parameter KERNEL_SIZE = 3,
+    parameter GAIN_W      = 4
+) (
+    input                       clk,
+    input                       rst,
+    input                       valid_in,
+    input      [DATA_W-1:0]     pixel_in,
+    output                      valid_out,
+    output     [DATA_W+GAIN_W-1:0] pixel_out
+);
+
+// ...
+
+reg [DATA_W-1:0] line_buffers [KERNEL_SIZE-1:0][IMG_WIDTH-1:0];
+reg [KERNEL_SIZE-1:0] line_buffer_index;
+
+// ...
+
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // ...
+    end else begin
+        // ...
+        for (int i = 0; i < KERNEL_SIZE - 1; i++) begin
+            for (int j = 0; j < IMG_WIDTH; j++) begin
+                line_buffers[i][j] <= (j == 0) ? pixel_in : line_buffers[i][j-1];
+            end
+        end
+        // ...
+    end
+end
+
+// ...
+```
+However, the above code will still not work as expected because we are still using a non-constant expression as an array index. 
+
+Instead, we should use a different approach to implement the line buffer. We can use a single array to store the line buffer, and use a pointer to keep track of the current position in the array.
+
+Here is the corrected code:
+```verilog
+module conv2d #(
+    parameter DATA_W      = 8,
+    parameter IMG_WIDTH   = 64,
+    parameter KERNEL_SIZE = 3,
+    parameter GAIN_W      = 4
+) (
+    input                       clk,
+    input                       rst,
+    input                       valid_in,
+    input      [DATA_W-1:0]     pixel_in,
+    output                      valid_out,
+    output     [DATA_W+GAIN_W-1:0] pixel_out
+);
+
+// ...
+
+reg [DATA_W-1:0] line_buffer [KERNEL_SIZE * IMG_WIDTH - 1:0];
+reg [KERNEL_SIZE * IMG_WIDTH - 1:0] line_buffer_index;
+
+// ...
+
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // ...
+    end else begin
+        // ...
+        if (valid_in) begin
+            line_buffer[line_buffer_index] <= pixel_in;
+            line_buffer_index <= line_buffer_index + 1;
+            if (line_buffer_index >= KERNEL_SIZE * IMG_WIDTH - 1) begin
+                line_buffer_index <= 0;
+            end
+        end
+        // ...
+    end
+end
+
+// ...
+```
+This code will correctly implement the line buffer using a single array and a pointer to keep track of the current position in the array.

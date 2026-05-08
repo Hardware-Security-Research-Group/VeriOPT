@@ -1,0 +1,104 @@
+The testbench results indicate that there are 199 mismatches out of 436 samples, with the first mismatch occurring very early at time 30. This suggests there is a fundamental issue with how the state machine handles the 2's complement logic or the way the output is being generated. Let's evaluate the potential issues and suggest fixes:
+
+### Potential Issues:
+
+1. **State Machine Logic**: The state transitions might not be correctly handling the sequence of input bits to produce the correct 2's complement.
+2. **Output Logic**: The logic for setting the output `z` might not be correctly implementing the 2's complement operation for a stream of bits.
+3. **Handling of Input Stream**: The current implementation might not correctly handle the continuous stream of bits.
+
+### Suggested Fixes:
+
+1. **Re-evaluate State Machine Logic**:
+   - Ensure that the state transitions and output logic align with the operation of a 2's complementer, which requires flipping bits after the first '1' is encountered and adding '1' to the least significant bit.
+   - Consider using additional state variables or flags to keep track of when the complementing process should start.
+
+2. **Correct Output Calculation**:
+   - The output `z` should only start complementing after the first '1' is encountered in the input stream. Ensure that the state machine correctly identifies and handles this condition.
+   - Implement logic to handle the flip correctly and manage carry for the 2's complement.
+
+3. **Add a Carry Mechanism**:
+   - Introduce a mechanism to handle the carry bit in the 2's complement calculation, as the addition of '1' is required after flipping the bits.
+
+### Revised Code Proposal:
+
+Let's adjust the logic to incorporate these changes. Here’s a revised version of the code with comments explaining the changes:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input x,
+    output reg z
+);
+
+// Define states for the state machine
+parameter IDLE = 2'b00;
+parameter FLIP = 2'b01;
+parameter PASS = 2'b10;
+
+// Registers to hold the current and next state
+reg [1:0] state, next_state;
+reg flip_started; // Flag to indicate if flipping has started
+
+// Asynchronous Reset Logic
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Reset state to IDLE, output z to 0, and reset flip_started
+        state <= IDLE;
+        z <= 0;
+        flip_started <= 0;
+    end else begin
+        state <= next_state;
+    end
+end
+
+// State Transition Logic and Output Logic
+always @(posedge clk) begin
+    case (state)
+        IDLE: begin
+            // Reset conditions
+            if (x == 1) begin
+                // Start flip when first '1' is encountered
+                next_state <= FLIP;
+                flip_started <= 1;
+                z <= 0; // Output initial '0' before flipping starts
+            end else begin
+                next_state <= IDLE;
+                flip_started <= 0;
+                z <= 0;
+            end
+        end
+        FLIP: begin
+            // If flip has started, complement x, else pass x
+            if (flip_started) begin
+                z <= ~x;
+                next_state <= PASS;
+            end else begin
+                z <= x;
+                next_state <= FLIP;
+            end
+        end
+        PASS: begin
+            // Pass the input x as it is after flipping
+            z <= x;
+            // Stay in PASS state or go back to FLIP based on input
+            if (x == 1) begin
+                flip_started <= 1;
+                next_state <= FLIP;
+            end else begin
+                next_state <= PASS;
+            end
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transition and Output Logic**: Improved logic to ensure flipping starts at the first '1' and continues until the end of the sequence.
+- **Handling of Input Stream**: Introduced a flag `flip_started` to manage when to start flipping bits.
+- **Reset Handling**: Ensured that reset conditions are handled properly.
+
+Re-run the testbench with these changes and verify the output to see if the mismatches are resolved. Adjust further based on specific functional requirements from the testbench if needed.

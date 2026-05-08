@@ -1,0 +1,85 @@
+The simulation output indicates persistent mismatches across all outputs: `pm`, `hh`, `mm`, and `ss`. These mismatches occur early in the simulation and continue throughout, suggesting fundamental issues in handling time transitions and BCD representation. Let’s evaluate potential causes and suggest fixes:
+
+### Issues and Suggestions:
+
+1. **BCD Format Handling:**
+   - **Issue:** The counters might not be handling BCD correctly. Mismanagement of BCD can cause unexpected behavior, especially at transitions like `59 -> 00`.
+   - **Fix:** Ensure that all time counters (`hh`, `mm`, `ss`) handle BCD transitions correctly. This includes using proper BCD addition logic and handling overflows correctly.
+
+2. **Minute and Hour Transition Logic:**
+   - **Issue:** The logic for transitioning between minutes to hours and handling AM/PM might be incorrect.
+   - **Fix:** Double-check the transition logic to ensure correct transitions from `59` to `00` for minutes and seconds, and from `12` to `01` for hours. Ensure that AM/PM flips appropriately.
+
+3. **Enable Signal Handling:**
+   - **Issue:** The enable signal (`ena`) might not be effectively controlling the increments.
+   - **Fix:** Ensure that all increment operations are gated by the `ena` signal and that logic correctly interprets this signal.
+
+4. **Synchronization and Sequencing:**
+   - **Issue:** The sequence of checking and updating counters and the priority of operations might be incorrect.
+   - **Fix:** Re-evaluate the order of operations, ensuring that changes propagate correctly through the time counters.
+
+5. **Debugging with Testbench:**
+   - **Suggestion:** Add intermediate checks or debug outputs to ensure that each part of the logic (seconds, minutes, hours, and AM/PM transition) is working as expected. This will help identify where the issue starts.
+
+### Suggested Code Modifications:
+
+To address these issues, we need to refine the logic for incrementing and transitioning BCD counters:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input ena,
+    output reg pm,
+    output reg [7:0] hh,
+    output reg [7:0] mm,
+    output reg [7:0] ss
+);
+
+    // Always block to handle reset and clock increments
+    always @(posedge clk) begin
+        // Fix: Ensure reset has the highest priority
+        if (reset) begin
+            // Reset the clock to 12:00 AM
+            hh <= 8'h12; // BCD for 12
+            mm <= 8'h00; // BCD for 00
+            ss <= 8'h00; // BCD for 00
+            pm <= 1'b0;  // AM
+        end else if (ena) begin
+            // Fix: Increment seconds only when enabled
+            if (ss == 8'h59) begin
+                ss <= 8'h00; // Reset seconds to 00
+
+                // Fix: Check minute overflow and increment minutes
+                if (mm == 8'h59) begin
+                    mm <= 8'h00; // Reset minutes to 00
+
+                    // Fix: Check hour overflow and handle AM/PM transition
+                    if (hh == 8'h12) begin
+                        hh <= 8'h01; // Reset hours to 01
+                        pm <= ~pm;   // Toggle AM/PM
+                    end else if (hh == 8'h11) begin
+                        hh <= 8'h12; // Transition from 11 to 12
+                    end else begin
+                        hh <= hh + 1; // Increment hours
+                    end
+                end else begin
+                    mm <= mm + 1; // Increment minutes
+                end
+            end else begin
+                ss <= ss + 1; // Increment seconds
+            end
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **BCD Handling:** Ensure correct BCD transitions by carefully managing the increments and reset conditions.
+- **Hour and PM Handling:** Added explicit checks for transitions at hour boundaries to correctly handle AM/PM toggling and hour resetting.
+- **Sequencing:** Ensure the operations follow the correct sequence to propagate changes through the counters.
+- **Enable Handling:** The enable condition is checked to ensure increments only occur when `ena` is high.
+
+These modifications should address the issues highlighted by the testbench. Further debugging may be needed to isolate specific faults if mismatches persist.

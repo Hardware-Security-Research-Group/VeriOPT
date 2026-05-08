@@ -1,0 +1,48 @@
+`timescale 1ns/1ns
+
+module TopModule(
+    input  clk,
+    input  areset,
+    input  predict_valid,
+    input  predict_taken,
+    input  train_mispredicted,
+    input  train_taken,
+    input  [31:0] train_history,
+    output [31:0] predict_history
+);
+
+// Step 1: Declare the module name as 'TopModule' with the specified input and output ports
+// (already done in the module declaration)
+
+// Step 2: Declare a 32-bit register 'predict_history' to store the branch history
+reg [31:0] predict_history;
+
+// Step 3: Declare a 32-bit register 'history' to store the internal branch history
+reg [31:0] history;
+
+// Step 4: Implement the reset logic for the 'history' register
+always @(posedge clk or posedge areset) begin
+    // Step 4: Reset the 'history' register to zero when 'areset' is high
+    if (areset) begin
+        history <= 32'd0;
+    end else begin
+        // Step 5: When 'predict_valid' is high, shift in 'predict_taken' from the LSB side
+        // to update the branch history for the predicted branch
+        if (predict_valid && !train_mispredicted) begin
+            history <= {history[30:0], predict_taken};
+        end 
+        // Step 7: When 'train_mispredicted' is high, load the 'history' register with the
+        // history after the completion of the mispredicted branch
+        else if (train_mispredicted) begin
+            history <= {train_history, train_taken};
+        end 
+        // No other changes to 'history'
+    end
+end
+
+// Step 10: Assign the value of the 'history' register to the 'predict_history' output port
+always @(*) begin
+    predict_history = history;
+end
+
+endmodule

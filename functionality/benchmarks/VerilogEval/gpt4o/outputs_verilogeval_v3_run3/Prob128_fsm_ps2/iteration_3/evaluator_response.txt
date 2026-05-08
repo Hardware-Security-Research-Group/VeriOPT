@@ -1,0 +1,103 @@
+Given the error output and the persistent mismatch in the `done` signal, we need to reevaluate the logic and consider additional potential issues:
+
+### Potential Issues:
+
+1. **State Transition Logic:**
+   - The FSM might not be transitioning correctly between states, particularly when encountering consecutive valid messages.
+
+2. **Cycle Alignment for `done` Signal:**
+   - The `done` signal may not be aligned correctly across clock cycles, especially if there are consecutive message starts without a pause.
+
+3. **Handling of Reset and Initialization:**
+   - The reset logic might not be adequately initializing all states and signals, especially when multiple resets occur.
+
+### Suggested Fixes:
+
+1. **Revisit State Transition Conditions:**
+   - Ensure that each state transition is clearly defined and occurs only when the precise conditions are met.
+
+2. **Improve Cycle Alignment:**
+   - Make sure that the `done` signal is asserted only when a complete message has been processed and that it resets appropriately.
+
+3. **Add Debugging Information:**
+   - Add temporary debugging signals to track state transitions and signal assertions to help identify where deviations occur.
+
+4. **Consider Edge Cases:**
+   - Think about scenarios where bytes are received back-to-back and ensure that the FSM handles transitions correctly.
+
+### Proposed Code Fix:
+
+Let's refine the FSM logic to address these areas, focusing on ensuring correct cycle alignment and state transitions.
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+// State definitions using parameters
+parameter WAIT_FOR_START = 3'b000;
+parameter BYTE_1         = 3'b001;
+parameter BYTE_2         = 3'b010;
+parameter BYTE_3         = 3'b011;
+parameter DONE_STATE     = 3'b100; // New state for signaling done
+
+// Registers for current state and next state
+reg [2:0] state; // Increased bit width for new state
+reg [2:0] next_state;
+
+// Step 2: State Register Initialization
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= WAIT_FOR_START; // Initialize state to WAIT_FOR_START on reset
+        done <= 0;               // Initialize done signal to 0
+    end else begin
+        state <= next_state;     // Update state to the next state
+    end
+end
+
+// Step 3: FSM State Transition Logic
+always @(*) begin
+    // Default next state and done signal
+    next_state = state;
+    done = 0; // Default done to 0
+
+    case (state)
+        WAIT_FOR_START: begin
+            if (in[3] == 1'b1) begin
+                next_state = BYTE_1; // Transition to BYTE_1 if in[3] is 1
+            end
+        end
+        BYTE_1: begin
+            // Ensure transition only when full byte is received
+            if (in[3] == 1'b0) begin
+                next_state = BYTE_2; // Transition to BYTE_2
+            end
+        end
+        BYTE_2: begin
+            // Ensure transition only when full byte is received
+            if (in[3] == 1'b0) begin
+                next_state = BYTE_3; // Transition to BYTE_3
+            end
+        end
+        BYTE_3: begin
+            next_state = DONE_STATE; // Transition to DONE_STATE
+        end
+        DONE_STATE: begin
+            done = 1;            // Signal done
+            next_state = WAIT_FOR_START; // Return to WAIT_FOR_START
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Edge Detection for `in[3]`:** Added conditions to ensure transitions occur only when appropriate bytes are received.
+- **Reset Logic:** Improved reset logic to handle asynchronous resets correctly.
+- **Debugging Considerations:** Although not shown, consider adding temporary signals for debugging to track state transitions.
+
+Please test the updated code against the testbench to ensure that the mismatches have been resolved.

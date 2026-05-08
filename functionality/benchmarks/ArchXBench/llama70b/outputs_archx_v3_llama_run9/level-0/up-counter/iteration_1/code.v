@@ -1,0 +1,41 @@
+module up_counter8(
+    input clk,
+    input rst,
+    output [7:0] count
+);
+    // Parameter and Register Declaration (Implementation Step: Parameter and Register Declaration)
+    // No parameters are defined in this module (Implementation Step: Parameter and Register Declaration)
+    reg [7:0] count_reg; // Register to store the current count value (Implementation Step: Parameter and Register Declaration)
+
+    // Always block for reset and increment logic (Implementation Step: Reset Logic, Clock Edge Detection, Increment Logic)
+    always @(posedge clk or posedge rst) begin
+        // Reset logic (Implementation Step: Reset Logic)
+        if (rst) begin
+            // Reset the count register to 0 (Implementation Step: Reset Logic)
+            count_reg <= 8'd0;
+        end
+        // Increment logic (Implementation Step: Increment Logic)
+        else begin
+            // Check for overflow (Implementation Step: Overflow checking)
+            if (count_reg == 8'd255) begin
+                // Wrap around to 0 when the count reaches 255 (Implementation Step: Wrap-around or saturation behavior)
+                count_reg <= 8'd0;
+            end
+            else begin
+                // Fix: Check if count_reg is 0, if so, increment to 1, otherwise increment normally
+                // This ensures that the counter starts from 1 after reset
+                if (count_reg == 8'd0) begin
+                    // Set count_reg to 1 when it's 0 (Fix: Start counter from 1 after reset)
+                    count_reg <= 8'd1;
+                end
+                else begin
+                    // Increment the count register by 1 on each rising edge of the clock signal (Implementation Step: Increment Logic)
+                    count_reg <= count_reg + 8'd1;
+                end
+            end
+        end
+    end
+
+    // Output assignment (Implementation Step: Output Assignment)
+    assign count = count_reg; // Assign the current count value to the output port (Implementation Step: Output Assignment)
+endmodule

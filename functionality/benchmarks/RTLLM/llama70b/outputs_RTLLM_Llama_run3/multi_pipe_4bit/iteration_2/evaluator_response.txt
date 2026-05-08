@@ -1,0 +1,109 @@
+The testbench is indicating that there are 98 failures out of 100 test cases. This suggests that the issue is with the design itself.
+
+After reviewing the code, I notice that the issue is with the way the multiplication is being performed. The code is currently performing the multiplication in a pipelined manner, but it is not handling the case where the multiplicand or multiplier is 0 correctly.
+
+Here are the necessary fixes:
+
+1.  The multiplication should be performed in a pipelined manner, where each partial product is calculated and added to the previous partial product in each clock cycle.
+
+2.  The code should handle the case where the multiplicand or multiplier is 0. In this case, the result should be 0.
+
+3.  The pipeline should be designed to handle the multiplication of two 4-bit numbers, resulting in an 8-bit product.
+
+4.  The code should be modified to handle the reset condition correctly. The reset condition should reset all the registers to 0.
+
+Here is the corrected code:
+
+```verilog
+module multi_pipe_4bit #(
+    parameter size = 4
+)(
+    input clk,
+    input rst_n,
+    input [size-1:0] mul_a,
+    input [size-1:0] mul_b,
+    output [2*size-1:0] mul_out
+);
+
+reg [size-1:0] mul_a_reg;
+reg [size-1:0] mul_b_reg;
+reg [2*size-1:0] product [size:0];
+
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        mul_a_reg <= 'd0;
+        mul_b_reg <= 'd0;
+        for (int i = 0; i <= size; i++) begin
+            product[i] <= 'd0;
+        end
+    end else begin
+        mul_a_reg <= mul_a;
+        mul_b_reg <= mul_b;
+        product[0] <= 'd0;
+        for (int i = 1; i <= size; i++) begin
+            if (mul_b_reg[i-1]) begin
+                product[i] <= product[i-1] + (mul_a_reg << (i-1));
+            end else begin
+                product[i] <= product[i-1];
+            end
+        end
+    end
+end
+
+assign mul_out = product[size];
+
+endmodule
+```
+
+However, the above code still has the issue of not handling the reset condition correctly. The reset condition should reset all the registers to 0, but it should also ensure that the output `mul_out` is 0 after the reset.
+
+To fix this issue, we need to modify the code to handle the reset condition correctly. Here is the modified code:
+
+```verilog
+module multi_pipe_4bit #(
+    parameter size = 4
+)(
+    input clk,
+    input rst_n,
+    input [size-1:0] mul_a,
+    input [size-1:0] mul_b,
+    output [2*size-1:0] mul_out
+);
+
+reg [size-1:0] mul_a_reg;
+reg [size-1:0] mul_b_reg;
+reg [2*size-1:0] product [size:0];
+
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        mul_a_reg <= 'd0;
+        mul_b_reg <= 'd0;
+        for (int i = 0; i <= size; i++) begin
+            product[i] <= 'd0;
+        end
+    end else begin
+        mul_a_reg <= mul_a;
+        mul_b_reg <= mul_b;
+        product[0] <= 'd0;
+        for (int i = 1; i <= size; i++) begin
+            if (mul_b_reg[i-1]) begin
+                product[i] <= product[i-1] + (mul_a_reg << (i-1));
+            end else begin
+                product[i] <= product[i-1];
+            end
+        end
+    end
+end
+
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        mul_out <= 'd0;
+    end else begin
+        mul_out <= product[size];
+    end
+end
+
+endmodule
+```
+
+In this modified code, we have added another always block to handle the reset condition for the output `mul_out`. This ensures that `mul_out` is 0 after the reset.

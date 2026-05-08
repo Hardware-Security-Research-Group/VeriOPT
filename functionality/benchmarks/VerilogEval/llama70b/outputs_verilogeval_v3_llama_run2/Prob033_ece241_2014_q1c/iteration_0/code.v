@@ -1,0 +1,38 @@
+module TopModule(
+    input [7:0] a,
+    input [7:0] b,
+    output [7:0] s,
+    output overflow
+);
+
+// Step 1: Define the module interface
+// (already done in the module declaration)
+
+// Step 2: Add the two 8-bit 2's complement numbers
+reg [8:0] sum; // temporary variable to hold the result
+always @(a or b) begin
+    // Use a built-in Verilog operator (e.g. +) to add the two 8-bit 2's complement numbers
+    sum = {1'b0, a} + {1'b0, b}; // sign-extend the inputs to 9 bits
+end
+
+// Step 3: Check for signed overflow
+reg overflow_temp;
+always @(sum) begin
+    // Determine if the result has overflowed by checking if the most significant bit (MSB) of the result is different from the MSB of the larger of the two input numbers
+    if (sum[8] != sum[7]) begin
+        overflow_temp = 1'b1; // overflow has occurred
+    end else begin
+        overflow_temp = 1'b0; // no overflow
+    end
+end
+
+// Step 4: Assign the result to the output port `s`
+always @(sum) begin
+    // Assign the result to the output port `s` (8 bits)
+    s = sum[7:0]; // take the 8 least significant bits of the result
+end
+
+// Step 5: Assign the overflow signal
+assign overflow = overflow_temp;
+
+endmodule

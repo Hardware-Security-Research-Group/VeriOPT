@@ -1,0 +1,95 @@
+Based on the error output, it appears that the `done` signal in the `TopModule` is not matching the `done` signal in the `RefModule` for 118 out of 400 samples. The first mismatch occurs at time 210.
+
+After reviewing the code, I notice that the `done` signal is being reset to 0 in the `BYTE1` and `BYTE2` states, but it is not being checked if the current byte is the last byte of the message before setting the `done` signal to 1 in the `BYTE3` state.
+
+To fix this, we need to add an additional check to ensure that the `done` signal is only set to 1 when the current byte is the last byte of the message. We can do this by checking if the current byte has the `in[3]` bit set to 0, which indicates the last byte of the message.
+
+Here is the corrected code:
+
+```verilog
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= IDLE;
+        done <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                done <= 0;
+                if (in[3] == 1'b1) begin
+                    state <= BYTE1;
+                end else begin
+                    state <= IDLE;
+                end
+            end
+            BYTE1: begin
+                done <= 0;
+                state <= BYTE2;
+            end
+            BYTE2: begin
+                done <= 0;
+                state <= BYTE3;
+            end
+            BYTE3: begin
+                if (in[3] == 1'b0) begin // Check if current byte is the last byte of the message
+                    done <= 1;
+                end else begin
+                    done <= 0;
+                end
+                state <= IDLE;
+            end
+        endcase
+    end
+end
+```
+
+However, this code still has a problem. The `done` signal is being set to 1 in the same clock cycle as the state is being reset to `IDLE`. This means that the `done` signal will only be high for one clock cycle, which may not be enough time for the signal to be detected by the rest of the system.
+
+To fix this, we need to add an additional state to the state machine that holds the `done` signal high for at least one clock cycle. Here is the corrected code:
+
+```verilog
+reg [1:0] state; // 2-bit register to hold the current state
+parameter IDLE = 2'b00; // initial state, waiting for a byte with in[3]=1
+parameter BYTE1 = 2'b01; // first byte of a message received, waiting for the next two bytes
+parameter BYTE2 = 2'b10; // second byte of a message received, waiting for the third byte
+parameter BYTE3 = 2'b11; // third byte of a message received
+parameter DONE = 2'b11; // done state, hold done signal high for at least one clock cycle
+
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= IDLE;
+        done <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                done <= 0;
+                if (in[3] == 1'b1) begin
+                    state <= BYTE1;
+                end else begin
+                    state <= IDLE;
+                end
+            end
+            BYTE1: begin
+                done <= 0;
+                state <= BYTE2;
+            end
+            BYTE2: begin
+                done <= 0;
+                state <= BYTE3;
+            end
+            BYTE3: begin
+                if (in[3] == 1'b0) begin // Check if current byte is the last byte of the message
+                    state <= DONE;
+                end else begin
+                    state <= IDLE;
+                end
+            end
+            DONE: begin
+                done <= 1;
+                state <= IDLE;
+            end
+        endcase
+    end
+end
+```
+
+With this additional state, the `done` signal will be held high for at least one clock cycle, which should give the rest of the system enough time to detect the signal.

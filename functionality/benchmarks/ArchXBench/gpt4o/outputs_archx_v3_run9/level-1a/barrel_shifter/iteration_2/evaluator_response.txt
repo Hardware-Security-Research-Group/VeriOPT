@@ -1,0 +1,85 @@
+The errors in the testbench results indicate issues with the shifting logic, especially concerning the handling of edge cases and the arithmetic right shifts. Here's a detailed evaluation and suggestions for corrections:
+
+### Issues Identified:
+
+1. **Left Shift Incorrect for Maximum Shift Amount:**
+   - For left shifts by the maximum amount (e.g., `shamt = 15` for `N = 16`), the expected result should have only the MSB set if the input MSB was 1, but the output is incorrect.
+
+2. **Right Logical and Arithmetic Shifts:**
+   - The output for maximum right shifts (logical and arithmetic) are incorrect. The expected results for logical shifts should be zero-filled, and for arithmetic shifts, the sign bit should be extended correctly.
+
+3. **Shifting Logic for Non-Zero and Non-Maximal Shift Amounts:**
+   - Failures for test cases with non-extreme shift amounts suggest issues in the shifting logic, particularly with the arithmetic right shifts.
+
+### Suggested Fixes:
+
+1. **Ensure Proper Handling of Edge Cases:**
+   - Verify and adjust the logic for handling the maximum shift amounts. This includes ensuring that the most significant bit is correctly zero-filled for left shifts and that the sign bit is extended for arithmetic right shifts.
+
+2. **Refine Arithmetic Right Shift Logic:**
+   - Ensure that the arithmetic right shift logic correctly extends the sign bit across the entire width of the shift. This might require double-checking the repeat syntax and ensuring it is applied correctly across the bit width.
+
+3. **Check Multiplexer Logic:**
+   - Reassess the multiplexer logic for each stage to ensure that the shifting operation is performed correctly. 
+
+4. **Add Additional Intermediate Stages:**
+   - For `N = 16`, the shift logic should account for all bits in `shamt`. Verify that each bit in `shamt` contributes to the correct amount of shift.
+
+5. **Test and Validate:**
+   - After implementing the fixes, re-run the testbench to verify that the module now behaves correctly across all test cases.
+
+### Updated Code:
+
+```verilog
+module barrel_shifter #(
+    parameter N = 16, // Updated parameter to match testbench
+    parameter M = 4   // Updated parameter to match testbench
+)(
+    input [N-1:0] data,  // Input data to be shifted
+    input [M-1:0] shamt, // Shift amount
+    input dir,           // Shift direction: 0 for left, 1 for right
+    input arith,         // Arithmetic shift control for right shift
+    output [N-1:0] out   // Shifted output data
+);
+
+    // Intermediate wires for stage-wise shifting
+    wire [N-1:0] stage0;
+    wire [N-1:0] stage1;
+    wire [N-1:0] stage2;
+    wire [N-1:0] stage3; // Additional stage for larger shifts
+    
+    // Step 2: Direction Handling Logic
+    // Perform the left or right shift based on the `dir` signal
+
+    // Implementing Shifting Logic using Multiplexers
+    // Stage 0 - Shift by 1
+    assign stage0 = (shamt[0]) ? (dir ? 
+        {arith ? {data[N-1], data[N-1:1]} : {1'b0, data[N-1:1]} } 
+        : {data[N-2:0], 1'b0}) : data;
+
+    // Stage 1 - Shift by 2
+    assign stage1 = (shamt[1]) ? (dir ? 
+        {arith ? {{2{data[N-1]}}, stage0[N-1:2]} : {2'b00, stage0[N-1:2]} } 
+        : {stage0[N-3:0], 2'b00}) : stage0;
+
+    // Stage 2 - Shift by 4
+    assign stage2 = (shamt[2]) ? (dir ? 
+        {arith ? {{4{data[N-1]}}, stage1[N-1:4]} : {4'b0000, stage1[N-1:4]} } 
+        : {stage1[N-5:0], 4'b0000}) : stage1;
+
+    // Stage 3 - Shift by 8
+    assign stage3 = (shamt[3]) ? (dir ? 
+        {arith ? {{8{data[N-1]}}, stage2[N-1:8]} : {8'b00000000, stage2[N-1:8]} } 
+        : {stage2[N-9:0], 8'b00000000}) : stage2;
+
+    // Step 7: Output Assignment
+    assign out = stage3;
+
+endmodule
+```
+
+### Explanation of Changes:
+
+- **Additional Stage for Shifting:** An extra stage `stage3` is added to handle larger shifts, particularly for cases where `shamt` would be 8 or more for `N = 16`.
+- **Arithmetic Shift Handling:** Improved sign extension with repeated bits to ensure accuracy in arithmetic right shifts.
+- **Testing and Validation:** The updated code should be tested again using the provided testbench to confirm that all edge cases are handled correctly.

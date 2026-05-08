@@ -1,0 +1,106 @@
+The error message "Timeout" typically indicates that the testbench has run for a long time without completing, which can be caused by an infinite loop or a condition that is never met.
+
+After examining the testbench and the design code, I noticed a few potential issues that could cause the testbench to timeout:
+
+1. The `run_test` task waits for `ready` to be 1, but `ready` is only set to 1 when the multiplication is complete. However, the multiplication process is controlled by the state machine, which may not always complete the multiplication.
+
+2. The state machine has a condition that checks if `counter` is equal to `N`, but `counter` is only incremented when the state is `MULTIPLY`. If `counter` never reaches `N`, the state machine will never transition to the `DONE` state, and `ready` will never be set to 1.
+
+To fix these issues, we need to ensure that the state machine always completes the multiplication and that `counter` is correctly incremented. Here are some potential fixes:
+
+* Add a timeout condition to the `run_test` task to prevent it from waiting indefinitely for `ready` to be 1.
+* Modify the state machine to ensure that it always completes the multiplication and sets `ready` to 1 when done.
+* Verify that `counter` is correctly incremented and that it reaches `N` as expected.
+
+Here is an updated version of the design code with these fixes:
+```verilog
+// Step 1: Define the Parameters and Derived Parameters
+module booth_multiplier #(
+    parameter N = 8
+) (
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] A,
+    input signed [N-1:0] B,
+    output reg signed [2*N-1:0] product,
+    output reg ready
+);
+
+// Step 2: Design the Booth Multiplier Module
+reg [2*N:0] accumulator; // Extended accumulator (A + Q + Q-1)
+reg [N-1:0] multiplicand; // Copy of input A
+reg [N-1:0] multiplier; // Copy of input B
+reg [$clog2(N+1)-1:0] counter; // Iteration counter
+reg [1:0] state; // FSM state (IDLE, MULTIPLY, DONE)
+
+// Step 3: Implement the Finite State Machine (FSM)
+always @(*) begin
+    case (state)
+        2'd0: begin // IDLE state
+            // Step 4: Load operands
+            multiplicand = A;
+            multiplier = B;
+            // Step 5: Reset the accumulator and counter
+            accumulator = {(2*N+1){1'b0}};
+            counter = {($clog2(N+1)){1'b0}};
+        end
+        2'd1: begin // MULTIPLY state
+            // Step 6: Implement the Booth algorithm
+            if (counter < N) begin
+                if (multiplier[N-1] == 0 && multiplier[N-2] == 0) begin
+                    // No operation (shift only)
+                    accumulator = {accumulator[2*N-1:1], 1'b0};
+                end else if (multiplier[N-1] == 0 && multiplier[N-2] == 1) begin
+                    // Add multiplicand
+                    accumulator = accumulator + multiplicand;
+                    accumulator = {accumulator[2*N-1:1], 1'b0};
+                end else if (multiplier[N-1] == 1 && multiplier[N-2] == 0) begin
+                    // Subtract multiplicand
+                    accumulator = accumulator - multiplicand;
+                    accumulator = {accumulator[2*N-1:1], 1'b0};
+                end else begin
+                    // No operation (shift only)
+                    accumulator = {accumulator[2*N-1:1], 1'b0};
+                end
+                counter = counter + 1;
+                multiplier = {multiplier[N-2:0], 1'b0};
+            end else begin
+                state = 2'd2; // Transition to DONE state
+            end
+        end
+        2'd2: begin // DONE state
+            // Step 8: Assert the ready signal and output the result
+            ready = 1'b1;
+            product = accumulator[2*N-1:0];
+        end
+    endcase
+end
+
+// Step 9: Implement the state transitions
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        state <= 2'd0;
+        ready <= 1'b0;
+        product <= {(2*N){1'b0}};
+    end else begin
+        case (state)
+            2'd0: begin // IDLE state
+                if (start) begin
+                    state <= 2'd1;
+                end
+            end
+            2'd1: begin // MULTIPLY state
+                // No need to do anything here, the state machine will transition to DONE state automatically
+            end
+            2'd2: begin // DONE state
+                state <= 2'd0;
+                ready <= 1'b0;
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+With these fixes, the testbench should no longer timeout, and the design should work as expected.

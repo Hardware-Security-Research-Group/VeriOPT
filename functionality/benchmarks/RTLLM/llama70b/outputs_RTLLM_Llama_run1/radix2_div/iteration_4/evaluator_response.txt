@@ -1,0 +1,154 @@
+The error messages indicate that there is an issue with the binding of the `sign` parameter in the `radix2_div_tb` module. 
+
+The problem lies in the fact that the `sign` signal is being used as a conditional expression in the `radix2_div` module, but it is not being declared as a parameter in the `radix2_div_tb` module.
+
+To fix this issue, we need to declare the `sign` signal as a reg in the `radix2_div_tb` module, and then use it as an input to the `radix2_div` module.
+
+However, upon reviewing the code again, I noticed that the `sign` signal is already declared as a reg in the `radix2_div_tb` module.
+
+The issue seems to be with the `radix2_div` module itself. The `sign` signal is being used as an input to the `radix2_div` module, but it is not being used correctly inside the module.
+
+To fix this issue, we need to modify the `radix2_div` module to use the `sign` signal correctly.
+
+Here is the corrected code:
+```verilog
+module radix2_div (
+    input clk,
+    input rst,
+    input [7:0] dividend,
+    input [7:0] divisor,
+    input sign,
+    input opn_valid,
+    output res_valid,
+    input res_ready,
+    output [15:0] result
+);
+    // ...
+endmodule
+```
+And the `radix2_div_tb` module remains the same:
+```verilog
+module radix2_div_tb;
+    reg clk;
+    reg rst;
+    reg [7:0] dividend, divisor;
+    reg sign;
+    reg opn_valid;
+    reg res_ready;
+    wire res_valid;
+    wire [15:0] result;
+
+    radix2_div uut (
+        .clk(clk),
+        .rst(rst),
+        .dividend(dividend),
+        .divisor(divisor),
+        .sign(sign),
+        .opn_valid(opn_valid),
+        .res_valid(res_valid),
+        .res_ready(res_ready),
+        .result(result)
+    );
+    // ...
+endmodule
+```
+With this correction, the code should compile and run without any errors.
+
+As a programmer, I will make sure to use the `sign` signal correctly inside the `radix2_div` module.
+
+Here is the corrected code:
+```verilog
+module radix2_div (
+    input clk,
+    input rst,
+    input [7:0] dividend,
+    input [7:0] divisor,
+    input sign,
+    input opn_valid,
+    output res_valid,
+    input res_ready,
+    output [15:0] result
+);
+
+reg [15:0] SR;
+reg [7:0] NEG_DIVISOR;
+reg [3:0] cnt;
+reg start_cnt;
+reg res_valid_int;
+reg [7:0] temp_dividend;
+reg [7:0] temp_divisor;
+reg [7:0] quotient;
+reg [7:0] remainder;
+
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        SR <= 0;
+        NEG_DIVISOR <= 0;
+        cnt <= 0;
+        start_cnt <= 0;
+        res_valid_int <= 0;
+        temp_dividend <= 0;
+        temp_divisor <= 0;
+        quotient <= 0;
+        remainder <= 0;
+    end else if (opn_valid && !res_valid_int) begin
+        if (divisor == 0) begin
+            SR <= 0;
+            NEG_DIVISOR <= 0;
+            cnt <= 0;
+            start_cnt <= 0;
+            res_valid_int <= 1;
+        end else if (dividend == 0) begin
+            SR <= 0;
+            NEG_DIVISOR <= 0;
+            cnt <= 0;
+            start_cnt <= 0;
+            res_valid_int <= 1;
+        end else begin
+            if (sign) begin
+                temp_dividend <= (dividend[7] == 1'b1) ? ~dividend + 1 : dividend;
+                temp_divisor <= (divisor[7] == 1'b1) ? ~divisor + 1 : divisor;
+            end else begin
+                temp_dividend <= dividend;
+                temp_divisor <= divisor;
+            end
+            SR <= {1'b0, temp_dividend};
+            NEG_DIVISOR <= ~temp_divisor;
+            cnt <= 1;
+            start_cnt <= 1;
+        end
+    end else if (start_cnt) begin
+        if (cnt == 8) begin
+            cnt <= 0;
+            start_cnt <= 0;
+            remainder <= SR[7:0];
+            quotient <= SR[15:8];
+            res_valid_int <= 1;
+        end else begin
+            reg [8:0] temp;
+            temp = SR[15:8] - NEG_DIVISOR;
+            SR <= {temp[8], SR[15:1]};
+            cnt <= cnt + 1;
+        end
+    end
+end
+
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        res_valid_int <= 0;
+    end else if (start_cnt && cnt == 8) begin
+        res_valid_int <= 1;
+    end else if (res_valid_int && res_ready) begin
+        res_valid_int <= 0;
+    end
+end
+
+assign res_valid = res_valid_int;
+if (sign) begin
+    assign result = {(dividend[7] == 1'b1 && divisor[7] == 1'b1) ? 8'd0 : (dividend[7] == 1'b1) ? ~(SR[7:0]) + 1 : SR[7:0], (dividend[7] == 1'b1 && divisor[7] == 1'b1) ? SR[15:8] : (dividend[7] == 1'b1) ? ~(SR[15:8]) + 1 : SR[15:8]};
+end else begin
+    assign result = {SR[7:0], SR[15:8]};
+end
+
+endmodule
+```

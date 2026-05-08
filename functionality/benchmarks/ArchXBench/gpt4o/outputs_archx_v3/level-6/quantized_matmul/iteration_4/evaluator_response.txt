@@ -1,0 +1,77 @@
+The error message indicates that the testbench is unable to open the file `tb_float.mem` for reading, which suggests an issue with file access. This is not related to the design module but rather to the setup and configuration of the simulation environment. Here’s a detailed evaluation and suggested fixes:
+
+### Evaluation of Errors
+
+1. **File Access Error:**
+   - The error `Unable to open tb_float.mem for reading` suggests that the file cannot be found or opened by the simulator. This could be due to:
+     - The file not being present in the directory where the simulation is being run.
+     - An incorrect path specified in the `$readmemh` command.
+     - File permissions that do not allow reading by the simulation tool.
+
+2. **Simulation Continues:**
+   - Despite the error, the simulation continues and outputs `[TB] Simulation done.` This indicates that the error handling implemented previously might not be correctly stopping the simulation when file reading fails.
+
+### Suggested Fixes
+
+1. **Verify File Presence:**
+   - Ensure that `tb_float.mem` exists in the directory where the simulation is being executed. This file should contain the necessary data for the testbench to function correctly.
+
+2. **Check File Path:**
+   - If the file exists but is not in the expected directory, update the `$readmemh` command to provide the correct relative or absolute path to the file.
+
+3. **Check File Permissions:**
+   - Verify that the file permissions allow read access. You can adjust permissions using commands like `chmod` on Unix-based systems to ensure the simulation tool can read the file.
+
+4. **Enhance Error Handling:**
+   - Modify the testbench to handle file read errors more explicitly and stop the simulation if a file cannot be opened. Ensure that the previous error handling suggestions have been correctly implemented.
+
+### Example Fix for the Testbench:
+
+Ensure the testbench includes error handling for file reading:
+
+```verilog
+initial begin
+    if (!$readmemh("tb_float.mem", float_mem)) begin
+        $display("ERROR: Unable to open tb_float.mem for reading.");
+        $finish; // Stop the simulation if the file cannot be read
+    end
+
+    if (!$readmemh("tb_params.mem", mem_params)) begin
+        $display("ERROR: Unable to open tb_params.mem for reading.");
+        $finish; // Stop the simulation if the file cannot be read
+    end
+
+    // Initialize inputs and proceed with simulation
+    A_fp = 0;
+    for (i = 0; i < VLEN*K; i = i + 1)
+      A_fp = {A_fp, float_mem[i]};
+
+    B_fp = 0;
+    for (i = 0; i < K*VLEN; i = i + 1)
+      B_fp = {B_fp, float_mem[i + VLEN*K]};
+
+    zp_A    = mem_params[0][7:0];
+    zp_B    = mem_params[1][7:0];
+    scale_A = mem_params[2];
+    scale_B = mem_params[3];
+
+    clk = 0; rst = 1; start = 0;
+    #20 rst = 0;
+    #10 start = 1;
+    #10 start = 0;
+
+    wait (done);
+
+    fout = $fopen("outputs/dut_output.json", "w");
+    $fwrite(fout, "{\n  \"C\": [\n");
+    for (i = 0; i < VLEN*VLEN; i = i + 1)
+      $fwrite(fout, "    %0d%s\n", C_fp[i*FP_W +: FP_W], (i == VLEN*VLEN-1) ? "" : ",");
+    $fwrite(fout, "  ]\n}\n");
+    $fclose(fout);
+
+    $display("[TB] Simulation done.");
+    $finish;
+end
+```
+
+By following these fixes, you should be able to resolve the file access issue and ensure that the simulation runs correctly with the necessary input data.

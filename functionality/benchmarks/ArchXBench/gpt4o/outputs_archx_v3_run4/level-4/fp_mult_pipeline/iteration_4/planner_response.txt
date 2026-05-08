@@ -1,0 +1,69 @@
+To implement the pipelined floating-point multiplier, we need to break down the design into several key stages, each handling a specific part of the IEEE-754 multiplication process. Here's a detailed plan with implementation steps:
+
+### Parameters and Constants
+- **Parameters**: LATENCY = 5
+- **Constants**:
+  - EXP_WIDTH = 8
+  - MANT_WIDTH = 23
+  - TOTAL_WIDTH = 32
+  - BIAS = 2^(EXP_WIDTH–1) - 1 = 127
+  - MAX_EXP = 2^EXP_WIDTH - 1 = 255
+  - MIN_EXP = 1
+  - MSB = TOTAL_WIDTH - 1
+  - CANONICAL_NAN = {1’b0, MAX_EXP, 1’b1, ZERO_FRAC}
+  - ZERO_EXP_MANT = All zeros except sign
+
+### Implementation Steps
+
+#### Stage 1: Input Unpacking
+1. **Unpack Operands**:
+   - Extract the sign, exponent, and mantissa from inputs `a` and `b`.
+   - Determine if the input is a normal number or subnormal.
+   - Handle special cases (NaN, infinity, zero).
+
+2. **Determine Operand Type**:
+   - If exponent is zero and mantissa is zero, it's zero.
+   - If exponent is all ones and mantissa is zero, it's infinity.
+   - If exponent is all ones and mantissa is non-zero, it's NaN.
+
+#### Stage 2: Exponent Calculation
+3. **Exponent Adjustment**:
+   - Calculate effective exponent by adding exponents of `a` and `b`, then subtracting the bias.
+   - Adjust for subnormal cases by setting the exponent to MIN_EXP.
+
+#### Stage 3: Mantissa Multiplication
+4. **Multiply Mantissas**:
+   - Multiply the mantissas of `a` and `b` (24x24 bits) to get a 48-bit product.
+   - Identify if the product needs normalization.
+
+#### Stage 4: Normalization and Rounding
+5. **Normalize Product**:
+   - If the most significant bit of the product is 1, adjust the exponent and mantissa accordingly.
+   - Normalize the result by shifting the mantissa and adjusting the exponent.
+
+6. **Rounding**:
+   - Implement round-to-nearest-even.
+   - Handle overflow and underflow conditions.
+
+#### Stage 5: Special Cases and Result Packing
+7. **Special Case Handling**:
+   - Prioritize special cases (NaN, infinity, zero) and assign the output accordingly.
+   - Handle cases like NaN × Anything = NaN, 0 × ∞ = NaN.
+
+8. **Pack Result**:
+   - Combine the sign, exponent, and mantissa into a 32-bit IEEE-754 result.
+
+#### Pipeline and Control Logic
+9. **Pipeline Registers**:
+   - Insert registers between each stage to manage pipeline latency.
+   - Ensure valid signals propagate through the pipeline.
+
+10. **Output Control**:
+    - Align `valid_out` with the pipeline latency.
+    - Reset pipeline registers on `rst`.
+
+### Additional Considerations
+- **Reset Behavior**: Ensure all pipeline registers and valid signals reset properly.
+- **Testbench Integration**: Match the provided port interface exactly for seamless testbench integration.
+
+This plan provides a structured approach to designing the pipelined floating-point multiplier with the necessary stages to ensure IEEE-754 compliance and high throughput. Each stage corresponds to a specific task in the floating-point multiplication process, ensuring clarity and separation of concerns within the design.

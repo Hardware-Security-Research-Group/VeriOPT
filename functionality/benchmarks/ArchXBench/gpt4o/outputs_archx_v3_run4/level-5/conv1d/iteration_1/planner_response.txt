@@ -1,0 +1,55 @@
+As a planner, let's break down the implementation of the `conv1d` module into detailed steps, focusing on the necessary components and the logical flow needed to achieve the desired functionality.
+
+### Parameters and Registers
+
+1. **Parameters:**
+   - `DATA_W`: Bit width of input samples.
+   - `KERNEL_SIZE`: Number of taps in the convolution kernel.
+   - `GAIN_W`: Additional bit width for output to handle bit growth.
+   - `COEFFS`: Array of convolution kernel coefficients (size `KERNEL_SIZE`).
+
+2. **Registers and Wires:**
+   - **Shift Register Array:** Array of `KERNEL_SIZE` registers, each with a width of `DATA_W`, to hold the sliding window of input samples.
+   - **Accumulator:** Register with width `DATA_W + GAIN_W + ⌈log2(KERNEL_SIZE)⌉` to store the accumulated sum of products.
+   - **Coefficients:** Register array to hold coefficients, if runtime loading is supported.
+   - **Control Signals:** Signals for valid input/output, reset, and pipeline control.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+- Declare the `conv1d` module with specified inputs, outputs, and parameters.
+
+#### Step 2: Shift Register Implementation
+- Initialize a shift register array to hold the sliding window of input samples.
+- On each clock cycle when `valid_in` is high, shift the `data_in` into the array, moving each existing value to the next position.
+
+#### Step 3: Multiply-Accumulate Logic
+- Implement a multiply-accumulate (MAC) unit:
+  - Multiply each sample in the shift register with the corresponding coefficient in `COEFFS`.
+  - Accumulate the results into the accumulator register.
+  - Ensure the accumulator has enough width to handle the maximum possible sum without overflow.
+
+#### Step 4: Output Calculation
+- After accumulating the results, truncate or round the accumulated value to fit into `DATA_W + GAIN_W` bits.
+- Set `valid_out` to high when the pipeline is full and the output is ready.
+
+#### Step 5: Coefficient Handling (Optional)
+- If runtime loading of coefficients is supported, provide an interface to load coefficients into the `COEFFS` array.
+- Ensure the coefficients are properly sign-extended during multiplication.
+
+#### Step 6: Edge Handling
+- Implement logic to handle edge cases based on selected padding mode (zero-padding, mirror-padding, or wrap-around).
+
+#### Step 7: Control Logic
+- Implement the control logic to manage the valid signals and ensure proper operation during reset.
+- Use a pipeline counter to determine when the pipeline is full and the output is valid.
+
+#### Step 8: Power Gating (Optional)
+- Implement an enable signal to disable portions of the circuit during idle periods to save power.
+
+### Additional Considerations
+- Ensure synchronization of `valid_in` and `valid_out` signals for correct data flow.
+- Verify that all arithmetic operations handle sign extension correctly to prevent errors.
+- Consider adding testbenches to verify functionality under different configurations.
+
+By following these steps, the `conv1d` module can be implemented to effectively perform 1-D convolution on streaming data.

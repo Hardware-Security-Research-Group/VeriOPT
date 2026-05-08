@@ -1,0 +1,122 @@
+module TopModule (
+    input clk,
+    input resetn,
+    input x,
+    input y,
+    output reg f,
+    output reg g
+);
+
+// Define FSM states
+parameter STATE_A = 3'd0;
+parameter STATE_B = 3'd1;
+parameter STATE_C = 3'd2;
+parameter STATE_D = 3'd3;
+parameter STATE_E = 3'd4;
+
+// Declare registers and wires
+reg [2:0] state, next_state;
+reg [1:0] x_sequence;
+reg [1:0] y_counter;
+
+// State transition logic
+always @(posedge clk or negedge resetn) begin
+    if (!resetn)
+        state <= STATE_A; // Step 6: Synchronous reset logic
+    else
+        state <= next_state; // Step 3: Update state based on next_state
+end
+
+// Next state logic
+always @(*) begin
+    case (state)
+        STATE_A: begin
+            // Step 4: In STATE_A, transition to STATE_B when resetn is de-asserted
+            if (!resetn)
+                next_state = STATE_A;
+            else
+                next_state = STATE_B;
+        end
+
+        STATE_B: begin
+            // Step 4: In STATE_B, transition to STATE_C after setting f to 1
+            next_state = STATE_C;
+        end
+
+        STATE_C: begin
+            // Step 4: In STATE_C, monitor x for the sequence 1, 0, 1
+            if (x_sequence == 2'b10 && x == 1)
+                next_state = STATE_D; // Detected sequence 1, 0, 1
+            else
+                next_state = STATE_C;
+        end
+
+        STATE_D: begin
+            // Step 4: In STATE_D, set g to 1 and transition to STATE_E
+            next_state = STATE_E;
+        end
+
+        STATE_E: begin
+            // Step 4: In STATE_E, monitor y for two cycles
+            if (y_counter < 2 && y == 1)
+                next_state = STATE_E; // Stay in STATE_E if y becomes 1
+            else if (y_counter >= 2)
+                next_state = STATE_A; // Reset to STATE_A if y does not become 1
+            else
+                next_state = STATE_E;
+        end
+
+        default: next_state = STATE_A;
+    endcase
+end
+
+// State actions and output logic
+always @(posedge clk or negedge resetn) begin
+    if (!resetn) begin
+        f <= 0;
+        g <= 0;
+        x_sequence <= 0;
+        y_counter <= 0;
+    end else begin
+        case (state)
+            STATE_A: begin
+                // Step 4: Initialize outputs and counters
+                f <= 0;
+                g <= 0;
+                x_sequence <= 0;
+                y_counter <= 0;
+            end
+
+            STATE_B: begin
+                // Step 4: Set f to 1 for one cycle
+                f <= 1;
+            end
+
+            STATE_C: begin
+                // Step 5: Monitor x for the sequence 1, 0, 1
+                f <= 0;
+                x_sequence <= {x_sequence[0], x};
+            end
+
+            STATE_D: begin
+                // Step 4: Set g to 1
+                g <= 1;
+            end
+
+            STATE_E: begin
+                // Step 5: Monitor y for two cycles
+                if (y == 0)
+                    y_counter <= y_counter + 1;
+                else
+                    y_counter <= 0;
+            end
+
+            default: begin
+                f <= 0;
+                g <= 0;
+            end
+        endcase
+    end
+end
+
+endmodule

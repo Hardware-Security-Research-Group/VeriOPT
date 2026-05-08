@@ -1,0 +1,66 @@
+After reviewing the code, I have found that the programmer has implemented most of the fixes suggested by the evaluator. However, there are still a few issues that need to be addressed:
+
+1. **Done signal**: The programmer has implemented the done signal, but it is set to high only when the counter `p` reaches the value of `K`. However, it should be set to high when the output `C_fp` is valid, which is after the dequantization logic.
+
+2. **Counter `p`**: The programmer has used a counter `p` to keep track of the current iteration of the quantized GEMM logic. However, the counter is not reset to 0 after the GEMM logic is completed.
+
+3. **Dequantization logic**: The programmer has implemented the dequantization logic, but it is not synchronized with the quantized GEMM logic. The dequantization logic should be executed only after the quantized GEMM logic is completed.
+
+To fix these issues, the programmer needs to:
+
+1. **Set the done signal correctly**: The programmer should set the done signal to high only when the output `C_fp` is valid, which is after the dequantization logic.
+
+2. **Reset the counter `p`**: The programmer should reset the counter `p` to 0 after the GEMM logic is completed.
+
+3. **Synchronize the dequantization logic**: The programmer should synchronize the dequantization logic with the quantized GEMM logic, so that it is executed only after the GEMM logic is completed.
+
+Here is an example of how the programmer can fix these issues:
+
+```verilog
+// Step 4: Implement the quantized GEMM logic
+reg [VLEN-1:0][VLEN-1:0][ACC_W-1:0] C_acc; // accumulator for C
+reg [5:0] p; // counter
+reg done_int; // internal done signal
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        p <= 'd0;
+        C_acc <= 'd0;
+        done_int <= 'd0;
+    end else begin
+        if (p < K) begin
+            for (int m = 0; m < VLEN; m++) begin
+                for (int n = 0; n < VLEN; n++) begin
+                    if (p == 0) begin
+                        C_acc[m][n] <= $signed(A_q[m][p] - $signed(zp_A)) * $signed(B_q[p][n] - $signed(zp_B));
+                    end else begin
+                        C_acc[m][n] <= C_acc[m][n] + $signed(A_q[m][p] - $signed(zp_A)) * $signed(B_q[p][n] - $signed(zp_B));
+                    end
+                end
+            end
+            p <= p + 1;
+        end else begin
+            done_int <= 'd1;
+        end
+    end
+end
+
+// Step 5: Implement the dequantization logic
+reg [VLEN*VLEN*FP_W-1:0] C_fp_reg; // register to store C_fp
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        C_fp_reg <= 'd0;
+    end else begin
+        if (done_int) begin
+            for (int m = 0; m < VLEN; m++) begin
+                for (int n = 0; n < VLEN; n++) begin
+                    C_fp_reg[m*VLEN*FP_W + n*FP_W +: FP_W] <= $signed($unsigned(scale_A) * $unsigned(scale_B) * $signed(C_acc[m][n]));
+                end
+            end
+        end
+    end
+end
+assign C_fp = C_fp_reg;
+assign done = done_int;
+```
+
+By addressing these issues, the programmer can ensure that the code is correct and functional.

@@ -1,0 +1,65 @@
+The errors are due to the fact that the code is using non-standard Verilog syntax and constructs. The main issues are:
+
+1. The use of `#5 clk = ~clk;` to generate a clock signal. This is not a standard way to generate a clock signal in Verilog. Instead, you should use a separate module to generate the clock signal.
+2. The use of `always @(posedge clk);` without specifying the sensitivity list. This can cause the always block to be triggered multiple times during a single clock cycle.
+3. The use of `@(posedge clk);` to wait for a clock cycle. This is not necessary and can cause the simulation to hang.
+4. The use of `$fopen`, `$fscanf`, `$fclose`, etc. to read and write files. These are SystemVerilog functions and are not supported in all Verilog simulators.
+5. The use of `reg [DATA_W-1:0] samples [0:65535];` to declare an array of reg type. This is not a standard way to declare an array in Verilog.
+
+To fix these errors, you need to rewrite the code using standard Verilog syntax and constructs. Here are some suggestions:
+
+1. Use a separate module to generate the clock signal.
+2. Use `always @(posedge clk)` with a sensitivity list to trigger the always block only once per clock cycle.
+3. Remove the `@(posedge clk);` statements and use `always` blocks instead.
+4. Use standard Verilog functions to read and write files, such as `$readmemh` and `$writememh`.
+5. Use `wire` or `reg` arrays instead of `reg [DATA_W-1:0] samples [0:65535];`.
+
+Here is an updated version of the code that fixes these errors:
+```verilog
+module tb_lowpass_fir;
+  parameter DATA_W  = 16;
+  parameter TAP_CNT = 31;
+  parameter GAIN_W  = 4;
+
+  reg clk;
+  reg rst;
+  reg valid_in;
+  reg [DATA_W-1:0] data_in;
+  wire valid_out;
+  wire [DATA_W+GAIN_W-1:0] data_out;
+
+  lowpass_fir #(
+    .DATA_W(DATA_W),
+    .TAP_CNT(TAP_CNT),
+    .GAIN_W(GAIN_W)
+  ) dut (
+    .clk(clk), .rst(rst),
+    .valid_in(valid_in), .data_in(data_in),
+    .valid_out(valid_out), .data_out(data_out)
+  );
+
+  always #5 clk = ~clk;
+
+  initial begin
+    rst = 1;
+    valid_in = 0;
+    data_in = 0;
+    #20 rst = 0;
+
+    $readmemh("inputs/stimuli.mem", samples);
+    for (int i = 0; i < $size(samples); i++) begin
+      @(posedge clk);
+      valid_in = 1;
+      data_in = samples[i];
+      if (valid_out) begin
+        $display("data_out = %h", data_out);
+      end
+    end
+
+    $finish;
+  end
+endmodule
+
+reg [DATA_W-1:0] samples [0:65535];
+```
+Note that this is just one possible way to fix the errors, and you may need to modify the code further to suit your specific requirements.

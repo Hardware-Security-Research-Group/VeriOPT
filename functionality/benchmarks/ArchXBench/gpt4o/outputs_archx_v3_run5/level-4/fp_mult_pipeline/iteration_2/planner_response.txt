@@ -1,0 +1,83 @@
+To implement the pipelined floating-point multiplier as described in the problem statement, we need to break down the design into several pipeline stages, each responsible for a specific part of the multiplication process. Below are the implementation steps for this design:
+
+### Parameters and Constants:
+1. **Parameters:**
+   - `LATENCY = 5` // Number of pipeline stages
+   - `EXP_WIDTH = 8`
+   - `MANT_WIDTH = 23`
+   - `TOTAL_WIDTH = 32`
+   - `BIAS = 127` // (2^(EXP_WIDTH–1) – 1)
+   - `MAX_EXP = 255` // (2^EXP_WIDTH – 1)
+   - `MIN_EXP = 1`
+   - `MSB = 31`
+   - `CANONICAL_NAN = {1’b0, MAX_EXP, 1’b1, ZERO_FRAC}`
+   - `ZERO_EXP_MANT = 32'b0`
+
+2. **Stage 1 – Input Unpacking:**
+   - Extract sign, exponent, and mantissa from inputs `a` and `b`.
+   - Detect special cases: Zero, Infinity, NaN.
+   - Prepare mantissas with implicit leading 1 for normal numbers.
+
+3. **Stage 2 – Exponent Calculation and Mantissa Multiplication:**
+   - Calculate sum of exponents minus bias.
+   - Multiply mantissas (24x24 to get a 48-bit result).
+
+4. **Stage 3 – Normalization:**
+   - Determine if normalization is needed based on MSB of the product.
+   - Adjust mantissa and exponent accordingly.
+
+5. **Stage 4 – Rounding and Overflow/Underflow Detection:**
+   - Implement round-to-nearest-even strategy.
+   - Check for overflow and underflow conditions.
+
+6. **Stage 5 – Special Cases and Result Packing:**
+   - Prioritize special cases (NaN, Infinity, Zero) and handle them.
+   - Pack the result into IEEE-754 format.
+   - Ensure the output `valid_out` aligns with pipeline latency.
+
+### Implementation Steps:
+
+**Step 1: Module Declaration and Interface Setup**
+- Declare the module `fp_mult_pipeline` with specified input and output ports.
+- Define parameters for pipeline latency and bit widths.
+
+**Step 2: Stage 1 - Input Unpacking**
+1. Extract sign, exponent, and mantissa from `a` and `b`.
+2. Detect special cases: Zero, Infinity, NaN.
+3. Prepare mantissas:
+   - Normal: `{1'b1, frac}`
+   - Subnormal: `{1'b0, frac}`
+
+**Step 3: Stage 2 - Exponent Calculation and Mantissa Multiplication**
+1. Calculate the exponent sum:
+   - Subnormal handling and bias adjustment as per provided formulas.
+2. Multiply mantissas:
+   - Use a 24x24-bit multiplier to get a 48-bit product.
+
+**Step 4: Stage 3 - Normalization**
+1. Check the MSB of the product.
+2. Adjust mantissa and exponent:
+   - If `product[MSB_PROD] == 1`, shift mantissa and increment exponent.
+   - Otherwise, use alternative bit range.
+
+**Step 5: Stage 4 - Rounding and Overflow/Underflow Detection**
+1. Implement rounding logic to round-to-nearest-even.
+2. Detect overflow or underflow conditions.
+
+**Step 6: Stage 5 - Special Cases and Result Packing**
+1. Handle special cases in the priority order:
+   - NaN, Infinity, Zero, Overflow, Normal, Underflow.
+2. Pack the result:
+   - Combine sign, exponent, and mantissa into IEEE-754 format.
+3. Ensure `valid_out` signal is aligned with pipeline stages.
+
+**Step 7: Reset Logic and Valid Signal Handling**
+1. Implement synchronous reset logic for all pipeline stages.
+2. Clear valid signals and registers on reset.
+
+### Additional Design Considerations:
+- Ensure consistent latency and throughput across all inputs.
+- Handle edge cases like denormalized numbers and special cases per IEEE-754.
+- Optimize for critical path timing, especially in multiplication and normalization stages.
+
+With these steps, we can implement the pipelined floating-point multiplier that adheres to the IEEE-754 standard and meets the specified performance expectations.

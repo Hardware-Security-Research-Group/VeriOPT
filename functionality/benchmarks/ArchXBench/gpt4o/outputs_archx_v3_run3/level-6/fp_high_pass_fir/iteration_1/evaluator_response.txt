@@ -1,0 +1,54 @@
+The error messages you've provided indicate two issues in the Verilog code:
+
+1. **Syntax Error at Line 75**: This error typically indicates a problem with the syntax near line 75 of the code. It might be related to the loop or the instantiation logic for the adder.
+
+2. **Malformed Statement at Line 79**: This error indicates that there's a statement that doesn't conform to valid Verilog syntax near line 79.
+
+### Suggested Fixes
+
+Upon examining the code, here are the likely issues and fixes:
+
+1. **Incorrect Instantiation of `fp_adder` in a Loop**:
+   - In Verilog, you cannot directly instantiate a module inside a loop without using a generate statement. The `fp_adder` instantiation inside the `always` block used in the sum calculation should be revised.
+
+2. **Fix for the Adder Tree Implementation**:
+   - You need to use a generate block for the adder tree. Since a simple loop was used in the `always` block, you need to change it to a generate block similar to how multipliers are instantiated.
+
+3. **Ensure Proper Syntax for Expressions**:
+   - Ensure that all assignments and expressions conform to Verilog syntax, particularly in the instantiation of modules within loops.
+
+Here is an updated version of the relevant section of the code to fix these issues:
+
+```verilog
+// Instantiate a pipelined adder tree
+reg [31:0] sum_stage [0:TAP_CNT-1]; // Intermediate sum stages
+genvar j;
+generate
+    for (j = 0; j < TAP_CNT; j = j + 1) begin : ADDER_LOOP
+        if (j == 0) begin
+            fp_adder add (
+                .a(32'b0),
+                .b(partial_products[j]),
+                .result(sum_stage[j])
+            );
+        end else begin
+            fp_adder add (
+                .a(sum_stage[j-1]),
+                .b(partial_products[j]),
+                .result(sum_stage[j])
+            );
+        end
+    end
+endgenerate
+
+// Assign the final sum to the output
+assign sum = sum_stage[TAP_CNT-1];
+```
+
+### Explanation
+
+- **Generate Block for Adder Tree**: Use a `generate` block similar to the multiplier instantiation to create a chain of adders. This ensures the adder module is instantiated correctly at each stage of the addition.
+
+- **Intermediate Sum Stages**: Use an array `sum_stage` to store intermediate results from each stage of the adder tree.
+
+By ensuring each instantiated module is correctly placed within a generate block and checking for correct syntax, the errors should be resolved. Once these changes are made, re-run the testbench to verify that the design now properly compiles and simulates as expected.

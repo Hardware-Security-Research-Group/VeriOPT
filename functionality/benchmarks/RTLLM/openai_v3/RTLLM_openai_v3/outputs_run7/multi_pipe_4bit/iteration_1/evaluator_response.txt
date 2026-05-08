@@ -1,0 +1,88 @@
+The provided testbench indicates that the design is failing for a significant number of test cases (95 out of 100). This suggests that there is a functional issue in the multiplier design. Let's evaluate the possible causes and suggest necessary fixes.
+
+### Potential Issues and Suggested Fixes
+
+1. **Pipeline Stages and Timing:**
+   - **Issue:** The current design uses two pipeline stages to calculate the result, but the testbench might be checking the output too soon, leading to incorrect comparisons.
+   - **Fix:** Ensure that the output `mul_out` is checked after the correct number of clock cycles have passed, allowing the pipeline to compute the full result.
+
+2. **Partial Product Accumulation:**
+   - **Issue:** The current design calculates partial products and stores intermediate sums but doesn't properly accumulate these sums to produce the final result.
+   - **Fix:** Modify the accumulation logic to correctly sum all partial products over the pipeline stages.
+
+3. **Reset Logic:**
+   - **Issue:** The reset logic might not be initializing the pipeline registers correctly.
+   - **Fix:** Ensure that all pipeline registers are properly reset to zero when the reset signal is active.
+
+4. **Synchronization Between Stages:**
+   - **Issue:** The synchronization between the pipeline stages might not be properly handled, causing intermediate values to be lost or incorrectly propagated.
+   - **Fix:** Add intermediate registers to hold partial sums and ensure they are propagated correctly across the pipeline stages.
+
+### Suggested Code Modifications
+
+To address the issues mentioned above, we can adjust the code as follows:
+
+```verilog
+`timescale 1ns/1ns
+
+module multi_pipe_4bit #(parameter size = 4) (
+    input clk,
+    input rst_n,
+    input [size-1:0] mul_a,
+    input [size-1:0] mul_b,
+    output reg [2*size-1:0] mul_out
+);
+
+    // Step 2: Extend input signals by adding "size" number of zeros
+    wire [2*size-1:0] a_ext = {mul_a, {size{1'b0}}};
+    wire [2*size-1:0] partial_products[size-1:0];
+
+    // Step 3: Generate partial products based on each bit of mul_b
+    genvar i;
+    generate
+        for (i = 0; i < size; i = i + 1) begin : gen_partial_products
+            // Step 3a: If mul_b[i] is 1, left shift a_ext by i positions
+            // Step 3b: If mul_b[i] is 0, partial product is set to 0
+            assign partial_products[i] = (mul_b[i] == 1'b1) ? (a_ext << i) : 'd0;
+        end
+    endgenerate
+
+    // Step 4: Intermediate registers to store sum values
+    reg [2*size-1:0] sum_reg1, sum_reg2, sum_reg3;
+
+    // Step 4: Calculate intermediate sums on clock edge or reset
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            // Step 4a: Reset condition, set registers to 0
+            sum_reg1 <= 'd0;
+            sum_reg2 <= 'd0;
+            sum_reg3 <= 'd0;
+        end else begin
+            // Step 4b: Update registers with sum of partial products
+            sum_reg1 <= partial_products[0] + partial_products[1];
+            sum_reg2 <= partial_products[2] + partial_products[3];
+            sum_reg3 <= sum_reg1 + sum_reg2; // Accumulate all partial sums
+        end
+    end
+
+    // Step 5: Final product calculation on clock edge or reset
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            // Step 5a: Reset condition, set mul_out to 0
+            mul_out <= 'd0;
+        end else begin
+            // Step 5b: Update mul_out with final sum from pipeline registers
+            mul_out <= sum_reg3;
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Modifications
+
+- Added an extra register `sum_reg3` to accumulate the sum of all partial products over the pipeline stages.
+- Adjusted the logic to ensure the accumulation is done correctly across the clock cycles.
+- Ensured that all registers are properly reset during the reset condition.
+
+These changes should help in resolving the issues encountered in the testbench by allowing the pipeline to compute and accumulate the multiplication result correctly.

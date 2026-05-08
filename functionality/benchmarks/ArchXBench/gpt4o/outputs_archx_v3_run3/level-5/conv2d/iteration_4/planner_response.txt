@@ -1,0 +1,46 @@
+To tackle the problem of designing a parameterizable streaming hardware accelerator for 2D convolution, we need to break down the design into manageable steps. Here's a detailed plan for implementing the `conv2d` module:
+
+### Parameters:
+- **DATA_W**: Bit width of input pixel.
+- **IMG_WIDTH**: Image line length in pixels.
+- **KERNEL_SIZE**: Dimension of the convolution kernel (odd values from 3 to 7).
+- **GAIN_W**: Bit growth to avoid overflow.
+- **COEFFS**: Flattened 2-D array of kernel coefficients.
+
+### Implementation Steps:
+
+#### Step 1: Module Declaration
+- **Declare the `conv2d` module** with the specified input and output ports and parameters.
+
+#### Step 2: Line Buffers and Shift Register
+- **Line Buffers**: Instantiate `(KERNEL_SIZE-1)` line buffers to store rows of pixels. Each line buffer should be capable of storing `IMG_WIDTH` pixels.
+- **Pixel Shift Register**: Use a shift register to hold `KERNEL_SIZE` pixels from the current line.
+
+#### Step 3: Window Assembly
+- **Assemble the 2D convolution window** using outputs from the line buffers and the shift register.
+- Ensure that as new pixels arrive, the oldest pixel in the window is shifted out, and a new pixel is added, maintaining a sliding window of pixels.
+
+#### Step 4: Convolution Operation
+- **Perform Matrix-Vector Dot Product**: Multiply each pixel in the window by its corresponding coefficient from the kernel and accumulate the results.
+- Store intermediate results in an accumulation register of width `DATA_W + GAIN_W + ⌈log2(KERNEL_SIZE²)⌉`.
+
+#### Step 5: Handling Padding
+- **Edge Padding**: Implement zero-padding or replicate-padding logic to handle edges where the window does not fully overlap the image.
+- For zero-padding, inject zeros into the window for out-of-bound indices.
+- For replicate-padding, repeat the border pixel for out-of-bound indices.
+
+#### Step 6: Output Logic
+- **Determine Valid Output**: The output pixel is valid only after the window is completely filled. Use a counter to track when the window is valid.
+- **Extend Pixel Width**: The convolved pixel's width should be `DATA_W + GAIN_W` to accommodate any growth in bit width.
+
+#### Step 7: Image Width Parameterization
+- **Wrap or Stall Logic**: Implement logic to handle line buffer addressing correctly. This logic should ensure that the line buffers wrap correctly at the end of a row, or stall if necessary.
+
+#### Step 8: Reset Logic
+- **Synchronous Reset**: Implement reset logic to clear line buffers, shift registers, and accumulation registers when the reset signal is active.
+
+### Additional Considerations:
+- **Pipeline Latency**: Account for pipeline latency due to the window fill time and internal MAC operations.
+- **Throughput**: Ensure that after the pipeline is filled, the module can process one pixel per clock cycle.
+
+By following these steps, you should be able to implement the `conv2d` module effectively, meeting the design constraints and performance expectations outlined in the problem statement.

@@ -1,0 +1,52 @@
+To implement the `TopModule` for a gshare branch predictor as described in the problem statement, we need to plan the implementation steps carefully. Here's how we can break down the design process:
+
+### Parameters and Registers/Wires
+
+1. **Parameters:**
+   - `PHT_SIZE = 128`: Size of the pattern history table.
+   - `HISTORY_BITS = 7`: Number of bits for the global history and PC.
+
+2. **Registers and Wires:**
+   - `global_history`: A 7-bit register to maintain the global branch history.
+   - `predict_index`: A wire to calculate the index for prediction using XOR of `predict_pc` and `global_history`.
+   - `train_index`: A wire to calculate the index for training using XOR of `train_pc` and `train_history`.
+   - `PHT`: An array of 128 2-bit registers for the pattern history table.
+   - `predict_taken`: A wire to hold the prediction result.
+   - `predict_history`: A wire to hold the current state of the branch history register.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+- Declare the module `TopModule` with the specified input and output ports.
+
+#### Step 2: Initialize Registers
+- Initialize the `global_history` register to zero.
+- Initialize the `PHT` array to middle state (e.g., weakly taken).
+
+#### Step 3: Prediction Logic
+- **3a.** Calculate `predict_index` by XORing `predict_pc` and `global_history`.
+- **3b.** Use `predict_index` to access the `PHT` and determine `predict_taken`.
+  - If the PHT entry is 2'b10 or 2'b11, predict taken (set `predict_taken` to 1).
+  - Otherwise, predict not taken (set `predict_taken` to 0).
+- **3c.** Assign `predict_history` the current value of `global_history`.
+
+#### Step 4: Global History Update on Prediction
+- **4a.** On the next positive clock edge, if `predict_valid` is high and not masked by `train_valid`, update `global_history` by left-shifting and inserting the `predict_taken` result at the LSB.
+
+#### Step 5: Training Logic
+- **5a.** Calculate `train_index` by XORing `train_pc` and `train_history`.
+- **5b.** If `train_valid` is high:
+  - Adjust the PHT entry at `train_index` based on `train_taken`.
+    - Increment if `train_taken` and counter < 3.
+    - Decrement if `!train_taken` and counter > 0.
+
+#### Step 6: Handle Misprediction
+- **6a.** If `train_mispredicted` is high during training, reset `global_history` to `train_history`.
+
+#### Step 7: Priority for Training
+- **7a.** Ensure that if both `train_valid` and `predict_valid` are high, training logic takes precedence over prediction logic.
+
+#### Step 8: Asynchronous Reset
+- **8a.** Implement an asynchronous reset mechanism to set `global_history` and `PHT` entries to their initial states when `areset` is high.
+
+By following these implementation steps, the `TopModule` can effectively manage the branch prediction and training logic to improve future predictions. Once the planning phase is complete, the next step would be to implement the code in Verilog based on these steps.

@@ -1,0 +1,114 @@
+Based on the error log, we have 56 mismatches between the expected output (`g_ref`) and the actual output from `TopModule` (`g_dut`). The first mismatch occurred at time 190 ps. This indicates that there might be issues with how the state transitions or output logic is implemented in the FSM.
+
+### Potential Issues and Fixes:
+
+1. **Synchronous Reset Handling**:
+   - The hint in the testbench suggests that the reset might not be working correctly. Ensure that the reset is implemented synchronously. Currently, the reset is used correctly, but let's double-check the behavior with respect to the state transitions to ensure it resets the state only at the positive edge of the clock.
+
+2. **State Transition Logic**:
+   - Re-evaluate the state transition conditions. Ensure that the transitions from `STATE_A` to `STATE_D` are correctly handled when `r[0]=0`, `r[1]=0`, and `r[2]=1`.
+   - Verify that the conditions for transitions back to `STATE_A` are correctly specified when the respective device request signals (`r[i]`) are de-asserted.
+
+3. **Output Logic**:
+   - Ensure that the output logic is correctly setting the `g` signals based on the current state. The logic should only activate the correct grant signal based on the priority and the current state.
+
+4. **State D Behavior**:
+   - The state diagram provided doesn't explicitly define behavior for `STATE_D` beyond its transition from `STATE_A`. Ensure that `STATE_D` correctly transitions back to `STATE_A` when `r[2]` is no longer asserted.
+
+5. **Edge Cases**:
+   - Handle any potential edge cases where multiple `r` signals might change simultaneously. Ensure that the priority logic is respected.
+
+### Suggested Code Fixes:
+
+1. **Ensure Synchronous Reset**:
+   - Ensure the reset logic is correctly handled synchronously with the clock.
+
+2. **Update State Transition Logic**:
+   - Carefully review and correct the logic in the state transition always block to ensure it accurately reflects the state diagram and priority scheme.
+
+3. **Add Missing Logic for STATE_D**:
+   - Implement missing transition logic for returning to `STATE_A` from `STATE_D`.
+
+Below is the updated code with these considerations:
+
+```verilog
+module TopModule (
+    input clk,
+    input resetn,
+    input [2:0] r,
+    output reg [2:0] g
+);
+
+// State Definition
+localparam STATE_A = 2'b00;
+localparam STATE_B = 2'b01;
+localparam STATE_C = 2'b10;
+localparam STATE_D = 2'b11;
+
+// Declare registers for current and next state
+reg [1:0] current_state, next_state;
+
+// State Flip-Flops
+always @(posedge clk) begin
+    if (!resetn) begin
+        current_state <= STATE_A; // Reset to STATE_A
+    end else begin
+        current_state <= next_state; // Move to the next state
+    end
+end
+
+// State Transition Logic (State Table)
+always @(*) begin
+    case (current_state)
+        STATE_A: begin
+            if (r[0]) begin
+                next_state = STATE_B;
+            end else if (r[1]) begin
+                next_state = STATE_C;
+            end else if (r[2]) begin
+                next_state = STATE_D;
+            end else begin
+                next_state = STATE_A;
+            end
+        end
+        STATE_B: begin
+            if (r[0]) begin
+                next_state = STATE_B;
+            end else begin
+                next_state = STATE_A;
+            end
+        end
+        STATE_C: begin
+            if (r[1]) begin
+                next_state = STATE_C;
+            end else begin
+                next_state = STATE_A;
+            end
+        end
+        STATE_D: begin
+            if (r[2]) begin
+                next_state = STATE_D;
+            end else begin
+                next_state = STATE_A;
+            end
+        end
+        default: begin
+            next_state = STATE_A;
+        end
+    endcase
+end
+
+// Output Logic
+always @(*) begin
+    case (current_state)
+        STATE_B: g = 3'b001; // Grant device 0
+        STATE_C: g = 3'b010; // Grant device 1
+        STATE_D: g = 3'b100; // Grant device 2
+        default: g = 3'b000; // No grant
+    endcase
+end
+
+endmodule
+```
+
+This code should address the potential issues by ensuring proper handling of the state transitions and outputs based on the given state diagram and priority system. Re-run the testbench with this code to verify the fixes.

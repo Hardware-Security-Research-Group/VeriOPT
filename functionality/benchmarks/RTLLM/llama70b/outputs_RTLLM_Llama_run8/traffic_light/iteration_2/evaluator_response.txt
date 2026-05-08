@@ -1,0 +1,121 @@
+The error message indicates that the test failed due to an incorrect value of the clock signal. Specifically, the clock signal is not being updated correctly when the pass_request signal is asserted.
+
+After reviewing the code, I notice that the issue is due to the fact that the clock signal is not being reset to 10 when the pass_request signal is asserted and the green time is shortened. To fix this, we need to modify the code to correctly handle the pass_request signal and update the clock signal accordingly.
+
+Here is the corrected code:
+
+```verilog
+// Step3: Counting logic for internal counter (cnt)
+always @(posedge clk or negedge rst_n) begin
+    // Step3a: Reset condition
+    if (!rst_n) begin
+        // Step3a1: Reset cnt to initial value
+        cnt <= RED_COUNT;
+    end
+    else begin
+        // Step3b: Decrement cnt
+        if (cnt > 0) begin
+            cnt <= cnt - 1;
+        end
+        // Fix: Handle pass_request signal
+        if (pass_request && p_green && (cnt > 10)) begin
+            // Fix: Shorten green time to 10 clocks
+            cnt <= 10;
+        end
+    end
+end
+```
+
+Additionally, we need to modify the state transition logic to correctly handle the pass_request signal. Specifically, we need to add a condition to check if the pass_request signal is asserted and the green time is shortened, and if so, transition to the yellow state immediately.
+
+Here is the corrected code:
+
+```verilog
+// Step2: State transition logic
+always @(posedge clk or negedge rst_n) begin
+    // Step2a: Reset condition
+    if (!rst_n) begin
+        // Step2a1: Reset state, p_red, p_green, and p_yellow to initial values
+        state <= idle;
+        p_red <= 1'b0;
+        p_green <= 1'b0;
+        p_yellow <= 1'b0;
+    end
+    else begin
+        // Step2b: Handle different states
+        case (state)
+            idle: begin
+                // Step2b1: Transition to s1_red state
+                // Step2b1a: Set p_red, p_green, and p_yellow to values for s1_red state
+                p_red <= 1'b1;
+                p_green <= 1'b0;
+                p_yellow <= 1'b0;
+                // Step2b1b: Transition to s1_red state
+                state <= s1_red;
+            end
+            s1_red: begin
+                // Step2b2: Set red signal to 1 and wait for count of RED_COUNT
+                // Step2b2a: Set p_red, p_green, and p_yellow to values for s1_red state
+                p_red <= 1'b1;
+                p_green <= 1'b0;
+                p_yellow <= 1'b0;
+                // Step2b2b: Check if count is RED_COUNT
+                if (cnt == 0) begin
+                    // Step2b2c: Transition to s3_green state
+                    state <= s3_green;
+                    // Fix: Reset cnt to GREEN_COUNT when transitioning to s3_green state
+                    cnt <= GREEN_COUNT;
+                end
+                else begin
+                    // Step2b2d: Remain in s1_red state
+                    state <= s1_red;
+                end
+            end
+            s2_yellow: begin
+                // Step2b3: Set yellow signal to 1 and wait for count of YELLOW_COUNT
+                // Step2b3a: Set p_red, p_green, and p_yellow to values for s2_yellow state
+                p_red <= 1'b0;
+                p_green <= 1'b0;
+                p_yellow <= 1'b1;
+                // Step2b3b: Check if count is YELLOW_COUNT
+                if (cnt == 0) begin
+                    // Step2b3c: Transition to s1_red state
+                    state <= s1_red;
+                    // Fix: Reset cnt to RED_COUNT when transitioning to s1_red state
+                    cnt <= RED_COUNT;
+                end
+                else begin
+                    // Step2b3d: Remain in s2_yellow state
+                    state <= s2_yellow;
+                end
+            end
+            s3_green: begin
+                // Step2b4: Set green signal to 1 and wait for count of GREEN_COUNT or shortened count
+                // Step2b4a: Set p_red, p_green, and p_yellow to values for s3_green state
+                p_red <= 1'b0;
+                p_green <= 1'b1;
+                p_yellow <= 1'b0;
+                // Step2b4b: Check if count is GREEN_COUNT or shortened count
+                if (cnt == 0) begin
+                    // Step2b4c: Transition to s2_yellow state
+                    state <= s2_yellow;
+                    // Fix: Reset cnt to YELLOW_COUNT when transitioning to s2_yellow state
+                    cnt <= YELLOW_COUNT;
+                end
+                else if (pass_request && (cnt <= 10)) begin
+                    // Fix: Transition to s2_yellow state immediately if pass_request is asserted and green time is shortened
+                    state <= s2_yellow;
+                    // Fix: Reset cnt to YELLOW_COUNT when transitioning to s2_yellow state
+                    cnt <= YELLOW_COUNT;
+                end
+                else begin
+                    // Step2b4d: Remain in s3_green state
+                    state <= s3_green;
+                end
+            end
+        endcase
+    end
+end
+```
+
+With these fixes, the code should correctly handle the pass_request signal and update the clock signal accordingly.

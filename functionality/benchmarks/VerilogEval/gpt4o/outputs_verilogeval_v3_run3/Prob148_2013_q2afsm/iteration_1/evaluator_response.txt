@@ -1,0 +1,121 @@
+Based on the error output and the description of the problem, we need to evaluate the implementation of the FSM and correct any issues that might be causing the mismatches. Here are the potential issues and their solutions:
+
+### Identified Issues and Fixes:
+
+1. **Synchronous Reset Issue:**
+   - The reset should be synchronous, i.e., the FSM should reset to `STATE_A` on the positive edge of `clk` when `resetn` is low. The code already uses a synchronous reset in the state transition always block, so this seems to be implemented correctly.
+
+2. **FSM State Transitions:**
+   - The state transitions, particularly for `STATE_A`, need to be carefully reviewed to ensure they correctly prioritize `r[0]`, `r[1]`, and `r[2]`. The testbench might be exposing a case where the transitions are not correctly implemented according to the specification.
+
+3. **Output Logic:**
+   - The outputs `g` should reflect the FSM's current state and only set the corresponding grant signals when in the correct state. The output logic needs to ensure that when in `STATE_B`, `g[0]` is set, in `STATE_C`, `g[1]` is set, and in `STATE_D`, `g[2]` is set.
+
+### Fixes to Implement:
+
+1. **Review `STATE_A` Transitions:**
+   - Ensure that the transition from `STATE_A` correctly prioritizes based on the input signals `r[0]`, `r[1]`, and `r[2]`.
+
+2. **Check Outputs in All States:**
+   - Ensure the output logic sets the `g` signals correctly according to the state diagram. 
+
+3. **Ensure Correct State Encoding:**
+   - Verify that the state codes are correctly defined and used throughout the state transition and output logic.
+
+Let's suggest the necessary changes. I'll focus on verifying and possibly adjusting the logic for state transitions and outputs.
+
+```verilog
+module TopModule(
+    input clk,
+    input resetn,
+    input [2:0] r,
+    output reg [2:0] g
+);
+
+    // Step 1: State Encoding
+    parameter STATE_A = 2'b00;
+    parameter STATE_B = 2'b01;
+    parameter STATE_C = 2'b10;
+    parameter STATE_D = 2'b11;
+
+    // Registers for current and next state
+    reg [1:0] state, next_state;
+
+    // Step 2: State Transition Logic
+    // Always block for state transitions
+    always @(posedge clk) begin
+        if (!resetn)
+            state <= STATE_A; // Reset state to STATE_A
+        else
+            state <= next_state; // Update state to next_state
+    end
+
+    // Step 3: Next State Logic
+    // Always block for next state logic
+    always @(*) begin
+        case (state)
+            STATE_A: begin
+                // Ensure correct priority in STATE_A
+                if (r[0])
+                    next_state = STATE_B;
+                else if (r[1])
+                    next_state = STATE_C;
+                else if (r[2])
+                    next_state = STATE_D;
+                else
+                    next_state = STATE_A;
+            end
+            STATE_B: begin
+                // Remain in STATE_B if r[0] is high
+                if (r[0])
+                    next_state = STATE_B;
+                else
+                    next_state = STATE_A;
+            end
+            STATE_C: begin
+                // Remain in STATE_C if r[1] is high
+                if (r[1])
+                    next_state = STATE_C;
+                else
+                    next_state = STATE_A;
+            end
+            STATE_D: begin
+                // Transition to STATE_A from STATE_D
+                next_state = STATE_A;
+            end
+            default: next_state = STATE_A;
+        endcase
+    end
+
+    // Step 4: Output Logic
+    // Always block for output logic
+    always @(*) begin
+        case (state)
+            STATE_A: begin
+                // Outputs for STATE_A
+                g = 3'b000;
+            end
+            STATE_B: begin
+                // Outputs for STATE_B
+                g = 3'b001;
+            end
+            STATE_C: begin
+                // Outputs for STATE_C
+                g = 3'b010;
+            end
+            STATE_D: begin
+                // Outputs for STATE_D
+                g = 3'b100;
+            end
+            default: g = 3'b000;
+        endcase
+    end
+
+endmodule
+```
+
+### Suggested Modifications:
+- Ensure that the transition logic in `STATE_A` properly checks and prioritizes requests `r[0]`, `r[1]`, and `r[2]`.
+- Review and confirm the output logic to ensure `g` is set correctly based on the current state.
+
+These changes should address potential issues with the FSM's behavior and output logic. After applying these modifications, the code should be retested to verify that the mismatches have been resolved.

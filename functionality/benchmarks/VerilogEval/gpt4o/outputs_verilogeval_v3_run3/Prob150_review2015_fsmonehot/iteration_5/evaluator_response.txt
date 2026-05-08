@@ -1,0 +1,136 @@
+The error messages indicate that there are issues with the `state` signal having multiple drivers and with the `state` output port requiring a continuous assignment. Let's evaluate these issues and suggest the necessary fixes.
+
+### Evaluation:
+
+1. **Multiple Drivers on `state` Signal**:
+   - The error suggests that the `state` signal is being driven by multiple sources. In the testbench, the `state` signal is being driven as an output from `stimulus_gen` and also expected as an output from `TopModule`.
+
+2. **Output Port Assignment**:
+   - The `state` port in `TopModule` is defined as an output, but the testbench seems to treat it as an input as well. This conflict is likely causing the elaboration error.
+
+### Suggested Fixes:
+
+1. **Clarify the `state` Port Usage**:
+   - Determine whether the `state` is intended to be an output from `TopModule` or a signal provided externally to `TopModule`.
+   - If `state` is meant to be an output for monitoring purposes, ensure it is not driven elsewhere in the testbench.
+   - If `state` is intended as an input signal to control the state machine externally, modify the design to use it appropriately.
+
+2. **Remove Multiple Drivers**:
+   - Ensure the `state` signal has a single driver. If used as an output from `TopModule`, it should not be driven by the `stimulus_gen` module.
+
+3. **Adjust Testbench or Module**:
+   - Modify either the testbench or the module definition to align with the intended use of the `state` signal.
+
+### Revised Code Implementation:
+
+Assuming the `state` is meant to be an output for monitoring, let's ensure it is only driven by `TopModule`:
+
+```verilog
+module TopModule(
+    input clk,           // Clock signal
+    input rst_n,         // Active-low reset signal
+    input d,
+    input done_counting,
+    input ack,
+    output B3_next,
+    output S_next,
+    output S1_next,
+    output Count_next,
+    output Wait_next,
+    output done,
+    output counting,
+    output shift_ena,
+    output [9:0] state   // State output for monitoring
+);
+
+    // State Register Declaration
+    reg [9:0] current_state, next_state;
+
+    // State Encoding (One-Hot)
+    localparam S     = 10'b0000000001;
+    localparam S1    = 10'b0000000010;
+    localparam S11   = 10'b0000000100;
+    localparam S110  = 10'b0000001000;
+    localparam B0    = 10'b0000010000;
+    localparam B1    = 10'b0000100000;
+    localparam B2    = 10'b0001000000;
+    localparam B3    = 10'b0010000000;
+    localparam Count = 10'b0100000000;
+    localparam Wait  = 10'b1000000000;
+    
+    // State Transition Logic
+    always @(*) begin
+        case (current_state)
+            S: begin
+                if (d)
+                    next_state = S1;
+                else
+                    next_state = S;
+            end
+            S1: begin
+                if (d)
+                    next_state = S11;
+                else
+                    next_state = S;
+            end
+            S11: begin
+                if (d)
+                    next_state = S11;
+                else
+                    next_state = S110;
+            end
+            S110: begin
+                if (d)
+                    next_state = B0;
+                else
+                    next_state = S;
+            end
+            B0: next_state = B1;
+            B1: next_state = B2;
+            B2: next_state = B3;
+            B3: next_state = Count;
+            Count: begin
+                if (done_counting)
+                    next_state = Wait;
+                else
+                    next_state = Count;
+            end
+            Wait: begin
+                if (ack)
+                    next_state = S;
+                else
+                    next_state = Wait;
+            end
+            default: next_state = S; // Default state
+        endcase
+    end
+
+    // Output Logic
+    assign shift_ena = (current_state == B0) || (current_state == B1) || (current_state == B2) || (current_state == B3);
+    assign counting  = (current_state == Count);
+    assign done      = (current_state == Wait);
+
+    // Next State Output Signals
+    assign B3_next   = (next_state == B3);
+    assign S_next    = (next_state == S);
+    assign S1_next   = (next_state == S1);
+    assign Count_next = (next_state == Count);
+    assign Wait_next = (next_state == Wait);
+
+    // State Update with Correct Reset
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+            current_state <= S; // Reset to state S
+        else
+            current_state <= next_state;
+    end
+
+    // Assign current state to output for monitoring
+    assign state = current_state;
+
+endmodule
+```
+
+**Notes**:
+- Ensure the testbench is updated to reflect the correct usage of the `state` signal, treating it as an output from `TopModule` and not driving it elsewhere.
+- Verify the testbench connections to avoid conflicts with the `state` signal.

@@ -1,0 +1,68 @@
+The error messages indicate that the `generate` block within the `barrel_shifter` module is encountering issues with binding the `shamt` parameter and evaluating the conditional expressions. This is likely due to the way the `generate` block is attempting to use the `shamt` signal with the `genvar` loop. Let's address the issues and suggest fixes.
+
+### Issues Identified
+
+1. **`shamt` Binding Error:**
+   - The error `Unable to bind parameter shamt` indicates that the `shamt` signal is not being correctly handled within the `generate` block, as it is being used in a conditional expression.
+
+2. **Conditional Expression Evaluation:**
+   - The error `Cannot evaluate genvar conditional expression: (i)<(shamt)` suggests that the condition in the `generate` block is not being properly evaluated. Genvars are meant for compile-time evaluation, and using runtime signals like `shamt` in this context is invalid.
+
+### Suggested Fixes
+
+1. **Use of Generate-If:**
+   - Instead of using the `generate` block with index-dependent conditions, we should use a different approach that does not rely on runtime signals within the `genvar` loop.
+
+2. **Simplify Right Shift Logic:**
+   - For right shifts, we can use bit slicing and concatenation to handle both logical and arithmetic shifts without needing a `generate` block. This can be achieved with Verilog's built-in shift operators and conditional assignments.
+
+### Revised Code
+
+Below is the revised code for the `barrel_shifter` module:
+
+```verilog
+// Barrel Shifter Module
+module barrel_shifter #(parameter N = 8, parameter M = 3) (
+    input [N-1:0] data,       // Input data word
+    input [M-1:0] shamt,      // Shift amount
+    input dir,                // Direction control: 0 for left, 1 for right
+    input arith,              // Arithmetic shift control for right shifts
+    output reg [N-1:0] out    // Shifted output data
+);
+
+wire [N-1:0] shift_left;       // Intermediate result for left shift
+wire [N-1:0] shift_right;      // Intermediate result for right shift
+wire fill_bit;                 // Fill bit for arithmetic right shift
+
+// Determine the fill bit for arithmetic right shifts
+// If arith is set, use the MSB of data as the fill bit; otherwise, use 0
+assign fill_bit = arith ? data[N-1] : 1'b0;
+
+// Generate the left-shifted result
+assign shift_left = data << shamt;
+
+// Generate the right-shifted result
+assign shift_right = arith ? 
+                     ({N{fill_bit}} << (N - shamt)) | (data >> shamt) : 
+                     (data >> shamt);
+
+// Assign the final output based on the direction control
+always @(*) begin
+    if (dir)
+        out = shift_right;
+    else
+        out = shift_left;
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Simplified Right Shift Logic:** 
+  - The right shift logic now uses bitwise operations and concatenation to handle both logical and arithmetic shifts. This eliminates the need for a `generate` block.
+  
+- **Conditional Assignment for Output:** 
+  - The `out` is assigned using a combinational always block to simplify the logic and ensure the final output is selected based on the `dir` signal.
+
+This revised code should address the errors and work correctly with the provided testbench.

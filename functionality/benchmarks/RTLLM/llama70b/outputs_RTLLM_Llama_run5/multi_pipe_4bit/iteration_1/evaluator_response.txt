@@ -1,0 +1,129 @@
+The errors are caused by the use of the `mul_b[i]` expression inside a generate block. In Verilog, you cannot use a variable index (`i`) to access a bit of a vector (`mul_b`) inside a generate block.
+
+To fix the issue, you can use a separate wire to store the current bit of `mul_b` and use that wire inside the generate block. Here's an updated version of the code:
+
+```verilog
+// Step 3: Generate partial products
+// Use a generate block to perform multiplication for each bit position of the multiplier mul_b
+wire [2*size-1:0] partial_product [size-1:0];
+genvar i;
+generate
+    for (i = 0; i < size; i++) begin
+        wire current_bit = mul_b[i];
+        if (current_bit == 1'b1) begin
+            assign partial_product[i] = mul_a_ext << i;
+        end else begin
+            assign partial_product[i] = 'd0;
+        end
+    end
+endgenerate
+```
+
+However, this code still has issues with the addition of partial products. The current implementation adds all partial products to the `sum` register in the same clock cycle, which will result in incorrect results.
+
+To fix this issue, you can use a separate register to store the intermediate sum and update it in each clock cycle. Here's an updated version of the code:
+
+```verilog
+// Step 4: Add partial products
+reg [2*size-1:0] sum [size-1:0];
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        for (int i = 0; i < size; i++) begin
+            sum[i] <= 'd0;
+        end
+    end else begin
+        sum[0] <= partial_product[0];
+        for (int i = 1; i < size; i++) begin
+            sum[i] <= sum[i-1] + partial_product[i];
+        end
+    end
+end
+
+// Step 5: Calculate the final product
+reg [2*size-1:0] product;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        product <= 'd0;
+    end else begin
+        product <= sum[size-1];
+    end
+end
+```
+
+This updated code adds the partial products to the `sum` register one by one in separate clock cycles and then assigns the final sum to the `product` register.
+
+Here is the complete code:
+
+```verilog
+module multi_pipe_4bit #(
+    parameter size = 4
+) (
+    input clk,
+    input rst_n,
+    input [size-1:0] mul_a,
+    input [size-1:0] mul_b,
+    output [2*size-1:0] mul_out
+);
+
+// Step 2: Extend the input signals
+// Extend the input signals mul_a and mul_b by adding size number of zero bits at the most significant bit positions
+wire [2*size-1:0] mul_a_ext;
+assign mul_a_ext = { {(size){1'b0}}, mul_a };
+
+// Step 3: Generate partial products
+// Use a generate block to perform multiplication for each bit position of the multiplier mul_b
+wire [2*size-1:0] partial_product [size-1:0];
+genvar i;
+generate
+    for (i = 0; i < size; i++) begin
+        wire current_bit = mul_b[i];
+        if (current_bit == 1'b1) begin
+            assign partial_product[i] = mul_a_ext << i;
+        end else begin
+            assign partial_product[i] = 'd0;
+        end
+    end
+endgenerate
+
+// Step 4: Add partial products
+reg [2*size-1:0] sum [size-1:0];
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        for (int i = 0; i < size; i++) begin
+            sum[i] <= 'd0;
+        end
+    end else begin
+        sum[0] <= partial_product[0];
+        for (int i = 1; i < size; i++) begin
+            sum[i] <= sum[i-1] + partial_product[i];
+        end
+    end
+end
+
+// Step 5: Calculate the final product
+reg [2*size-1:0] product;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        product <= 'd0;
+    end else begin
+        product <= sum[size-1];
+    end
+end
+
+// Step 6: Implement the pipeline
+reg [2*size-1:0] pipeline_reg1;
+reg [2*size-1:0] pipeline_reg2;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        pipeline_reg1 <= 'd0;
+        pipeline_reg2 <= 'd0;
+    end else begin
+        pipeline_reg1 <= product;
+        pipeline_reg2 <= pipeline_reg1;
+    end
+end
+
+assign mul_out = pipeline_reg2;
+
+endmodule
+```

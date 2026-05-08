@@ -1,0 +1,129 @@
+The provided testbench results indicate several issues with the current design of the pipelined 32-bit ripple carry adder. Given the nature of the errors, there seems to be an issue with the carry propagation between the stages. Let's evaluate and suggest necessary fixes:
+
+### Error Analysis
+1. **Inconsistent Carry Propagation**: Many tests fail due to incorrect sum values and/or carry-out signals. This suggests that the carry propagation between stages is not functioning correctly.
+2. **Pipeline Register Update**: The pipeline registers are not updating correctly, which could be causing misalignment in the carry signals between stages.
+
+### Suggested Fixes
+1. **Ensure Correct Carry Propagation**: Verify that carry signals from each stage are correctly latched and propagated to the next stage. The carry from each stage must be properly registered before being used as the carry-in for the next stage. This includes ensuring that the pipeline registers for carry are correctly updated and aligned with the clock.
+
+2. **Review Pipeline Register Assignment**: Double-check the logic for updating and assignment of pipeline registers. Ensure the registers are being updated with correct values on each clock cycle, and ensure that these updates are synchronized with the pipeline stages.
+
+3. **Fix the Reset Logic**: Ensure that pipeline registers are initialized correctly during reset. The reset condition should ensure that all intermediate registers are cleared, and they should properly latch the new values once reset is deactivated.
+
+4. **Check the Clock Synchronization**: Ensure that all operations are correctly synchronized with the clock. Use non-blocking assignments (`<=`) within the always block to ensure proper sequential logic behavior.
+
+### Code Modifications
+
+Below are the suggested changes to the Verilog code:
+
+```verilog
+`timescale 1ns/1ps
+
+// 8-bit Ripple Carry Adder (RCA) Module
+module rca_8bit (
+    input [7:0] a,
+    input [7:0] b,
+    input cin,
+    output [7:0] sum,
+    output cout
+);
+    assign {cout, sum} = a + b + cin;
+endmodule
+
+// Pipelined 32-bit Ripple Carry Adder
+module pipelined_rca_32bit (
+    input clk,
+    input rst,
+    input [31:0] A,
+    input [31:0] B,
+    input cin,
+    output reg [31:0] sum,
+    output reg cout
+);
+
+    // Internal Signal Declaration
+    reg [7:0] sum_stage1, sum_stage2, sum_stage3, sum_stage4;
+    reg carry_stage1, carry_stage2, carry_stage3, carry_stage4;
+    
+    // Pipeline registers for stage 1
+    reg [7:0] sum_stage1_reg;
+    reg carry_stage1_reg;
+    
+    // Pipeline registers for stage 2
+    reg [7:0] sum_stage2_reg;
+    reg carry_stage2_reg;
+    
+    // Pipeline registers for stage 3
+    reg [7:0] sum_stage3_reg;
+    reg carry_stage3_reg;
+
+    // Stage 1
+    rca_8bit u_rca_stage1 (
+        .a(A[7:0]),
+        .b(B[7:0]),
+        .cin(cin),
+        .sum(sum_stage1),
+        .cout(carry_stage1)
+    );
+
+    // Stage 2
+    rca_8bit u_rca_stage2 (
+        .a(A[15:8]),
+        .b(B[15:8]),
+        .cin(carry_stage1_reg),
+        .sum(sum_stage2),
+        .cout(carry_stage2)
+    );
+
+    // Stage 3
+    rca_8bit u_rca_stage3 (
+        .a(A[23:16]),
+        .b(B[23:16]),
+        .cin(carry_stage2_reg),
+        .sum(sum_stage3),
+        .cout(carry_stage3)
+    );
+
+    // Stage 4
+    rca_8bit u_rca_stage4 (
+        .a(A[31:24]),
+        .b(B[31:24]),
+        .cin(carry_stage3_reg),
+        .sum(sum_stage4),
+        .cout(carry_stage4)
+    );
+
+    // Reset Logic and Clock Synchronization
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Initialize pipeline registers to zero on reset
+            sum_stage1_reg <= 8'd0;
+            carry_stage1_reg <= 1'b0;
+            sum_stage2_reg <= 8'd0;
+            carry_stage2_reg <= 1'b0;
+            sum_stage3_reg <= 8'd0;
+            carry_stage3_reg <= 1'b0;
+            sum <= 32'd0;
+            cout <= 1'b0;
+        end else begin
+            // Update pipeline registers with intermediate sums and carries
+            sum_stage1_reg <= sum_stage1;
+            carry_stage1_reg <= carry_stage1;
+            sum_stage2_reg <= sum_stage2;
+            carry_stage2_reg <= carry_stage2;
+            sum_stage3_reg <= sum_stage3;
+            carry_stage3_reg <= carry_stage3;
+            // Sum and Carry-out Assignment
+            sum <= {sum_stage4, sum_stage3_reg, sum_stage2_reg, sum_stage1_reg};
+            cout <= carry_stage4;
+        end
+    end
+
+endmodule
+```
+
+### Key Changes:
+- Ensure non-blocking assignments (`<=`) are used in the `always` block to correctly model sequential logic.
+- Double-check the carry propagation through pipeline registers to ensure each stage correctly passes its carry to the next stage.
+- Make sure the registers are updated on every clock cycle correctly and synchronized with the clock and reset signals.

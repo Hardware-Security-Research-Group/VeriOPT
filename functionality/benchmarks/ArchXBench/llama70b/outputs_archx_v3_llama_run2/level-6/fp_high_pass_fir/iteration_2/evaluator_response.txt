@@ -1,0 +1,85 @@
+The error message indicates that the variable `dut.coeffs[j]` cannot be found in the module `tb_highpass_fir`. This is because the `coeffs` array is not a port of the `fp_highpass_fir` module, but rather an internal signal.
+
+To fix this error, we need to add a port to the `fp_highpass_fir` module that allows us to load the coefficients into the module. We also need to modify the testbench to use this new port to load the coefficients.
+
+Here is an example of how we can modify the `fp_highpass_fir` module to add a port for loading the coefficients:
+```verilog
+module fp_highpass_fir #(
+    parameter TAP_CNT    = 31,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input   [31:0]          data_in,         // IEEE-754 float, hex
+    input   [31:0]          coeffs_in [0:TAP_CNT-1], // Coefficients input
+    input                   load_coeffs,    // Load coefficients signal
+    output                  valid_out,
+    output  [31:0]          data_out         // IEEE-754 float, hex
+);
+```
+We also need to modify the testbench to use this new port to load the coefficients:
+```verilog
+// Instantiate DUT
+  fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+  ) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .coeffs_in (coeffs), // Load coefficients
+    .load_coeffs(load_coeffs), // Load coefficients signal
+    .valid_out (valid_out),
+    .data_out  (data_out)
+  );
+
+// Load taps into DUT
+reg load_coeffs = 0;
+always @(posedge clk) begin
+  load_coeffs = 1;
+  for (j = 0; j < TAP_CNT; j = j + 1) begin
+    dut.coeffs_in[j] = coeffs[j];
+  end
+  load_coeffs = 0;
+end
+```
+With these modifications, we should be able to load the coefficients into the `fp_highpass_fir` module using the `coeffs_in` port and the `load_coeffs` signal.
+
+However, it seems that there is still an issue with the code. The `coeffs_in` port is an array of 32-bit signals, but we are trying to assign it to the `coeffs` array, which is also an array of 32-bit signals.
+
+To fix this issue, we need to modify the testbench to use the `coeffs_in` port correctly. We can do this by assigning the `coeffs` array to the `coeffs_in` port directly:
+```verilog
+// Instantiate DUT
+  fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+  ) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .coeffs_in (coeffs), // Load coefficients
+    .load_coeffs(load_coeffs), // Load coefficients signal
+    .valid_out (valid_out),
+    .data_out  (data_out)
+  );
+```
+With this modification, we should be able to load the coefficients into the `fp_highpass_fir` module correctly.
+
+However, it seems that the `fp_highpass_fir` module does not have a mechanism to load the coefficients from the `coeffs_in` port. We need to add a mechanism to load the coefficients from the `coeffs_in` port into the `coeffs_mem` array.
+
+Here is an example of how we can add this mechanism:
+```verilog
+// Load coefficients from coeffs_in
+reg [31:0] coeffs_mem [0:TAP_CNT-1];
+always @(posedge clk) begin
+  if (load_coeffs) begin
+    for (j = 0; j < TAP_CNT; j++) begin
+      coeffs_mem[j] <= coeffs_in[j];
+    end
+  end
+end
+```
+With this modification, we should be able to load the coefficients from the `coeffs_in` port into the `coeffs_mem` array correctly.
+
+I hope this helps! Let me know if you have any further questions.

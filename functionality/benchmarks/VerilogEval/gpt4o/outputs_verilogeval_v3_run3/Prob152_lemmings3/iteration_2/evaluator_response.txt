@@ -1,0 +1,85 @@
+The error report indicates significant mismatches in the `walk_left` and `walk_right` signals, while `aaah` and `digging` continue to function correctly. The first mismatch for `walk_left` occurs at time 120 and for `walk_right` at time 280. This suggests a persistent issue with the state transitions or output logic related to walking direction.
+
+### Evaluation of Errors
+
+1. **Issues with Walking States:**
+   - The persistent mismatches in `walk_left` and `walk_right` suggest that the FSM logic handling these states is not correctly implemented.
+   - The first mismatches occur relatively early in the simulation, indicating that basic transitions or initial conditions might be incorrect.
+
+### Potential Causes
+
+- **Incorrect State Transitions:** There might be issues with how the FSM transitions between walking states, especially after falling or digging.
+- **Reset Logic:** There could be a problem with how the FSM initializes or resets, affecting subsequent walking states.
+- **Simultaneous Bump Handling:** The logic handling simultaneous bumps might not be correctly prioritizing or responding.
+
+### Suggested Fixes
+
+1. **Review and Enhance State Transitions:**
+   - Ensure that transitions between walking, falling, and digging states are correctly implemented, with a particular focus on re-entering walking states after falling or digging.
+   - Verify that the FSM transitions correctly when both bump signals are asserted.
+
+2. **Verify Reset Logic:**
+   - Double-check the reset logic to ensure that the FSM initializes to a correct state (`WALK_LEFT`) and that all state variables are reset appropriately.
+
+3. **Enhance Simultaneous Bump Handling:**
+   - Confirm that the logic prioritizes direction change when both bump signals are active, and correctly handles simultaneous assertions of `bump_left` and `bump_right`.
+
+### Implementation Adjustments
+
+To address these issues, the following changes should be considered:
+
+```verilog
+always @(*) begin
+    case (current_state)
+        WALK_LEFT: begin
+            if (!ground)
+                next_state = FALL_LEFT; // Start falling
+            else if (dig && ground)
+                next_state = DIG_LEFT; // Start digging
+            else if (bump_left || bump_right) // Simultaneous bump handling
+                next_state = WALK_RIGHT; // Change direction if any bump
+            else
+                next_state = WALK_LEFT; // Continue walking left
+        end
+        WALK_RIGHT: begin
+            if (!ground)
+                next_state = FALL_RIGHT; // Start falling
+            else if (dig && ground)
+                next_state = DIG_RIGHT; // Start digging
+            else if (bump_right || bump_left) // Simultaneous bump handling
+                next_state = WALK_LEFT; // Change direction if any bump
+            else
+                next_state = WALK_RIGHT; // Continue walking right
+        end
+        FALL_LEFT: begin
+            if (ground)
+                next_state = WALK_LEFT; // Resume walking left
+            else
+                next_state = FALL_LEFT; // Continue falling
+        end
+        FALL_RIGHT: begin
+            if (ground)
+                next_state = WALK_RIGHT; // Resume walking right
+            else
+                next_state = FALL_RIGHT; // Continue falling
+        end
+        DIG_LEFT: begin
+            if (!ground)
+                next_state = FALL_LEFT; // Start falling
+            else
+                next_state = DIG_LEFT; // Continue digging
+        end
+        DIG_RIGHT: begin
+            if (!ground)
+                next_state = FALL_RIGHT; // Start falling
+            else
+                next_state = DIG_RIGHT; // Continue digging
+        end
+        default: next_state = WALK_LEFT; // Default state
+    endcase
+end
+```
+
+### Conclusion
+
+Implement these changes and re-test the design. Additional debugging and adjustment may be required to ensure the walking logic aligns fully with the expected behavior, particularly concerning simultaneous bump handling and state transitions following falls and digs.

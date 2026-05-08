@@ -1,0 +1,147 @@
+Based on the error report and simulation output, there are still significant mismatches for the outputs `f` and `g`. Here are the steps to evaluate and propose fixes for the issues:
+
+### Errors Identified:
+1. **Output `f` Mismatches:**
+   - The first mismatch occurred at time 20, indicating that `f` is not being set correctly for one clock cycle after the reset is de-asserted.
+
+2. **Output `g` Mismatches:**
+   - The first mismatch occurred at time 60, indicating issues with setting and maintaining the value of `g`.
+
+### Suggested Fixes:
+1. **Ensure `f` is Set Correctly:**
+   - Ensure `f` is set to 1 for exactly one clock cycle when transitioning from the reset state to `STATE_B`. This might require additional logic to ensure the transition only happens once.
+
+2. **Improve Sequence Detection for `x`:**
+   - Double-check the `x_sequence` logic to ensure it properly detects the sequence `101`. There might be an issue with how `x_sequence` is being updated or checked.
+
+3. **Correct Logic for Output `g`:**
+   - Review the transitions from `STATE_C` and `STATE_D`. Ensure `g` is set correctly based on the conditions for `y`. It might be necessary to add a flag or counter to track the two-cycle window more precisely.
+
+4. **Verify State Transitions:**
+   - Reassess the state transition conditions to ensure they align with the intended logic. Ensure there are no unintended transitions due to incorrect conditions.
+
+5. **Additional Debugging:**
+   - Consider adding debugging outputs or assertions to verify that state transitions and conditions are being triggered as expected during simulation.
+
+### Implementing Fixes:
+Let's refine the code to incorporate these suggestions. The improvements will focus on the logic for setting `f` and `g`, as well as ensuring the correct sequence detection and state transitions.
+
+```verilog
+module TopModule (
+    input clk,
+    input resetn,
+    input x,
+    input y,
+    output reg f,
+    output reg g
+);
+
+    // Parameters for FSM states
+    parameter STATE_A = 3'b000;
+    parameter STATE_B = 3'b001;
+    parameter STATE_C = 3'b010;
+    parameter STATE_D = 3'b011;
+    parameter STATE_E = 3'b100;
+    parameter STATE_F = 3'b101;
+
+    // Registers for FSM states
+    reg [2:0] current_state, next_state;
+    reg [2:0] x_sequence; // To track x input sequence
+    reg [1:0] y_counter;  // To track clock cycles for y input
+    reg triggered_f;      // Flag to control single cycle f
+
+    // State Transition Logic
+    always @(posedge clk or negedge resetn) begin
+        if (!resetn) begin
+            // Reset logic: stay in STATE_A
+            current_state <= STATE_A;
+            x_sequence <= 3'b000;
+            y_counter <= 2'b00;
+            triggered_f <= 0;
+            f <= 0;
+            g <= 0;
+        end else begin
+            current_state <= next_state;
+            // Update x_sequence with new x input
+            x_sequence <= {x_sequence[1:0], x};
+            // Update y_counter if in STATE_D
+            if (current_state == STATE_D) begin
+                y_counter <= y_counter + 1;
+            end else begin
+                y_counter <= 0;
+            end
+            // Reset triggered_f after f is set
+            if (triggered_f) begin
+                f <= 0;
+                triggered_f <= 0;
+            end
+        end
+    end
+
+    // Calculate next state and output logic
+    always @(*) begin
+        // Default values
+        next_state = current_state;
+        f = 0;
+        g = 0;
+
+        case (current_state)
+            STATE_A: begin
+                if (resetn) begin
+                    // Transition from STATE_A to STATE_B
+                    next_state = STATE_B;
+                    f = 1; // Ensure f is set to 1 only for one clock cycle
+                    triggered_f = 1;
+                end
+            end
+
+            STATE_B: begin
+                if (x_sequence == 3'b101) begin
+                    // Ensure proper detection of 101 sequence in x
+                    next_state = STATE_C;
+                end
+            end
+
+            STATE_C: begin
+                // Set g to 1, transition to STATE_D
+                g = 1;
+                next_state = STATE_D;
+            end
+
+            STATE_D: begin
+                if (y == 1) begin
+                    // Transition to STATE_E if y is 1 within two cycles
+                    next_state = STATE_E;
+                end else if (y_counter == 2) begin
+                    // Transition to STATE_F if y is not 1 within two cycles
+                    next_state = STATE_F;
+                end
+                // Maintain g = 1 while in STATE_D
+                g = 1;
+            end
+
+            STATE_E: begin
+                // Maintain g = 1 permanently
+                g = 1;
+            end
+
+            STATE_F: begin
+                // Maintain g = 0 permanently
+                g = 0;
+            end
+
+            default: begin
+                next_state = STATE_A;
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- A new flag `triggered_f` is introduced to ensure `f` is set for only one cycle when transitioning from `STATE_A` to `STATE_B`.
+- Logic for detecting the sequence `101` in `x` is retained but needs double-checking to ensure proper functionality.
+- The logic in `STATE_D` is adjusted to track `y` within two cycles, ensuring the correct transition to `STATE_E` or `STATE_F`. 
+
+Please test the revised code to verify if the issues are resolved.

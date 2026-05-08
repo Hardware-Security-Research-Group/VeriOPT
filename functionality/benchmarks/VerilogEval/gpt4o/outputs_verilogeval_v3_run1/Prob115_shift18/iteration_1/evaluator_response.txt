@@ -1,0 +1,84 @@
+Based on the error log and the provided testbench, the code for `TopModule` is experiencing a significant number of mismatches between the expected output (`q_ref`) and the actual output (`q_dut`). The errors likely stem from incorrect handling of the shift operations or the load/enable conditions. Let's evaluate the potential causes and suggest fixes:
+
+### Potential Issues:
+1. **Load Logic:** 
+   - Ensure that `shift_reg` is loaded with `data` when `load` is high, irrespective of the `ena` signal.
+
+2. **Shift Logic:**
+   - The arithmetic right shift should correctly sign-extend the most significant bit (MSB) during shifting.
+   - Ensure that the shift operations are only performed when `ena` is high.
+
+3. **Continuous Assignment of Output:**
+   - Ensure that the output `q` is continuously updated with the current value of `shift_reg`.
+
+### Suggested Fixes:
+
+1. **Ensure Correct Load and Enable Logic:**
+   - The load condition should take precedence over the shift logic. If `load` is active, `shift_reg` should load `data` unconditionally.
+
+2. **Correct Arithmetic Right Shift Implementation:**
+   - Verify that the arithmetic right shift operation is correctly sign-extending. Use the `>>>` operator, but ensure it behaves as expected in your simulator.
+
+3. **Output Assignment:**
+   - Assign `shift_reg` to `q` continuously outside of the always block to ensure it reflects the current state of the shift register.
+
+### Updated Code with Fixes:
+
+```verilog
+module TopModule (
+    input clk,
+    input load,
+    input ena,
+    input [1:0] amount,
+    input [63:0] data,
+    output reg [63:0] q
+);
+
+// Declare internal register to hold the current value of the shift register
+reg [63:0] shift_reg;
+
+// Handle Reset and Load Logic
+always @(posedge clk) begin
+    if (load) begin
+        // Load data into shift_reg when load is high
+        shift_reg <= data;
+    end else if (ena) begin
+        // Implement Shift Logic only when ena is high
+        case (amount)
+            2'b00: begin
+                // Left Shift by 1 Bit
+                shift_reg <= shift_reg << 1;
+            end
+            2'b01: begin
+                // Left Shift by 8 Bits
+                shift_reg <= shift_reg << 8;
+            end
+            2'b10: begin
+                // Right Shift by 1 Bit (Arithmetic)
+                shift_reg <= $signed(shift_reg) >>> 1;
+            end
+            2'b11: begin
+                // Right Shift by 8 Bits (Arithmetic)
+                shift_reg <= $signed(shift_reg) >>> 8;
+            end
+            default: begin
+                // Default case to ensure proper synthesis
+                shift_reg <= shift_reg;
+            end
+        endcase
+    end
+end
+
+// Output Assignment
+// Continuously assign the value of shift_reg to the output q
+assign q = shift_reg;
+
+endmodule
+```
+
+### Summary:
+- The code now ensures that the `shift_reg` is loaded with `data` when `load` is active, taking precedence over shifting.
+- The arithmetic right shift is explicitly handled using the `$signed` function to ensure correct sign extension.
+- The output `q` is continuously updated with the current state of `shift_reg`. 
+
+These changes should address the mismatches observed in the testbench. Please re-run the simulation to verify the corrections.

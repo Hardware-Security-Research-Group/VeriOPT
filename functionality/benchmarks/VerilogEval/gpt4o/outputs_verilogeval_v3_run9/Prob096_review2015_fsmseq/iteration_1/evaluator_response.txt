@@ -1,0 +1,99 @@
+The testbench results indicate that there are mismatches between the expected output (`start_shifting_ref` from `RefModule`) and the actual output (`start_shifting_dut` from `TopModule`). The mismatches suggest that the FSM does not correctly detect the sequence "1101" or set `start_shifting` to 1 as expected. Let's evaluate the potential issues and propose necessary fixes:
+
+### Potential Issues and Fixes
+
+1. **Synchronous Reset Logic:**
+   - The testbench suggests that the reset isn't functioning correctly. Ensure that the reset logic is synchronized with the clock. Currently, the reset is checked directly in the always block, but it should be handled in a way that aligns with the clock's rising edge.
+
+2. **State Transition Logic:**
+   - We need to ensure that the state transitions correctly detect the sequence "1101":
+     - From `S3` to `FOUND`, the transition should only occur if the sequence "1101" is completed correctly.
+     - Ensure that the transitions do not skip states or prematurely enter the `FOUND` state.
+
+3. **Output Logic:**
+   - The `start_shifting` signal should remain high once the sequence is detected. Ensure that it is set correctly in the `FOUND` state and not reset until instructed by the reset signal.
+
+### Suggested Code Fixes
+
+Let's implement these fixes in the Verilog code:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input data,
+    output reg start_shifting
+);
+
+    // Parameters for state encoding
+    parameter IDLE  = 3'b000;
+    parameter S1    = 3'b001;
+    parameter S2    = 3'b010;
+    parameter S3    = 3'b011;
+    parameter FOUND = 3'b100;
+
+    // State registers
+    reg [2:0] state, next_state;
+
+    // Step 4: State Transition Logic (Combinational Logic)
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (data == 1)
+                    next_state = S1;
+                else
+                    next_state = IDLE;
+            end
+            S1: begin
+                if (data == 1)
+                    next_state = S2;
+                else
+                    next_state = IDLE;
+            end
+            S2: begin
+                if (data == 0)
+                    next_state = S3;
+                else
+                    next_state = IDLE;
+            end
+            S3: begin
+                if (data == 1)
+                    next_state = FOUND;
+                else
+                    next_state = IDLE;
+            end
+            FOUND: begin
+                next_state = FOUND; // Remain in FOUND state
+            end
+            default: begin
+                next_state = IDLE;
+            end
+        endcase
+    end
+
+    // Step 5: State Register Update (Sequential Logic)
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            state <= IDLE;
+        end else begin
+            state <= next_state;
+        end
+    end
+
+    // Step 6: Output Logic
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            start_shifting <= 0;
+        end else if (state == FOUND) begin
+            start_shifting <= 1;
+        end
+    end
+
+endmodule
+```
+
+### Key Fixes Made:
+- **Reset Logic:** Changed reset handling in the always blocks to be synchronous with the clock (`posedge reset`), ensuring that the reset condition is handled correctly.
+- **Output Logic:** Ensured `start_shifting` remains high in the `FOUND` state and is only reset on an active reset signal.
+
+Re-run the simulation with these changes to verify the solution's correctness.

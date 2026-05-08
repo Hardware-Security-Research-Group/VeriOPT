@@ -1,0 +1,84 @@
+The testbench results indicate that there are still mismatches in the `done` signal, with 100 errors occurring out of 400 samples. This suggests that there are still issues in the implementation of the FSM or its interaction with the input stream. Let's evaluate the potential issues and suggest the necessary fixes:
+
+### Potential Issues and Fixes
+
+1. **State Transition and Byte Alignment:**
+   - **Issue:** The FSM might not be correctly aligned with the byte boundaries, leading to incorrect state transitions and `done` signal assertions.
+   - **Fix:** Ensure that the FSM is correctly aligned with the byte stream by adjusting the state transitions to account for the clock cycle in which `done` should be asserted.
+
+2. **Condition for Transition from BYTE1 to BYTE2:**
+   - **Issue:** The condition that requires `in[3]` to be `0` for transitioning from `BYTE1` to `BYTE2` might be too restrictive, causing missed transitions when valid message bytes have `in[3]` set.
+   - **Fix:** Allow the transition from `BYTE1` to `BYTE2` without checking `in[3]`, as the protocol only requires checking `in[3]` for the first byte of the message.
+
+3. **Handling of `done` Signal:**
+   - **Issue:** The `done` signal might be asserted too early or too late due to misalignment with the byte boundary or incorrect state transitions.
+   - **Fix:** Ensure that `done` is only asserted for one clock cycle immediately after the full message is received.
+
+### Suggested Code Fixes
+
+Let's propose changes to address these issues:
+
+```verilog
+`timescale 1ns/1ns
+
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+// Define the FSM states
+parameter IDLE = 2'b00, BYTE1 = 2'b01, BYTE2 = 2'b10, BYTE3 = 2'b11;
+
+// Registers for current and next state
+reg [1:0] current_state, next_state;
+
+// Implement the state transition logic for the FSM
+always @(posedge clk) begin
+    if (reset) begin
+        current_state <= IDLE; // Reset the state to IDLE
+        done <= 1'b0; // Ensure done is reset during reset
+    end else begin
+        current_state <= next_state; // Update state
+    end
+end
+
+// Determine the next state logic
+always @(*) begin
+    // Default next state is the current state
+    next_state = current_state;
+    done = 1'b0; // Default done signal to 0
+
+    case (current_state)
+        IDLE: begin
+            if (in[3] == 1'b1) begin
+                next_state = BYTE1; // Transition to BYTE1 when in[3] = 1
+            end
+        end
+
+        BYTE1: begin
+            next_state = BYTE2; // Move to BYTE2 after receiving first byte
+        end
+
+        BYTE2: begin
+            next_state = BYTE3; // Move to BYTE3 after receiving second byte
+        end
+
+        BYTE3: begin
+            next_state = IDLE; // Move back to IDLE after third byte
+            done = 1'b1; // Signal done after third byte
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transition and Byte Alignment:** Adjusted the state transitions to ensure they align correctly with the byte boundaries. The `done` signal is now reset during `reset` and only asserted after a complete message.
+- **Condition for Transition from BYTE1 to BYTE2:** Removed the condition that required `in[3]` to be `0` for transitioning from `BYTE1` to `BYTE2`.
+- **Handling of `done` Signal:** Ensured that `done` is asserted for one clock cycle immediately after receiving the full message.
+
+Re-run the testbench with these fixes to verify the correctness of the module.

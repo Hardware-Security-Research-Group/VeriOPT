@@ -1,0 +1,68 @@
+The error message indicates that the testbench is attempting to directly access and modify an internal variable `coeffs` within the `fp_bandpass_fir` module using `dut.coeffs[j]`. However, in Verilog, you cannot directly access internal registers or arrays from outside the module. This is causing the elaboration error.
+
+### Evaluation and Suggested Fixes:
+
+1. **Expose Coefficients for Initialization:**
+   - To resolve this issue, you need to provide a mechanism to initialize or update the coefficients from outside the module, typically through a task, function, or by adding an input port for coefficients.
+
+2. **Modify Module to Accept Coefficients:**
+   - Add an input port for coefficients that can be used to load the coefficients during initialization.
+   - Use a separate task or procedure within the module to load coefficients if dynamic updating is needed.
+
+### Suggested Changes to the `fp_bandpass_fir` Module:
+
+#### Modify the Module Definition:
+
+```verilog
+module fp_bandpass_fir #(
+    parameter TAP_CNT = 63,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input       [31:0]      data_in,
+    input       [31:0]      coeffs_load [0:TAP_CNT-1],  // Add input for coefficients
+    output reg              valid_out,
+    output reg [31:0]       data_out
+);
+```
+
+#### Update the Coefficient Initialization Logic:
+
+```verilog
+    // Step 5: Declare the coefficient memory
+    reg [31:0] coeffs_mem [0:TAP_CNT-1];
+
+    // Load coefficients at reset
+    integer k;
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            for (k = 0; k < TAP_CNT; k = k + 1) begin
+                coeffs_mem[k] <= coeffs_load[k]; // Load coefficients from input
+            end
+        end
+    end
+```
+
+#### Update the Testbench to Pass Coefficients:
+
+In the testbench, pass the `coeffs` array as an argument to the DUT:
+
+```verilog
+// Instantiate DUT
+fp_bandpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .coeffs_load(coeffs),    // Pass coefficient array to DUT
+    .valid_out (valid_out),
+    .data_out  (data_out)
+);
+```
+
+### Summary:
+By modifying the `fp_bandpass_fir` module to accept coefficients through an input port, the testbench can now properly initialize the coefficients without directly accessing internal variables. This approach resolves the elaboration error and allows the testbench to correctly configure the FIR filter.

@@ -1,0 +1,69 @@
+The error message indicates that the variable `dut.coeffs[j]` is not found in the `tb_highpass_fir` module. This is because the `coeffs` array is not a port of the `fp_highpass_fir` module, but rather an internal signal.
+
+To fix this error, you need to modify the testbench to load the coefficients into the `fp_highpass_fir` module in a different way. One possible solution is to add a separate input port to the `fp_highpass_fir` module for loading the coefficients.
+
+Here's an updated version of the `fp_highpass_fir` module with a separate input port for loading the coefficients:
+```verilog
+module fp_highpass_fir #(
+    parameter TAP_CNT    = 31,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input   [31:0]          data_in,         // IEEE-754 float, hex
+    input   [31:0]          coeff_in,        // coefficient input
+    input                   coeff_valid,     // coefficient valid signal
+    output                  valid_out,
+    output  [31:0]          data_out         // IEEE-754 float, hex
+);
+
+// ... (rest of the module remains the same)
+
+// Add a register to store the coefficients
+reg [31:0] coeffs [0:TAP_CNT-1];
+
+// Add a logic to load the coefficients
+always @(posedge clk) begin
+    if (coeff_valid) begin
+        coeffs <= coeff_in;
+    end
+end
+
+// ... (rest of the module remains the same)
+```
+And here's an updated version of the testbench to load the coefficients into the `fp_highpass_fir` module:
+```verilog
+module tb_highpass_fir;
+  parameter TAP_CNT = 31;
+
+  // ... (rest of the testbench remains the same)
+
+  // Instantiate DUT
+  fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+  ) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .coeff_in  (coeff_in),
+    .coeff_valid (coeff_valid),
+    .valid_out (valid_out),
+    .data_out  (data_out)
+  );
+
+  // ... (rest of the testbench remains the same)
+
+  // Load coefficients into DUT
+  for (j = 0; j < TAP_CNT; j = j + 1) begin
+    @(posedge clk);
+    coeff_in = coeffs[j];
+    coeff_valid = 1'b1;
+  end
+  @(posedge clk);
+  coeff_valid = 1'b0;
+
+  // ... (rest of the testbench remains the same)
+```
+With these changes, the testbench should be able to load the coefficients into the `fp_highpass_fir` module correctly.

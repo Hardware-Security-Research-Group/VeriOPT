@@ -1,0 +1,65 @@
+The persistent issue indicates a misunderstanding in aligning the timing of the operations between the design and the testbench. It appears that the serial output is not matching the expected MSB-first pattern due to a timing misalignment.
+
+### Evaluation and Identified Issue:
+
+1. **Clock Edge Sensitivity:**
+   - The testbench checks the output `sout` at the negative edge of the clock, while the design updates the `sout` at the positive edge. This misalignment can result in incorrect output being sampled.
+
+2. **Data Loading and Shifting:**
+   - The sequence of loading data and shifting might not be correctly synchronized with the testbench expectations, especially concerning the edge sensitivity.
+
+### Suggested Fixes:
+
+1. **Edge Alignment:**
+   - Consider adjusting the testbench or design to ensure that the output `sout` is stable when the testbench samples it. Since the testbench samples on the negative edge, ensure the design logic aligns with this.
+
+2. **Review Load and Shift Timing:**
+   - Ensure that the `load` operation is distinct and completed before the shifting begins, and that `sout` is sampled at the correct time considering clock edges.
+
+### Revised Implementation Strategy:
+
+To address this, we need to ensure that our design updates `sout` correctly:
+
+1. **Add an intermediate assignment for `sout` within the same clock cycle but ensure it aligns with negative edge sampling.**
+
+Let's implement these changes:
+
+```verilog
+module piso_8bit(
+    input clk,          // Clock input
+    input rst,          // Synchronous reset (active high)
+    input load,         // Load enable signal (active high)
+    input [7:0] pin,    // Parallel input
+    output reg sout     // Serial output
+);
+
+// Declare an 8-bit register to hold and shift data
+reg [7:0] shift_reg;   
+
+// Always block for synchronous operations
+always @(posedge clk) begin
+    // Synchronous Reset Logic
+    if (rst) begin
+        shift_reg <= 8'b0; // Clear the shift register
+        sout <= 1'b0;      // Clear the serial output
+    end
+    // Load Logic
+    else if (load) begin
+        shift_reg <= pin;  // Load parallel input into shift register
+    end
+    // Shift Logic
+    else begin
+        sout <= shift_reg[7]; // Assign MSB of shift_reg to sout
+        shift_reg <= {shift_reg[6:0], 1'b0}; // Shift register left
+    end
+end
+
+endmodule
+```
+
+### Additional Considerations:
+
+- **Testbench Adjustments:** Ensure the testbench is correctly aligned to sample `sout` when it is stable. If the testbench samples at the negative edge, you might consider adjusting the design or the testbench to align these edges appropriately.
+- **Verification:** Double-check that the load and shift operations are distinct and correctly sequenced in operation.
+
+The design should now align better with the expected timing, assuming the testbench is set up to sample the `sout` signal correctly considering the edge sensitivity. Further adjustments may be required if the testbench is not flexible in terms of clock edge sampling.

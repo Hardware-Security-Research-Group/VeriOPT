@@ -1,0 +1,70 @@
+Based on the error output, it appears that there are still issues with the `fr2` and `dfr` outputs.
+
+The error message "Hint: Output 'fr2' has 4 mismatches. First mismatch occurred at time 30." suggests that the `fr2` output is not being asserted correctly.
+
+The error message "Hint: Output 'dfr' has 1660 mismatches. First mismatch occurred at time 30." suggests that the `dfr` output is not being asserted correctly.
+
+To fix these issues, I would suggest reviewing the logic for the `fr2` and `dfr` outputs and making sure that it is correct.
+
+One potential issue is that the `dfr` output is being asserted when the water level is rising, but it is not being de-asserted when the water level is falling. This could cause the `dfr` output to be stuck high, leading to the large number of mismatches.
+
+To fix this, I would suggest adding logic to de-assert the `dfr` output when the water level is falling.
+
+Additionally, I would suggest reviewing the logic for the `fr2` output and making sure that it is correct.
+
+Here is a suggested fix:
+```verilog
+always @(posedge clk or posedge reset_sync) begin
+    if (reset_sync) begin
+        // Initialize outputs to maximum flow rate
+        fr2 <= 1'b1;
+        fr1 <= 1'b1;
+        fr0 <= 1'b1;
+        dfr <= 1'b1;
+        prev_s <= 3'b000;
+    end else begin
+        // Determine the water level based on the sensor inputs
+        if (s[2] == 1'b1) begin
+            // Above s[2]: no flow rate
+            fr2 <= 1'b0;
+            fr1 <= 1'b0;
+            fr0 <= 1'b0;
+            dfr <= 1'b0;
+        end else if (s[1] == 1'b1) begin
+            // Between s[2] and s[1]: fr0 asserted
+            fr2 <= 1'b0;
+            fr1 <= 1'b0;
+            fr0 <= 1'b1;
+            dfr <= 1'b0;
+        end else if (s[0] == 1'b1) begin
+            // Between s[1] and s[0]: fr0 and fr1 asserted
+            fr2 <= 1'b0;
+            fr1 <= 1'b1;
+            fr0 <= 1'b1;
+            dfr <= 1'b0;
+        end else begin
+            // Below s[0]: fr0, fr1, and fr2 asserted
+            fr2 <= 1'b1;
+            fr1 <= 1'b1;
+            fr0 <= 1'b1;
+            dfr <= 1'b0;
+        end
+        
+        // Determine the supplemental flow valve logic
+        if (prev_s < s) begin
+            // If the sensor change indicates that the previous level was lower than the current level, assert dfr
+            dfr <= 1'b1;
+        end else if (prev_s > s) begin
+            // If the sensor change indicates that the previous level was higher than the current level, de-assert dfr
+            dfr <= 1'b0;
+        end else begin
+            // If the sensor change indicates that the previous level was the same as the current level, de-assert dfr
+            dfr <= 1'b0;
+        end
+        
+        // Update previous sensor state
+        prev_s <= s;
+    end
+end
+```
+This fix adds logic to de-assert the `dfr` output when the water level is falling, and also adds logic to handle the case where the sensor change indicates that the previous level was the same as the current level.

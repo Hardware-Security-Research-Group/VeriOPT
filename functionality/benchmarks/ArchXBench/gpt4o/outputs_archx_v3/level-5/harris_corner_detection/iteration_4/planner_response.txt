@@ -1,0 +1,62 @@
+Certainly! To design the Harris Corner Detector using a streaming pipeline, we need to break down the algorithm into clear stages and implement each stage with pipelining and efficient resource usage in mind. Here's a detailed implementation plan:
+
+### Parameters and Registers:
+1. **Parameters:**
+   - `IMG_WIDTH`, `IMG_HEIGHT`: Dimensions of the image.
+   - `PIXEL_W`, `GRAD_W`, `RESP_W`, `K_W`: Bit widths for pixel, gradient, response, and Harris sensitivity constant.
+
+2. **Registers and Wires:**
+   - `Ix`, `Iy`: Gradient values in X and Y directions.
+   - `Ix2`, `Iy2`, `IxIy`: Products of gradients.
+   - `det`, `trace`: Determinant and trace for Harris response calculation.
+   - `R`: Harris response value.
+   - `line_buffer`: Storage for rows of pixels to compute 3x3 stencil.
+   - `window`: 3x3 pixel window for stencil operations.
+
+### Implementation Steps:
+
+#### Step 1: Compute Image Gradients (Stage 1)
+- **Insert Line Buffers:**
+  - Use shift registers to store the current row and the previous two rows of the image.
+  - Implement a sliding window over the current 3x3 pixel area.
+
+- **Compute Gradients Using Sobel Operators:**
+  - Use the Sobel operator kernels for `Gx` and `Gy` to compute the gradients `Ix` and `Iy`.
+  - This involves multiplying and adding the pixels in the 3x3 window with the Sobel kernel coefficients.
+
+#### Step 2: Compute Gradient Products and Apply Gaussian Smoothing (Stage 2)
+- **Calculate Products:**
+  - Compute `Ix2` = `Ix` * `Ix`, `Iy2` = `Iy` * `Iy`, and `IxIy` = `Ix` * `Iy`.
+
+- **Apply Gaussian Blur:**
+  - Implement a 3x3 Gaussian kernel to smooth `Ix2`, `Iy2`, and `IxIy`.
+  - Maintain precision using fixed-point arithmetic.
+
+#### Step 3: Compute Harris Response (Stage 3)
+- **Calculate Determinant and Trace:**
+  - Compute `det` = `Ix2` * `Iy2` - `(IxIy)^2`.
+  - Compute `trace` = `Ix2` + `Iy2`.
+
+- **Calculate Harris Response `R`:**
+  - Calculate `R` = `det` - `k_param` * `(trace)^2`.
+
+#### Step 4: Apply Threshold to Determine Corners (Stage 4)
+- **Thresholding:**
+  - Compare `R` with `threshold`.
+  - Set `is_corner` to 1 if `R` > `threshold`, else set it to 0.
+
+#### Step 5: Pipelining and Valid Signals
+- **Insert Pipeline Registers:**
+  - Ensure each stage is pipelined to allow one pixel per clock cycle processing.
+  - Maintain valid signals (`valid_in` and `valid_out`) to indicate valid data through the pipeline.
+
+- **Synchronize Outputs:**
+  - Ensure that `is_corner` and `valid_out` are synchronized with the input `pixel_in`.
+
+### Additional Considerations:
+- Optimize resource usage with fixed-point arithmetic for multipliers and adders.
+- Ensure proper reset behavior to clear all buffers and registers.
+- Implement synchronization for `rst` and `clk` signals across stages.
+- Consider boundary conditions for pixels at the edges of the image.
+
+By following these structured steps, each stage of the Harris Corner Detector can be efficiently implemented in hardware, leveraging pipelining and resource optimization techniques. Once the planning is complete, the next step is to translate this plan into Verilog code, ensuring that each implementation step is explicitly commented and connected to the corresponding code blocks.

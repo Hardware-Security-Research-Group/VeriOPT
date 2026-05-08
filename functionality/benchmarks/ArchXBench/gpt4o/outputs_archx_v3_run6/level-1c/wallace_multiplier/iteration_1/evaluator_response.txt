@@ -1,0 +1,136 @@
+The testbench results indicate that the Wallace Tree multiplier is not producing the expected output, and every test case failed. The primary issue here is that the output `Y` is showing as `x` (undefined), which suggests that there may be uninitialized or improperly assigned signals in the design. Let's evaluate and suggest necessary fixes:
+
+### Potential Issues and Fixes:
+
+1. **Initialization and Assignment**:
+   - Ensure that all registers and wires are properly initialized. Uninitialized signals can lead to undefined values (`x`).
+
+2. **CSA Logic and Final Addition**:
+   - Double-check the implementation of the CSA logic to ensure that all partial products are appropriately reduced.
+   - Ensure that the final carry-propagate adder (CPA) correctly sums the final two rows. This part needs to be explicitly implemented rather than relying on simple binary addition.
+
+3. **Width of Intermediate Signals**:
+   - Verify that all intermediate signals (sum and carry wires) are correctly sized to handle the bit width of the operations being performed.
+
+4. **Proper Connection of Signals**:
+   - Make sure that the outputs from each stage are correctly connected to the inputs of subsequent stages.
+
+5. **Verification of Carry Handling**:
+   - Ensure that carry signals are correctly propagated and handled across all stages.
+
+### Suggested Code Adjustments:
+
+Let's make the following adjustments to fix potential issues:
+
+- Explicitly implement a ripple carry adder (RCA) for the final addition.
+- Ensure all signals are properly initialized and assigned.
+- Verify the correctness of the CSA logic.
+
+Here's the revised code with these considerations:
+
+```verilog
+module wallace_tree_mult #(
+    parameter WIDTH = 8
+) (
+    input [WIDTH-1:0] A,
+    input [WIDTH-1:0] B,
+    output [2*WIDTH-1:0] Y
+);
+
+    // Step 1: Partial Product Generation
+    wire [WIDTH-1:0][WIDTH-1:0] partial_products;
+    genvar i, j;
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : gen_partial_products
+            for (j = 0; j < WIDTH; j = j + 1) begin : gen_partial_product_bits
+                assign partial_products[i][j] = A[i] & B[j];
+            end
+        end
+    endgenerate
+
+    // Intermediate wires for CSA stages
+    wire [2*WIDTH-1:0] sum[0:WIDTH-1];
+    wire [2*WIDTH-1:0] carry[0:WIDTH-1];
+
+    // Initialize sum and carry for the first row
+    assign sum[0] = { {WIDTH{1'b0}}, partial_products[0] };
+    assign carry[0] = {2*WIDTH{1'b0}};
+
+    // Step 2: Carry-Save Adder (CSA) Stages
+    generate
+        for (i = 1; i < WIDTH; i = i + 1) begin : csa_stages
+            for (j = 0; j < 2*WIDTH-1; j = j + 1) begin : csa_bits
+                if (j < WIDTH) begin
+                    // Full adders for columns with enough elements
+                    full_adder u_full_adder (
+                        .a(sum[i-1][j]),
+                        .b(partial_products[i][j]),
+                        .cin(carry[i-1][j]),
+                        .sum(sum[i][j]),
+                        .cout(carry[i][j+1])
+                    );
+                end else begin
+                    // No partial product contribution in this position, just propagate
+                    assign sum[i][j] = sum[i-1][j];
+                    assign carry[i][j+1] = carry[i-1][j+1];
+                end
+            end
+        end
+    endgenerate
+
+    // Final CPA stage to sum up the last two rows using a Ripple Carry Adder
+    wire [2*WIDTH-1:0] final_sum;
+    wire final_carry;
+    ripple_carry_adder #(.WIDTH(2*WIDTH)) final_adder (
+        .a(sum[WIDTH-1]),
+        .b(carry[WIDTH-1]),
+        .cin(1'b0),
+        .sum(final_sum),
+        .cout(final_carry)
+    );
+
+    // Step 4: Output the Result
+    assign Y = final_sum;
+
+endmodule
+
+// Full adder module used in CSA stages
+module full_adder(
+    input a,
+    input b,
+    input cin,
+    output sum,
+    output cout
+);
+    assign sum = a ^ b ^ cin;
+    assign cout = (a & b) | (b & cin) | (cin & a);
+endmodule
+
+// Ripple carry adder module for final addition
+module ripple_carry_adder #(parameter WIDTH = 16) (
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    input cin,
+    output [WIDTH-1:0] sum,
+    output cout
+);
+    wire [WIDTH:0] carry;
+    assign carry[0] = cin;
+    
+    genvar k;
+    generate
+        for (k = 0; k < WIDTH; k = k + 1) begin : rca_bits
+            full_adder u_full_adder (
+                .a(a[k]),
+                .b(b[k]),
+                .cin(carry[k]),
+                .sum(sum[k]),
+                .cout(carry[k+1])
+            );
+        end
+    endgenerate
+    assign cout = carry[WIDTH];
+endmodule
+```
+
+This revised code includes a ripple carry adder for the final addition, ensuring a clear, correct summation of the last two rows. Ensure that all signals are initialized correctly in the testbench and that the design is properly connected. Test again with the provided testbench to verify functionality.

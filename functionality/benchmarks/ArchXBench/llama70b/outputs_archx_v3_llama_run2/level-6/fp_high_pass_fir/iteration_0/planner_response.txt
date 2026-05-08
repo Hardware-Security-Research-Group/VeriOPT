@@ -1,0 +1,56 @@
+To solve the problem of designing a streaming hardware accelerator for high-pass FIR filtering on a stream of 32-bit IEEE-754 single-precision floats, I propose the following implementation steps:
+
+**Step 1: Define the top-level module and its parameters**
+
+* Define the module `fp_highpass_fir` with parameters `TAP_CNT` and `PIPE_DEPTH`.
+* Specify the input and output ports: `clk`, `rst`, `valid_in`, `data_in`, `valid_out`, and `data_out`.
+
+**Step 2: Implement the tapped delay line**
+
+* Create a tapped delay line of length `TAP_CNT` to hold the most recent samples.
+* Use a register array to store the samples, with each register initialized to zero.
+* Update the delay line on each clock cycle, shifting the samples to the right and inserting the new sample at the leftmost position.
+
+**Step 3: Multiply each stored sample by its corresponding high-pass coefficient**
+
+* Create an array of multipliers, one for each tap in the delay line.
+* Each multiplier takes a sample from the delay line and a coefficient from the `coeffs_mem` array as inputs.
+* Use a pipelined IEEE-754 multiplier to perform the multiplication.
+
+**Step 4: Sum all products in a pipelined IEEE-754 adder tree**
+
+* Create an adder tree with `TAP_CNT` inputs, one for each product from the multipliers.
+* Use a pipelined IEEE-754 adder to perform the addition.
+* The output of the adder tree is the high-pass filtered sample.
+
+**Step 5: Implement the zero-extension for initial TAP_CNT-1 cycles**
+
+* Create a counter to keep track of the number of cycles since reset.
+* If the counter is less than `TAP_CNT-1`, zero-extend the input sample by setting it to +0.0.
+
+**Step 6: Assert valid_out when enough samples have been fed into the pipeline**
+
+* Create a counter to keep track of the number of valid samples fed into the pipeline.
+* Assert `valid_out` when the counter reaches `TAP_CNT-1`.
+
+**Step 7: Implement the coefficient symmetry reduction**
+
+* If the coefficients are symmetric, sum sample pairs before multiplication to reduce hardware.
+* Use a separate adder to sum the sample pairs.
+
+**Step 8: Implement the runtime coefficient update via a load interface (optional)**
+
+* Create a load interface to update the coefficients at runtime.
+* Use a separate register array to store the updated coefficients.
+
+**Step 9: Implement the parameterizable internal pipeline stages (optional)**
+
+* Create a parameterizable pipeline to trade latency vs. clock frequency.
+* Use a separate register array to store the pipeline stages.
+
+**Step 10: Implement the floating-point rounding mode selection (optional)**
+
+* Create a parameter to select the floating-point rounding mode (e.g. round-to-nearest).
+* Use a separate module to perform the rounding.
+
+These implementation steps should result in a streaming hardware accelerator that performs high-pass FIR filtering on a stream of 32-bit IEEE-754 single-precision floats.

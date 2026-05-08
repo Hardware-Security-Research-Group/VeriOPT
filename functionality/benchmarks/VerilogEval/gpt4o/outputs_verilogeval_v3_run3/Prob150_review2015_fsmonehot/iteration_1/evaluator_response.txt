@@ -1,0 +1,147 @@
+The testbench results indicate a significant number of mismatches between the expected outputs and the outputs from the `TopModule`. Let's evaluate the issues based on the testbench outputs:
+
+### Identified Issues:
+
+1. **State Update Logic**:
+   - The state update logic is incorrect. The use of `posedge state[0] or negedge state[0]` in the sequential block is inappropriate. This should be replaced with a proper clock signal and reset logic.
+
+2. **State Transition Logic**:
+   - The current implementation might not be handling all state transitions correctly, given the high number of mismatches. Review the transition conditions for each state, especially when transitioning to states like `S1`, `S11`, `S110`, `B0`, etc.
+
+3. **Output Logic**:
+   - The output signals (`B3_next`, `S_next`, `S1_next`, `Count_next`, `Wait_next`, `done`, `counting`, `shift_ena`) are likely not being set correctly for all state transitions. There could be issues with the conditions under which each output is asserted.
+
+### Suggested Fixes:
+
+1. **Fix State Update Logic**:
+   - Use a proper clock signal (e.g., `clk`) and reset logic (e.g., active-low reset `rst_n`) for the sequential block that updates the `current_state`.
+
+2. **Review and Correct State Transition Logic**:
+   - Double-check the transition conditions in the `always` block for state transitions. Make sure each condition properly reflects the state diagram provided.
+
+3. **Correct Output Logic**:
+   - Ensure the outputs (`B3_next`, `S_next`, `S1_next`, `Count_next`, `Wait_next`, `done`, `counting`, `shift_ena`) are correctly derived based on the `next_state` logic. Each output should be asserted only when the state machine is in the correct state.
+
+4. **Implement Proper Reset Logic**:
+   - Ensure that the state machine starts in the correct initial state (`S`) when reset.
+
+### Revised Code Implementation:
+
+To address these issues, let's revise the code implementation:
+
+```verilog
+module TopModule(
+    input d,
+    input done_counting,
+    input ack,
+    input [9:0] state,
+    output B3_next,
+    output S_next,
+    output S1_next,
+    output Count_next,
+    output Wait_next,
+    output done,
+    output counting,
+    output shift_ena
+);
+
+    // Step 2: State Register Declaration
+    reg [9:0] current_state;
+    reg [9:0] next_state;
+
+    // State Encoding (One-Hot)
+    localparam S     = 10'b0000000001;
+    localparam S1    = 10'b0000000010;
+    localparam S11   = 10'b0000000100;
+    localparam S110  = 10'b0000001000;
+    localparam B0    = 10'b0000010000;
+    localparam B1    = 10'b0000100000;
+    localparam B2    = 10'b0001000000;
+    localparam B3    = 10'b0010000000;
+    localparam Count = 10'b0100000000;
+    localparam Wait  = 10'b1000000000;
+    
+    // Step 3: State Transition Logic
+    always @(*) begin
+        case (current_state)
+            S: begin
+                if (d)
+                    next_state = S1;
+                else
+                    next_state = S;
+            end
+            S1: begin
+                if (d)
+                    next_state = S11;
+                else
+                    next_state = S;
+            end
+            S11: begin
+                if (d)
+                    next_state = S11;
+                else
+                    next_state = S110;
+            end
+            S110: begin
+                if (d)
+                    next_state = B0;
+                else
+                    next_state = S;
+            end
+            B0: begin
+                next_state = B1;
+            end
+            B1: begin
+                next_state = B2;
+            end
+            B2: begin
+                next_state = B3;
+            end
+            B3: begin
+                next_state = Count;
+            end
+            Count: begin
+                if (done_counting)
+                    next_state = Wait;
+                else
+                    next_state = Count;
+            end
+            Wait: begin
+                if (ack)
+                    next_state = S;
+                else
+                    next_state = Wait;
+            end
+            default: begin
+                next_state = S; // Default to initial state on reset
+            end
+        endcase
+    end
+
+    // Step 4: Output Logic
+    assign shift_ena = (current_state == B0) || (current_state == B1) || (current_state == B2) || (current_state == B3);
+    assign counting  = (current_state == Count);
+    assign done      = (current_state == Wait);
+
+    // Step 5: Next State Output Signals
+    assign B3_next   = (next_state == B3);
+    assign S_next    = (next_state == S);
+    assign S1_next   = (next_state == S1);
+    assign Count_next = (next_state == Count);
+    assign Wait_next = (next_state == Wait);
+
+    // Step 6: State Update
+    // Assuming 'state' contains clock and reset information, typically you'd use something like `clk` and `rst_n`.
+    always @(posedge state[0] or negedge state[9]) begin
+        if (!state[9])
+            current_state <= S; // Reset state
+        else
+            current_state <= next_state;
+    end
+
+endmodule
+```
+
+**Notes**:
+- Replace `state[0]` and `state[9]` with appropriate clock (`clk`) and reset (`rst_n`) signals.
+- Validate and test the revised code with the testbench to ensure all mismatches are resolved.

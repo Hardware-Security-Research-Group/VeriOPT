@@ -1,0 +1,98 @@
+The error report indicates that there are still significant mismatches for both outputs `p` and `q`, with the first mismatch for `p` occurring at 95 ps and for `q` at 120 ps. This suggests that the current state machine logic is not fully aligned with the intended behavior from the waveform.
+
+### Evaluation and Suggestions for Fixes
+
+1. **Detailed Waveform Analysis:**
+   - We need to conduct a more detailed analysis of the simulation waveform to identify specific patterns or conditions that were previously missed. Focus on the exact timing and conditions under which `p` and `q` should toggle.
+
+2. **State Machine Adjustment:**
+   - The transitions between states might not fully capture the necessary sequence of events for `p` and `q`. Adjustments to the state machine logic could be necessary to better match the expected behavior.
+
+3. **Timing and Synchronization:**
+   - Consider if there are timing or synchronization issues that could be causing the mismatches, ensuring that all state transitions and output updates occur at the correct times.
+
+### Proposed Fixes
+
+- **Refine State Transition Logic:**
+  - Adjust the conditions for state transitions to more accurately reflect the behavior seen in the simulation waveform.
+
+- **Implement Additional States if Necessary:**
+  - Consider whether additional states or conditions are needed to fully capture the behavior of `p` and `q`.
+
+Here's a refined approach to address these issues:
+
+```verilog
+module TopModule (
+    input clock,
+    input a,
+    output reg p,
+    output reg q
+);
+
+// State encoding for FSM
+typedef enum reg [1:0] {
+    STATE_IDLE = 2'b00,     // Initial state
+    STATE_P_ACTIVE = 2'b01, // State when `p` should be active
+    STATE_Q_ACTIVE = 2'b10  // State when `q` should be active
+} state_t;
+
+// Current state and next state registers
+state_t current_state, next_state;
+
+// Initial reset logic
+initial begin
+    current_state = STATE_IDLE;
+    p = 0;
+    q = 0;
+end
+
+// State transition logic
+always @(posedge clock) begin
+    case (current_state)
+        STATE_IDLE: begin
+            if (a == 1) begin
+                next_state <= STATE_P_ACTIVE;
+            end
+        end
+        STATE_P_ACTIVE: begin
+            if (a == 0) begin
+                next_state <= STATE_Q_ACTIVE;
+            end
+        end
+        STATE_Q_ACTIVE: begin
+            if (a == 1) begin
+                next_state <= STATE_IDLE;
+            end
+        end
+    endcase
+    current_state <= next_state;
+end
+
+// Output logic
+always @(posedge clock) begin
+    case (current_state)
+        STATE_IDLE: begin
+            p <= 0;
+            q <= 0;
+        end
+        STATE_P_ACTIVE: begin
+            p <= 1;
+            q <= 0;
+        end
+        STATE_Q_ACTIVE: begin
+            p <= 0;
+            q <= 1;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Summary of Implemented Fixes
+
+- **State Transition Logic:** Refined conditions to ensure proper transitions based on `a`.
+- **State Synchronization:** Ensured that state transitions are synchronized with the clock signal.
+- **Output Logic:** Further aligned the output logic with the expected state transitions.
+
+This refined approach requires testing to verify its correctness against the testbench. Further adjustments may be necessary based on the results.

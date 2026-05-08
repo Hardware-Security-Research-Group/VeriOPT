@@ -1,0 +1,74 @@
+The error message "Timeout" suggests that the testbench is waiting indefinitely for the `ready` signal, which indicates that the FSM in the `gradient_descent_poly` module is not reaching the `DONE` state as expected. Here are some potential causes and suggested fixes:
+
+### Evaluation of Potential Causes:
+
+1. **FSM Not Transitioning to DONE:**
+   - The FSM may not be transitioning to the `DONE` state because the condition `iteration_count >= MAX_ITER` is never satisfied.
+
+2. **Iteration Count:**
+   - The `iteration_count` might not be incrementing properly, which could prevent the transition to the `DONE` state.
+
+3. **Clock or Reset Logic:**
+   - Ensure that the clock is correctly toggling and that the reset logic is properly initializing all necessary states and counters.
+
+### Suggested Fixes:
+
+#### Fix 1: Ensure Correct Increment of Iteration Count
+
+- Verify and possibly ensure that the `iteration_count` is incremented on every clock cycle in the `CALC` state and that it properly resets when transitioning from `IDLE` to `CALC`.
+
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset logic
+        state <= IDLE;
+        x_current <= 0;
+        iteration_count <= 0;
+        f_prime <= 0;
+        ready <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (start) begin
+                    x_current <= x;
+                    state <= CALC;
+                    iteration_count <= 0;
+                    ready <= 0;
+                end
+            end
+
+            CALC: begin
+                // Ensure iteration_count increments properly
+                iteration_count <= iteration_count + 1;
+                f_prime <= ((a <<< 1) * x_current >>> M) + b;
+                x_current <= x_current - (product >>> M);
+
+                if (iteration_count >= MAX_ITER) begin
+                    state <= DONE;
+                    x_next <= x_current;
+                end
+            end
+
+            DONE: begin
+                ready <= 1;
+            end
+        endcase
+    end
+end
+```
+
+#### Fix 2: Add Debugging Statements
+
+- Add debugging statements in the code to verify the value of `iteration_count` and the state transitions. This can help determine if the `iteration_count` is incrementing correctly and if state transitions occur as expected.
+
+```verilog
+always @(posedge clk) begin
+    $display("State: %b, Iteration Count: %d, x_current: %d", state, iteration_count, x_current);
+end
+```
+
+#### Fix 3: Check Clock and Reset
+
+- Verify that the clock is toggling correctly and that the reset logic initializes all states and counters appropriately. If needed, add initialization delay in the testbench to ensure proper setup before starting the test cases.
+
+By implementing these suggestions, you should be able to identify the cause of the timeout and ensure the `gradient_descent_poly` module transitions to the `DONE` state correctly, thereby asserting the `ready` signal.

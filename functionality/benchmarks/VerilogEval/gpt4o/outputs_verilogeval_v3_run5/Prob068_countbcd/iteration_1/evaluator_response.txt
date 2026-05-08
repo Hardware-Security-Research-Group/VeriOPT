@@ -1,0 +1,107 @@
+Based on the testbench results, it appears that there are significant mismatches in both the `ena` and `q` outputs of the `TopModule`. Let’s evaluate potential issues and suggest necessary fixes:
+
+### Potential Issues:
+
+1. **Reset Behavior:**
+   - Ensure the synchronous reset logic correctly initializes all registers to zero. The testbench hint about reset ("Your reset doesn't seem to be working.") implies that there might be a problem with how the reset is being handled.
+
+2. **Enable Signal Logic:**
+   - The enable signals (`ena`) might not be toggling correctly based on the counter's state. This could lead to incorrect incrementing of the higher digits.
+
+3. **BCD Counting Logic:**
+   - The BCD counting logic might not be correctly implemented, leading to incorrect values in the `q` output. Specifically, check if the transitions between digits are appropriately handled when a digit reaches 9.
+
+### Suggested Fixes:
+
+1. **Reset Logic:**
+   - Double-check the reset logic to ensure that all registers (`ones`, `tens`, `hundreds`, `thousands`, and `ena`) are properly reset to zero when `reset` is high.
+
+2. **BCD Counting and Enable Signals:**
+   - Review the logic for incrementing BCD digits. Ensure that when a digit reaches 9, it rolls over to 0 and correctly enables the next higher digit.
+   - Ensure the enable signals (`ena`) are set and reset correctly for each transition and are not stuck at any value after a digit transitions.
+
+3. **Clock Synchronization:**
+   - Ensure that all operations are synchronized with the clock's positive edge, as per the requirements.
+
+### Code Fixes:
+Let's make the necessary corrections in the Verilog code.
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    output reg [2:0] ena,
+    output reg [15:0] q
+);
+
+    // Registers for each BCD digit
+    reg [3:0] ones;
+    reg [3:0] tens;
+    reg [3:0] hundreds;
+    reg [3:0] thousands;
+
+    // Synchronous logic triggered on the positive edge of the clock
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset logic: Set all BCD digits and enable signals to 0
+            ones <= 4'd0;
+            tens <= 4'd0;
+            hundreds <= 4'd0;
+            thousands <= 4'd0;
+            ena <= 3'b000;
+        end else begin
+            // Increment logic for the ones digit
+            if (ones == 4'd9) begin
+                ones <= 4'd0;
+                ena[0] <= 1'b1; // Enable tens digit increment
+            end else begin
+                ones <= ones + 1'b1;
+                ena[0] <= 1'b0;
+            end
+
+            // Increment logic for the tens digit
+            if (ena[0]) begin
+                if (tens == 4'd9) begin
+                    tens <= 4'd0;
+                    ena[1] <= 1'b1; // Enable hundreds digit increment
+                end else begin
+                    tens <= tens + 1'b1;
+                    ena[1] <= 1'b0;
+                end
+            end
+
+            // Increment logic for the hundreds digit
+            if (ena[1]) begin
+                if (hundreds == 4'd9) begin
+                    hundreds <= 4'd0;
+                    ena[2] <= 1'b1; // Enable thousands digit increment
+                end else begin
+                    hundreds <= hundreds + 1'b1;
+                    ena[2] <= 1'b0;
+                end
+            end
+
+            // Increment logic for the thousands digit
+            if (ena[2]) begin
+                if (thousands == 4'd9) begin
+                    thousands <= 4'd0;
+                end else begin
+                    thousands <= thousands + 1'b1;
+                end
+                ena[2] <= 1'b0;
+            end
+        end
+    end
+
+    // Combine BCD digits into a 16-bit output
+    always @* begin
+        q = {thousands, hundreds, tens, ones};
+    end
+
+endmodule
+```
+
+### Key Changes:
+1. **Reset Logic:** Ensure the reset condition correctly initializes all registers to zero.
+2. **Enable Signal Logic:** Ensure enable signals (`ena`) are correctly set after each BCD digit reaches 9.
+3. **Increment Logic:** Ensure BCD digits roll over correctly and increment the next significant digit with enable signals.

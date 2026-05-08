@@ -1,0 +1,64 @@
+The errors are caused by the use of the `current_bit` variable inside a generate block. In Verilog, you cannot use a variable index (`i`) to access a bit of a vector (`mul_b`) inside a generate block.
+
+To fix the issue, you can use a simple conditional statement to check the value of the corresponding bit in the multiplier `mul_b`. Here's an updated version of the code:
+
+```verilog
+// Step 3: Generate partial products
+// Use a generate block to perform multiplication for each bit position of the multiplier mul_b
+wire [2*size-1:0] partial_product [size-1:0];
+genvar i;
+generate
+    for (i = 0; i < size; i++) begin
+        if (mul_b[i] == 1'b1) begin
+            assign partial_product[i] = mul_a_ext << i;
+        end else begin
+            assign partial_product[i] = 'd0;
+        end
+    end
+endgenerate
+```
+
+This updated code uses a simple conditional statement to check the value of the corresponding bit in the multiplier `mul_b` and calculates the partial products accordingly.
+
+Additionally, the code has an issue with the addition of partial products. The current implementation adds all partial products to the `sum` register in the same clock cycle, which will result in incorrect results.
+
+To fix this issue, you can use a separate register to store the intermediate sum and update it in each clock cycle. Here's an updated version of the code:
+
+```verilog
+// Step 4: Add partial products
+reg [2*size-1:0] sum;
+reg [2*size-1:0] temp_sum;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        sum <= 'd0;
+        temp_sum <= 'd0;
+    end else begin
+        temp_sum <= sum;
+        for (int i = 0; i < size; i++) begin
+            if (i == 0) begin
+                temp_sum <= partial_product[i];
+            end else begin
+                temp_sum <= temp_sum + partial_product[i];
+            end
+        end
+        sum <= temp_sum;
+    end
+end
+```
+
+This updated code uses a separate register `temp_sum` to store the intermediate sum and updates it in each clock cycle.
+
+Here is the complete corrected code:
+
+```verilog
+module multi_pipe_4bit #(
+    parameter size = 4
+) (
+    input clk,
+    input rst_n,
+    input [size-1:0] mul_a,
+    input [size-1:0] mul_b,
+    output [2*size-1:0] mul_out
+);
+
+// Step

@@ -1,0 +1,76 @@
+Based on the error report from the simulation, we have a significant number of mismatches for both `p` and `q`, with the first mismatches occurring at 90 ps for `p` and 120 ps for `q`. This indicates that the logic for these outputs is not correctly implemented according to the intended behavior specified by the waveform.
+
+### Evaluation and Suggestions for Fixes
+
+1. **Review the Waveform Logic:**
+   - The waveform shows specific transitions for `p` and `q` based on the input `a` and the `clock`. We need to ensure that our logic correctly captures these transitions.
+
+2. **Modify the Logic for `p`:**
+   - The initial implementation sets `p` based on the input `a` synchronously with `clock`, which seems incorrect as per the waveform. `p` should only change state when there is a specific change in `a` and `clock`.
+
+3. **Modify the Logic for `q`:**
+   - The logic for `q` currently directly follows `p`, but the waveform suggests a more complex dependency. We need to ensure that `q` changes state at the correct moments, based on both `p` and `a`.
+
+### Proposed Fixes
+
+- **Implement Edge Detection:**
+  - Use edge detection on `a` to identify transitions from 0 to 1 and vice versa. This can help in correctly setting `p` and `q`.
+
+- **Correct the Reset Logic:**
+  - Ensure that `p` and `q` are initialized correctly and reset properly at the beginning of the simulation and whenever reset conditions are met.
+
+- **Adjust Logic Conditions:**
+  - Revisit the conditions under which `p` and `q` are set, based on the waveform analysis. Specifically, make sure that `q` is not simply following `p`, but instead, it follows a specific pattern as observed.
+
+Let's implement these changes in the code:
+
+```verilog
+module TopModule (
+    input clock,
+    input a,
+    output reg p,
+    output reg q
+);
+
+// Internal registers for edge detection
+reg a_prev;
+
+// Initial reset logic
+initial begin
+    p = 0;
+    q = 0;
+    a_prev = 0;
+end
+
+// Edge detection for `a`
+always @(posedge clock) begin
+    if (a_prev == 0 && a == 1) begin
+        // Detect rising edge of `a`
+        p <= 1;
+    end else if (a_prev == 1 && a == 0) begin
+        // Detect falling edge of `a`
+        p <= 0;
+    end
+    // Update previous state of `a`
+    a_prev <= a;
+end
+
+// Logic for `q`
+always @(posedge clock) begin
+    if (p == 1 && a == 0) begin
+        // Specific condition observed in waveforms
+        q <= 1;
+    end else if (p == 0) begin
+        q <= 0;
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Edge Detection Logic:** We added logic to detect rising and falling edges of `a` to control the transitions of `p`.
+- **Logic for `q`:** Adjusted `q` to change state based on specific conditions involving both `p` and `a`.
+
+This revised implementation should better align with the waveform behaviors. Test again to ensure these changes resolve the mismatches.

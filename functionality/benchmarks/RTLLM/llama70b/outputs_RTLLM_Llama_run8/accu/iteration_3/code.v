@@ -1,0 +1,57 @@
+module accu (
+    input clk,
+    input rst_n,
+    input [7:0] data_in,
+    input valid_in,
+    output valid_out,
+    output [9:0] data_out
+);
+
+// Declare internal signals
+reg [9:0] accum_sum; // Initialize accum_sum to 0
+reg [1:0] counter; // Initialize counter to 0
+reg valid_out_reg; // Register to store the value of valid_out
+
+always @(posedge clk or negedge rst_n) begin
+    // Implement the reset logic
+    if (!rst_n) begin
+        accum_sum <= 10'd0; // Reset accum_sum to 0
+        counter <= 2'd0; // Reset counter to 0
+        valid_out_reg <= 1'b0; // Reset valid_out_reg to 0
+    end else begin
+        // Fix: Accumulate the input data and increment the counter when valid_in is 1
+        if (valid_in && counter < 2'd4) begin
+            // Accumulate the input data
+            accum_sum <= accum_sum + data_in; 
+            // Increment the counter
+            counter <= counter + 1'b1; 
+        end
+        
+        // Output the accumulated sum and set valid_out to 1 when the counter reaches 4
+        if (counter == 2'd4) begin
+            // Set valid_out_reg to 1
+            valid_out_reg <= 1'b1; 
+        end else begin
+            // Set valid_out_reg to 0
+            valid_out_reg <= 1'b0; 
+        end
+        
+        // Reset the counter and accum_sum when valid_out is 1
+        if (valid_out_reg) begin
+            // Reset the counter
+            counter <= 2'd0; 
+            // Reset the accum_sum
+            accum_sum <= 10'd0; 
+            // Reset valid_out_reg to 0
+            valid_out_reg <= 1'b0; 
+        end
+    end
+end
+
+// Fix: Assign the accumulated sum to data_out only when valid_out_reg is 1
+assign data_out = (valid_out_reg) ? accum_sum : 10'd0;
+
+// Assign valid_out_reg to valid_out
+assign valid_out = valid_out_reg;
+
+endmodule

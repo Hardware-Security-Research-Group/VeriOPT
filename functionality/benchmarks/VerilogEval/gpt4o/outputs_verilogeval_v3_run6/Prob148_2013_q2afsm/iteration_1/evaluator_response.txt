@@ -1,0 +1,107 @@
+Based on the output provided from the testbench, there are two main issues in the implementation of the FSM that need to be addressed:
+
+### Issues Identified:
+
+1. **Reset Signal:**
+   - The hint indicates that the reset signal should be synchronous, but the current implementation uses an asynchronous reset in the state flip-flops. This means the reset logic should only reset the state on a clock edge when the reset is active.
+
+2. **State Output Mismatches:**
+   - There are significant mismatches in the output `g` as compared to the reference module. This suggests that there might be issues in the state transition logic or output logic which are causing incorrect grant signals.
+
+### Suggested Fixes:
+
+#### 1. **Synchronous Reset:**
+   - Modify the always block for state flip-flops to implement a synchronous reset. This means the reset condition should be checked inside the clock edge block, not in the sensitivity list.
+
+#### 2. **Review State Transition Logic:**
+   - Double-check the state transition conditions to ensure they align precisely with the state diagram provided. Specifically, ensure that the priority order (0 > 1 > 2) is correctly implemented and that transitions to states B, C, and D follow the exact conditions given.
+
+#### 3. **Review Output Logic:**
+   - Ensure that the output logic correctly reflects the current state. Double-check that the outputs are being set correctly for each state, particularly focusing on when multiple requests are present.
+
+### Revised Code:
+
+Here is the revised code implementing the synchronous reset and ensuring proper state transitions:
+
+```verilog
+module TopModule (
+    input clk,
+    input resetn,
+    input [2:0] r,
+    output reg [2:0] g
+);
+
+    // Define Parameters for States
+    parameter A = 2'b00;
+    parameter B = 2'b01;
+    parameter C = 2'b10;
+    parameter D = 2'b11;
+
+    // Declare Registers for State
+    reg [1:0] current_state, next_state;
+
+    // State Transition Logic (State Table)
+    always @(*) begin
+        case (current_state)
+            A: begin
+                if (r[0])
+                    next_state = B; // Transition to B if r[0] is 1
+                else if (r[1])
+                    next_state = C; // Transition to C if r[1] is 1 and r[0] is 0
+                else if (r[2])
+                    next_state = D; // Transition to D if r[2] is 1 and r[0], r[1] are 0
+                else
+                    next_state = A; // Remain in A if none of the above
+            end
+
+            B: begin
+                if (r[0])
+                    next_state = B; // Remain in B if r[0] is 1
+                else
+                    next_state = A; // Transition to A if r[0] is 0
+            end
+
+            C: begin
+                if (r[1])
+                    next_state = C; // Remain in C if r[1] is 1
+                else
+                    next_state = A; // Transition to A if r[1] is 0
+            end
+
+            D: begin
+                next_state = A; // Transition to A (no grant associated with D)
+            end
+
+            default: next_state = A; // Default state
+        endcase
+    end
+
+    // State Flip-Flops with Synchronous Reset
+    always @(posedge clk) begin
+        if (!resetn)
+            current_state <= A; // Reset to state A
+        else
+            current_state <= next_state; // Update state
+    end
+
+    // Output Logic
+    always @(*) begin
+        // Default all grants to 0
+        g = 3'b000;
+        case (current_state)
+            B: g[0] = 1; // Set g0 in state B
+            C: g[1] = 1; // Set g1 in state C
+            // No action needed for states A and D as defaults are already set
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Synchronous Reset:** The state flip-flop block now only checks the reset condition inside the clock edge block, ensuring it is synchronous.
+- **State Transition Logic:** Reviewed and ensured that it adheres strictly to the state diagram, with correct priority handling.
+- **Output Logic:** Ensured that outputs are set based on the correct state, preventing mismatches. 
+
+After implementing these changes, the FSM should match the expected behavior as per the provided state diagram.

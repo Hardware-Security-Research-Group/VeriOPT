@@ -1,0 +1,77 @@
+Based on the simulation output, it appears that there are still mismatches between the output of the `TopModule` and the `RefModule` for the `walk_left` and `walk_right` signals.
+
+The error message indicates that the first mismatch occurred at time 190, and there are a total of 75 mismatches out of 443 samples.
+
+To fix these errors, we need to investigate the logic of the `TopModule` and compare it to the `RefModule` to identify the source of the mismatches.
+
+Upon reviewing the code, I notice that the `TopModule` uses a simple state machine to control the `walk_left` and `walk_right` signals. However, the logic for transitioning between states may not be correct.
+
+One potential issue is that the `TopModule` does not properly handle the case where the Lemming is digging and the `ground` signal becomes low. In this case, the Lemming should start falling, but the current implementation may not do this correctly.
+
+To fix this issue, we need to modify the logic of the `TopModule` to properly handle the case where the Lemming is digging and the `ground` signal becomes low.
+
+Here is an updated version of the code that includes this fix:
+```verilog
+// Step 6: Implement the digging logic
+// Step 7: Implement the falling logic
+always @(*) begin
+    next_state = current_state; // Fix: Initialize next_state to current_state
+
+    case (current_state)
+        WALK_LEFT: begin
+            // Step 2: Determine the state transitions
+            if (~ground) begin
+                next_state = FALLING;
+            end else if (dig) begin
+                next_state = DIGGING;
+            end else if (bump_left && bump_right) begin
+                // Fix: Switch direction if both bump_left and bump_right are high
+                next_state = WALK_RIGHT;
+            end else if (bump_left) begin
+                next_state = WALK_RIGHT;
+            end else if (bump_right) begin
+                next_state = WALK_LEFT;
+            end
+        end
+        WALK_RIGHT: begin
+            // Step 2: Determine the state transitions
+            if (~ground) begin
+                next_state = FALLING;
+            end else if (dig) begin
+                next_state = DIGGING;
+            end else if (bump_left && bump_right) begin
+                // Fix: Switch direction if both bump_left and bump_right are high
+                next_state = WALK_LEFT;
+            end else if (bump_left) begin
+                next_state = WALK_LEFT;
+            end else if (bump_right) begin
+                next_state = WALK_RIGHT;
+            end
+        end
+        FALLING: begin
+            // Step 2: Determine the state transitions
+            if (ground) begin
+                if (current_state == WALK_LEFT) begin
+                    next_state = WALK_LEFT;
+                end else begin
+                    next_state = WALK_RIGHT;
+                end
+            end
+        end
+        DIGGING: begin
+            // Step 2: Determine the state transitions
+            if (~ground) begin
+                next_state = FALLING; // Fix: Start falling if ground becomes low
+            end else if (dig) begin
+                // Fix: Continue digging if dig signal is high
+                next_state = DIGGING;
+            end else begin
+                next_state = WALK_LEFT; // or WALK_RIGHT, depending on the direction
+            end
+        end
+    endcase
+end
+```
+With this updated logic, the `TopModule` should now properly handle the case where the Lemming is digging and the `ground` signal becomes low, and the mismatches between the `TopModule` and `RefModule` should be resolved.
+
+Additionally, we should also add comments to the code to indicate which fixes have been implemented, and where. This will help to improve the readability and maintainability of the code.

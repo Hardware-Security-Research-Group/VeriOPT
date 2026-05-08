@@ -1,0 +1,103 @@
+The simulation output indicates that there are still 110 mismatches out of 400 samples. This suggests that there might be a persistent issue with how the `done` signal is being asserted or how the state transitions are being handled. Let's evaluate the potential issues and suggest further fixes:
+
+### Evaluation of Possible Issues:
+
+1. **State Transition Logic:**
+   - The state machine may not be correctly handling transitions between states, particularly the transition from `BYTE_3` to `IDLE`, which should assert `done`.
+
+2. **Cycle-Exact Assertion of `done`:**
+   - The `done` signal may not be asserted or de-asserted in the exact cycle needed. It should be asserted only for one cycle immediately after the `BYTE_3` state.
+
+3. **Handling of `in[3]`:**
+   - Ensure that the FSM is correctly handling the `in[3]` bit to initiate the state transition from `IDLE`.
+
+4. **Reset Behavior:**
+   - Ensure that the reset logic is correctly resetting all necessary signals.
+
+### Suggested Fixes:
+
+1. **Ensure Correct Execution of State Transitions:**
+   - Re-evaluate the conditions under which the FSM transitions between states to ensure alignment with the protocol.
+
+2. **Verify Logic for `done` Signal:**
+   - Adjust the logic for `done` to ensure it is asserted for exactly one clock cycle in response to the completion of the third byte.
+
+3. **Improve Handling of `in[3]`:**
+   - Verify that the `in[3]` condition correctly initiates the FSM when the first byte of a message is detected.
+
+### Implementation of Fixes:
+
+Let's refine the logic to address these potential issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+    // State Declaration
+    typedef enum logic [1:0] {
+        IDLE = 2'b00,   // Waiting for the first byte with in[3]=1
+        BYTE_1 = 2'b01, // First byte detected
+        BYTE_2 = 2'b10, // Second byte detected
+        BYTE_3 = 2'b11  // Third byte detected, message complete
+    } state_t;
+
+    // Register Declaration
+    state_t state;
+    reg assert_done; // Intermediate signal to control done assertion
+
+    // State Transition Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset condition: Set state to IDLE and clear signals
+            state <= IDLE;
+            done <= 1'b0;
+            assert_done <= 1'b0;
+        end else begin
+            // State Transitions
+            case (state)
+                IDLE: begin
+                    // Wait for the first byte with in[3]=1
+                    if (in[3] == 1'b1) begin
+                        state <= BYTE_1;
+                    end
+                end
+                BYTE_1: begin
+                    // Transition to BYTE_2 unconditionally
+                    state <= BYTE_2;
+                end
+                BYTE_2: begin
+                    // Transition to BYTE_3 unconditionally
+                    state <= BYTE_3;
+                end
+                BYTE_3: begin
+                    // Signal done for one cycle and return to IDLE
+                    assert_done <= 1'b1;
+                    state <= IDLE;
+                end
+            endcase
+        end
+    end
+
+    // Output Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Ensure done is reset when reset signal is high
+            done <= 1'b0;
+        end else begin
+            // Ensure done is asserted based on assert_done, then immediately clear it
+            done <= assert_done;
+            assert_done <= 1'b0; // Clear assert_done for the next cycle
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- Ensure `assert_done` is correctly used to manage the `done` signal, asserting it for one cycle immediately after `BYTE_3`.
+- Double-check state transitions and reset conditions to ensure they align with the expected behavior.
+- Revalidate against the testbench to ensure these changes resolve the mismatches.

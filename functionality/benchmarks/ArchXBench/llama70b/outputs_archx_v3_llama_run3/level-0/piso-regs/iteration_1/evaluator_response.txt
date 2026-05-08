@@ -1,0 +1,44 @@
+After analyzing the errors, it seems that the issue lies in the way the reset and load signals are handled in the `piso_8bit` module.
+
+The problem is that when the `rst` signal is high, the `reg_data` register is reset to zero, but when the `rst` signal goes low, the `reg_data` register is not initialized with the loaded value. This causes the `reg_data` register to have an unknown value (`x`) when the `load` signal is low, resulting in the serial output being `x` as well.
+
+To fix this issue, we need to modify the `piso_8bit` module to initialize the `reg_data` register with the loaded value when the `rst` signal goes low.
+
+Here's the modified code:
+
+```verilog
+module piso_8bit(
+    input clk,
+    input rst,
+    input load,
+    input [7:0] pin,
+    output sout
+);
+
+// Step 2: Define the internal registers and wires
+reg [7:0] reg_data; // Register to store the parallel input data
+
+// Step 3: Implement the parallel load logic
+always @(posedge clk) begin
+    // Step 3: Check if the rst signal is active high
+    if (rst) begin
+        // Clear the reg_data register to zero
+        reg_data <= 8'd0;
+    end else if (load) begin
+        // Load the parallel input data into the reg_data register
+        reg_data <= pin;
+    end else begin
+        // Shift the data in the reg_data register one bit to the right
+        reg_data <= {reg_data[6:0], 1'b0};
+    end
+end
+
+// Step 6: Assign the serial output
+assign sout = reg_data[7]; // Assign the MSB of reg_data to the sout output
+
+endmodule
+```
+
+In this modified code, when the `rst` signal is low and the `load` signal is high, the `reg_data` register is loaded with the parallel input data. When the `rst` signal is low and the `load` signal is low, the `reg_data` register is shifted one bit to the right.
+
+With this modification, the `piso_8bit` module should now correctly implement the parallel-in serial-out shift register functionality.

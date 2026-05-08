@@ -1,0 +1,74 @@
+The errors are caused by the lines of code where the coefficients are loaded into the DUT. The issue is that the code is trying to assign a value to `dut.coeffs[j]`, which is not a valid way to assign values to a module's internal signals.
+
+To fix this, we need to create a separate input port for the coefficients and then assign the coefficients to this port. Here's the modified code:
+
+```verilog
+// In the fp_highpass_fir module
+input [31:0] coeffs_in [0:TAP_CNT-1];
+
+// In the testbench
+reg [31:0] coeffs_in_tb [0:TAP_CNT-1];
+
+// Instantiate DUT
+fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .coeffs_in (coeffs_in_tb),
+    .valid_out (valid_out),
+    .data_out  (data_out)
+);
+
+// Load taps into DUT
+for (j = 0; j < TAP_CNT; j = j + 1)
+  coeffs_in_tb[j] = coeffs[j];
+```
+
+However, since we are trying to load the coefficients into the DUT's internal signals, we need to create a separate mechanism to load these coefficients. One way to do this is to create a separate input port for the coefficients and a load signal. When the load signal is high, the coefficients are loaded into the DUT's internal signals.
+
+Here's the modified code:
+
+```verilog
+// In the fp_highpass_fir module
+input [31:0] coeffs_in [0:TAP_CNT-1];
+input        load_coeffs;
+
+// Load coefficients into internal signals
+always @(posedge clk) begin
+    if (load_coeffs) begin
+        for (int i = 0; i < TAP_CNT; i++) begin
+            coeffs[i] <= coeffs_in[i];
+        end
+    end
+end
+
+// In the testbench
+reg [31:0] coeffs_in_tb [0:TAP_CNT-1];
+reg        load_coeffs_tb;
+
+// Instantiate DUT
+fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .coeffs_in (coeffs_in_tb),
+    .load_coeffs (load_coeffs_tb),
+    .valid_out (valid_out),
+    .data_out  (data_out)
+);
+
+// Load taps into DUT
+load_coeffs_tb = 1;
+for (j = 0; j < TAP_CNT; j = j + 1)
+  coeffs_in_tb[j] = coeffs[j];
+#10;
+load_coeffs_tb = 0;
+```
+
+This way, we can load the coefficients into the DUT's internal signals when the `load_coeffs` signal is high.

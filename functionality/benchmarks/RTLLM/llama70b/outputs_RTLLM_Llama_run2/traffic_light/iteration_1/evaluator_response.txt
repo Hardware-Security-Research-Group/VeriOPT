@@ -1,0 +1,99 @@
+The error message indicates that the testbench failed at time 930ns. The expected output was not achieved. The testbench checks the following conditions:
+
+1. At time 40ns, the clock should be 7, and the lights should be red (red=1, yellow=0, green=0). This condition is met.
+
+2. At time 140ns, the clock should be 253, and the lights should be green (red=0, yellow=0, green=1). This condition is met.
+
+3. At time 740ns, the clock should be 193, and the lights should be yellow (red=0, yellow=1, green=0). However, the actual output is red=0, yellow=0, green=1, which is incorrect.
+
+4. At time 890ns, the clock should be 178, and the lights should still be yellow (red=0, yellow=1, green=0). However, the actual output is red=0, yellow=0, green=1, which is incorrect.
+
+5. At time 920ns, the clock should be 175, and the lights should still be yellow (red=0, yellow=1, green=0). However, the actual output is red=0, yellow=0, green=1, which is incorrect.
+
+6. At time 930ns, the pass_request signal is set to 1, and the clock should be 10, and the lights should be green (red=0, yellow=0, green=1). This condition is met.
+
+The issue seems to be with the state transition logic. The traffic light is not transitioning from green to yellow correctly.
+
+To fix this issue, we need to modify the state transition logic in the traffic_light module. We need to add a condition to check if the counter has reached 60 (the duration of the green light) and transition to the yellow state if it has.
+
+Here is the corrected code:
+
+```verilog
+// State transition logic
+always @(posedge clk or negedge rst_n) begin
+    // Reset condition
+    if (!rst_n) begin
+        current_state <= idle;
+        previous_red <= 1'b0;
+        previous_yellow <= 1'b0;
+        previous_green <= 1'b0;
+    end else begin
+        // State transition logic
+        case (current_state)
+            idle: begin
+                // Idle state
+                previous_red <= 1'b0;
+                previous_yellow <= 1'b0;
+                previous_green <= 1'b0;
+                current_state <= s1_red;
+            end
+            s1_red: begin
+                // Red state
+                previous_red <= 1'b1;
+                previous_yellow <= 1'b0;
+                previous_green <= 1'b0;
+                if (counter == 10) begin
+                    current_state <= s3_green;
+                end else begin
+                    current_state <= s1_red;
+                end
+            end
+            s2_yellow: begin
+                // Yellow state
+                previous_red <= 1'b0;
+                previous_yellow <= 1'b1;
+                previous_green <= 1'b0;
+                if (counter == 5) begin
+                    current_state <= s1_red;
+                end else begin
+                    current_state <= s2_yellow;
+                end
+            end
+            s3_green: begin
+                // Green state
+                previous_red <= 1'b0;
+                previous_yellow <= 1'b0;
+                previous_green <= 1'b1;
+                if (counter == 60) begin
+                    current_state <= s2_yellow;
+                end else if (pass_request && counter > 10) begin
+                    current_state <= s2_yellow;
+                end else begin
+                    current_state <= s3_green;
+                end
+            end
+        endcase
+    end
+end
+
+// Counting logic
+always @(posedge clk or negedge rst_n) begin
+    // Reset condition
+    if (!rst_n) begin
+        counter <= 10;
+    end else if (pass_request && previous_green && counter > 10) begin
+        // Pedestrian button press
+        counter <= 10;
+    end else if (current_state == s1_red) begin
+        counter <= (counter == 10) ? 0 : counter + 1;
+    end else if (current_state == s3_green) begin
+        counter <= (counter == 60) ? 0 : counter + 1;
+    end else if (current_state == s2_yellow) begin
+        counter <= (counter == 5) ? 0 : counter + 1;
+    end else begin
+        counter <= counter;
+    end
+end
+```
+
+With these changes, the traffic light should now transition correctly from green to yellow, and the testbench should pass.

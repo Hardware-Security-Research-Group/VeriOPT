@@ -1,0 +1,131 @@
+The simulation output indicates that there are mismatches in both the `out_byte` and `done` signals, with the first mismatch occurring at time 110 ps. The total number of mismatched samples is 58 out of 905 samples. Let's evaluate the possible causes of these errors and suggest fixes.
+
+### Analysis of Possible Errors
+
+1. **State Transition Timing:**
+   - The FSM might not be transitioning correctly between states, particularly when handling the start, data, and stop bits. This could lead to incorrect output in `out_byte` or incorrect assertion of `done`.
+
+2. **Data Byte Construction:**
+   - The handling of incoming bits in the `DATA` state might not be correct, possibly leading to incorrect bit shifting in `data_byte`.
+
+3. **Stop Bit Verification:**
+   - The verification of the stop bit in the `STOP` state might not be robust enough, leading to incorrect transitions to the `IDLE` state.
+
+4. **Reset Signal Handling:**
+   - Ensure the reset logic correctly initializes all registers, especially during the asynchronous reset operation.
+
+### Suggested Fixes
+
+1. **State Transition Logic:**
+   - Verify the conditions for state transitions, especially from `DATA` to `STOP` and `STOP` to `IDLE`. Ensure the transitions only occur under the correct conditions.
+
+2. **Data Byte Handling:**
+   - Ensure that the `data_byte` register correctly captures the incoming bits in the `DATA` state. This might involve fixing the bit shifting logic.
+
+3. **Stop Bit Verification:**
+   - Ensure that the stop bit is correctly verified before transitioning to the `IDLE` state. The FSM should not transition if the stop bit is not as expected (`in == 1`).
+
+4. **Reset Signal Handling:**
+   - Double-check the reset logic to ensure all relevant registers are properly initialized when `reset` is asserted.
+
+### Implementation of Fixes
+
+Let's modify the code to address these potential issues:
+
+```verilog
+module TopModule(
+    input clk,
+    input in,
+    input reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+    // State definitions
+    parameter IDLE = 3'b000;
+    parameter START = 3'b001;
+    parameter DATA = 3'b010;
+    parameter STOP = 3'b011;
+    parameter ERROR = 3'b100;
+
+    // Registers for FSM and data handling
+    reg [2:0] state, next_state;
+    reg [2:0] data_count;
+    reg [7:0] data_byte;
+
+    // State Transition Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset Condition
+            state <= IDLE;
+            done <= 0;
+            data_byte <= 8'b0;
+            data_count <= 3'b0;
+        end else begin
+            // State transition
+            state <= next_state;
+        end
+    end
+
+    // Define state transitions and data handling
+    always @(*) begin
+        // Default assignments
+        next_state = state;
+        done = 0;
+
+        case (state)
+            IDLE: begin
+                // IDLE State: Wait for start bit
+                if (in == 0) begin
+                    next_state = START;
+                end
+            end
+
+            START: begin
+                // START State: Confirm start bit
+                if (in == 0) begin
+                    next_state = DATA;
+                    data_count = 0;
+                end else begin
+                    next_state = ERROR;
+                end
+            end
+
+            DATA: begin
+                // DATA State: Shift in data bits
+                data_byte[data_count] = in;
+                if (data_count == 3'b111) begin
+                    next_state = STOP;
+                end else begin
+                    data_count = data_count + 1;
+                end
+            end
+
+            STOP: begin
+                // STOP State: Verify stop bit
+                if (in == 1) begin
+                    done = 1;
+                    out_byte = data_byte; // Ensure out_byte is updated here
+                    next_state = IDLE;
+                end else begin
+                    next_state = ERROR;
+                end
+            end
+
+            ERROR: begin
+                // ERROR State: Wait for idle line
+                if (in == 1) begin
+                    next_state = IDLE;
+                end
+            end
+        endcase
+    end
+endmodule
+```
+
+### Explanation of Fixes
+- **Data Byte Update:** Moved the `out_byte` assignment inside the `STOP` state to ensure it updates immediately upon receiving a valid byte.
+- **State Transitions:** Double-checked the transitions, especially ensuring the `STOP` state only transitions to `IDLE` when a valid stop bit is detected.
+- **Error Handling:** Ensured that the FSM transitions to `ERROR` when unexpected conditions are met, such as an incorrect stop bit.
+
+These changes should help address the identified errors and improve the matching of the `TopModule` outputs with the reference outputs in the testbench.

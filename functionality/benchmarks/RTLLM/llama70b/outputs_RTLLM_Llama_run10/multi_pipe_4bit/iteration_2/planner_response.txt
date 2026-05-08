@@ -1,0 +1,89 @@
+To implement the 4-bit unsigned number pipeline multiplier, we can follow these steps:
+
+**Step 1: Module Declaration**
+
+* Declare the module `multi_pipe_4bit` with the specified input and output ports.
+* Define the parameter `size` and set its value to 4.
+
+**Step 2: Input Signal Extension**
+
+* Extend the input signals `mul_a` and `mul_b` by adding "size" number of zero bits at the most significant bit positions.
+
+**Step 3: Partial Product Generation**
+
+* Use a generate block to perform multiplication for each bit position of the multiplier (`mul_b`) and generate the partial products.
+* For each bit position `i` from 0 to `size-1`, calculate the partial product as follows:
+	+ If the corresponding bit in the multiplier is 1, left-shift the multiplicand by `i` positions.
+	+ If the corresponding bit in the multiplier is 0, set the partial product to 0 ('d0).
+
+**Step 4: Add of Partial Products**
+
+* Use registers to store the intermediate sum values.
+* On the positive edge of the clock signal (`clk`) or the falling edge of the reset signal (`rst_n`), perform add operations.
+* If the reset signal (`rst_n`) is low, indicating a reset condition, set the registers to 0.
+* If the reset signal (`rst_n`) is high, update the registers with the sum of the corresponding partial products.
+
+**Step 5: Final Product Calculation**
+
+* On the positive edge of the clock signal (`clk`) or the falling edge of the reset signal (`rst_n`), calculate the final product.
+* If the reset signal (`rst_n`) is low, indicating a reset condition, set the product output (`mul_out`) to 0.
+* If the reset signal (`rst_n`) is high, update the product output (`mul_out`) with the sum of registers.
+
+Here is the Verilog code that implements these steps:
+```verilog
+module multi_pipe_4bit #(
+    parameter size = 4
+)(
+    input clk,
+    input rst_n,
+    input [size-1:0] mul_a,
+    input [size-1:0] mul_b,
+    output [2*size-1:0] mul_out
+);
+
+// Input signal extension
+wire [2*size-1:0] mul_a_ext;
+wire [2*size-1:0] mul_b_ext;
+assign mul_a_ext = { {size{1'b0}}, mul_a };
+assign mul_b_ext = { {size{1'b0}}, mul_b };
+
+// Partial product generation
+wire [2*size-1:0] partial_product [size];
+genvar i;
+generate
+    for (i = 0; i < size; i++) begin
+        if (mul_b_ext[i]) begin
+            assign partial_product[i] = mul_a_ext << i;
+        end else begin
+            assign partial_product[i] = 'd0;
+        end
+    end
+endgenerate
+
+// Add of partial products
+reg [2*size-1:0] sum [size-1:0];
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        for (int i = 0; i < size; i++) begin
+            sum[i] <= 'd0;
+        end
+    end else begin
+        sum[0] <= partial_product[0];
+        for (int i = 1; i < size; i++) begin
+            sum[i] <= sum[i-1] + partial_product[i];
+        end
+    end
+end
+
+// Final product calculation
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        mul_out <= 'd0;
+    end else begin
+        mul_out <= sum[size-1];
+    end
+end
+
+endmodule
+```
+Note that this implementation uses a generate block to perform the multiplication and addition operations, which allows for a scalable and efficient design. The `partial_product` array stores the intermediate results of the multiplication, and the `sum` array stores the intermediate results of the addition. The final product is calculated by summing the elements of the `sum` array.

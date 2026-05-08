@@ -1,0 +1,100 @@
+Based on the error log, it appears that the output `z` has a significant number of mismatches compared to the reference model, indicating that the implementation of the serial 2's complement operation is incorrect. Let's evaluate the potential issues and propose fixes. 
+
+### Potential Issues
+
+1. **Carry Handling:**
+   - The handling of the `carry` bit in the 2's complement operation is not accurate. In a 2's complement system, the carry should be set to `1` when the first `1` is encountered, and then maintained throughout the rest of the operation.
+
+2. **State Machine Logic:**
+   - The state machine logic might not be correctly transitioning between states, especially in how it handles the `COMPLEMENT` state and transitions back to `IDLE`.
+
+3. **Output Logic:**
+   - The logic for setting the output `z` should be more precise, ensuring it reflects the correct bit of the 2's complement operation.
+
+### Suggested Fixes
+
+1. **Fix Carry Logic:**
+   - Ensure that the `carry` is correctly initialized and updated only once when the first `1` in the input is encountered.
+
+2. **Revise State Machine:**
+   - Ensure that state transitions are correctly implemented, particularly in the `COMPLEMENT` state, to handle continuous input correctly.
+
+3. **Correct Output Calculation:**
+   - Adjust the output calculation to ensure `z` reflects the 2's complement of the input `x` accurately.
+
+Here's a revised version of the code with these fixes:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input x,
+    output reg z
+);
+
+// Define state parameters for the Moore state machine
+parameter IDLE = 2'b00, COMPLEMENT = 2'b01;
+
+// Register Declarations
+reg [1:0] state, next_state; // Current and next state registers
+reg carry; // Carry bit for the 2's complement operation
+
+// State Transition Logic
+always @(posedge clk or negedge areset) begin
+    if (!areset)
+        state <= IDLE; // On reset, move to IDLE state
+    else
+        state <= next_state; // Otherwise, update state to next_state
+end
+
+// Next State Logic
+always @(*) begin
+    case (state)
+        IDLE: begin
+            if (x) 
+                next_state = COMPLEMENT; // If input x is high, start complementing
+            else
+                next_state = IDLE; // Stay in IDLE if x is low
+        end
+
+        COMPLEMENT: begin
+            if (!x && carry)
+                next_state = IDLE; // Go back to IDLE after processing a complete cycle
+            else
+                next_state = COMPLEMENT; // Stay in COMPLEMENT state
+        end
+
+        default: next_state = IDLE; // Default to IDLE state
+    endcase
+end
+
+// Output Logic and Carry Calculation
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        z <= 0; // Reset output z
+        carry <= 1; // Initialize carry to 1 for 2's complement
+    end else begin
+        case (state)
+            COMPLEMENT: begin
+                if (x) begin
+                    z <= ~x + carry; // Calculate 2's complement bit
+                    carry <= 0; // Set carry to 0 for subsequent bits after the first '1'
+                end else begin
+                    z <= ~x + carry; // For subsequent zeros
+                end
+            end
+            default: z <= 0; // Output default to 0 in other states
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Key Changes
+
+- **Carry Logic:** `carry` is now properly initialized and set to `0` after the first `1` is complemented.
+- **State Machine:** The state machine logic now ensures the transition back to `IDLE` is controlled by both the `carry` and input `x`.
+- **Output Logic:** The calculation of `z` takes into account the correct handling of subsequent bits following the first `1`.
+
+These changes should help align the module with the expected behavior of the 2's complement operation. Make sure to retest the updated code with the testbench to verify correctness.

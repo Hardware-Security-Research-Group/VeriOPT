@@ -1,0 +1,94 @@
+Based on the testbench output, it seems that there are mismatches in the output `z` signal of the `TopModule` compared to the reference module. Let's analyze the potential causes and suggest fixes.
+
+### Potential Issues and Fixes:
+
+1. **Asynchronous Reset Logic**:
+   - The testbench indicates there might be issues with reset behavior. Ensure that the reset logic properly initializes the FSM to the `IDLE` state and sets `z` to 0 when `aresetn` is not asserted.
+
+2. **State Transitions and Output Logic**:
+   - The FSM must correctly handle overlapping sequences. Ensure that the transition logic from `S10` to `S1` asserts `z` for exactly one cycle. Misalignment here can cause mismatches.
+   - Verify that the state transitions occur correctly for all input patterns, especially around the sequence "101".
+
+3. **FSM Implementation**:
+   - Ensure that all state transitions and output assertions are correctly implemented without glitches or race conditions.
+
+### Suggested Code Fixes:
+
+1. **Ensure Proper Reset Behavior**:
+   - Verify that the reset logic properly initializes both state and output registers.
+
+2. **Refine State Transition Logic**:
+   - Check the conditions under which `z` is asserted. Ensure `z` is only high for one clock cycle after detecting "101".
+
+3. **Correct Overlapping Sequence Handling**:
+   - Ensure the FSM transitions correctly from `S10` to `S1` and correctly asserts `z` for a single clock cycle.
+
+4. **Update FSM State Transition and Output Logic**:
+   - Review the `always` block for state transitions and output logic to ensure it matches the intended FSM design.
+
+Let's revise the code with these considerations:
+
+```verilog
+module TopModule (
+    input clk,        // Clock signal
+    input aresetn,    // Asynchronous reset, active low
+    input x,          // Input signal to detect sequence
+    output reg z      // Output signal, asserted when "101" is detected
+);
+
+// Step 1: Define Parameters and States
+parameter IDLE = 2'b00, S1 = 2'b01, S10 = 2'b10;
+
+// Step 2: Declare Registers and Wires
+reg [1:0] current_state, next_state; // State registers for FSM
+
+// Step 3: Asynchronous Reset Logic
+always @(negedge aresetn or posedge clk) begin
+    if (!aresetn) begin
+        current_state <= IDLE; // Reset state to IDLE
+        z <= 0;                // Reset output to 0
+    end else begin
+        current_state <= next_state; // Update current state to next state
+    end
+end
+
+// Step 4 & 5: Combinational Logic for Next State and Output
+always @(*) begin
+    // Default values
+    next_state = current_state;
+    z = 0;
+
+    case (current_state)
+        IDLE: begin
+            if (x) begin
+                next_state = S1; // Transition to S1 if x is 1
+            end else begin
+                next_state = IDLE; // Remain in IDLE if x is 0
+            end
+        end
+        S1: begin
+            if (!x) begin
+                next_state = S10; // Transition to S10 if x is 0
+            end else begin
+                next_state = S1; // Remain in S1 if x is 1
+            end
+        end
+        S10: begin
+            if (x) begin
+                next_state = S1; // Transition to S1 if x is 1
+                z = 1;           // Assert z to indicate "101" detected
+            end else begin
+                next_state = IDLE; // Return to IDLE if x is 0
+            end
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Key Changes:
+- Adjusted the transition from `S10` to ensure `z` is only asserted when transitioning back to `S1` after detecting "101".
+- Ensured transitions return to `IDLE` from `S10` when `x` is 0, which may help align the logic with the intended behavior.
+
+After making these changes, test the code again with the testbench to ensure the mismatches are resolved.

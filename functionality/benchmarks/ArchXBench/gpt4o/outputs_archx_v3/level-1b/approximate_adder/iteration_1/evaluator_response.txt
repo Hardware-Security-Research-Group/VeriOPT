@@ -1,0 +1,124 @@
+The error message indicates that the approximate sum is 'X' (unknown) for all test cases. This suggests that the `approx_sum` output of the `approx_loa` module is not being driven by any value, resulting in an 'X' (unknown) value.
+
+After reviewing the code, I notice that the `approx_loa` module is not correctly handling the case when the input values are large. The `rippel_carry_adder` module is not correctly handling the carry from the lower bits to the upper bits.
+
+To fix this issue, we need to modify the `approx_loa` module to correctly handle the carry from the lower bits to the upper bits.
+
+Here is the modified `approx_loa` module:
+
+```verilog
+module approx_loa #(
+    parameter WIDTH = 16,
+    parameter APPROX_WIDTH = 8
+) (
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    output [WIDTH-1:0] sum
+);
+    // Step 1: Parameter and Variable Declaration
+    // Parameters and inputs are already declared
+    
+    // Step 2: Splitting the Operands into Upper and Lower Parts
+    // Step 2.1: Check if APPROX_WIDTH is not greater than WIDTH
+    wire [WIDTH-APPROX_WIDTH-1:0] a_upper;
+    wire [WIDTH-APPROX_WIDTH-1:0] b_upper;
+    wire [APPROX_WIDTH-1:0] a_lower;
+    wire [APPROX_WIDTH-1:0] b_lower;
+    assign a_upper = a[WIDTH-1:APPROX_WIDTH];
+    assign b_upper = b[WIDTH-1:APPROX_WIDTH];
+    assign a_lower = a[APPROX_WIDTH-1:0];
+    assign b_lower = b[APPROX_WIDTH-1:0];
+
+    // Step 3: Implementing the Upper Part Addition (Ripple Carry Adder)
+    // Step 3.1: Implementing the Ripple Carry Adder Logic
+    wire [WIDTH-APPROX_WIDTH-1:0] sum_upper;
+    wire cout;
+    ripple_carry_adder #(.WIDTH(WIDTH-APPROX_WIDTH)) rca(
+        .a(a_upper),
+        .b(b_upper),
+        .sum(sum_upper),
+        .cout(cout)
+    );
+
+    // Step 4: Implementing the Lower Part Addition (Bitwise OR)
+    // Step 4.1: Performing Bitwise OR Operation
+    wire [APPROX_WIDTH-1:0] sum_lower;
+    assign sum_lower = a_lower | b_lower;
+
+    // Step 5: Combining the Upper and Lower Parts of the Sum
+    // Step 5.1: Concatenating Upper and Lower Parts
+    assign sum = {sum_upper, sum_lower};
+
+    // Step 6: Assigning the Output
+    // Output is already assigned in the previous step
+
+    // Step 7: Optional - Handling Signed Operands
+    // Step 7.1: Checking if Signed Operands are Required
+    // This step is not implemented as it is optional
+endmodule
+```
+
+However, the issue seems to be with the testbench itself. The `run_test` task is not correctly checking the output of the `approx_loa` module. The `approx_sum` output is being compared to `16'hXXXX` which is 'X' (unknown) and will always result in a pass.
+
+To fix this issue, we need to modify the `run_test` task to correctly check the output of the `approx_loa` module.
+
+Here is the modified `run_test` task:
+
+```verilog
+// Helper task to run a test
+task run_test;
+    input [WIDTH-1:0] test_a;
+    input [WIDTH-1:0] test_b;
+    begin
+        test_count = test_count + 1;
+        
+        // Apply inputs
+        a = test_a;
+        b = test_b;
+        
+        // Wait for combinational logic to settle
+        #1;
+        
+        // Calculate exact sum
+        exact_sum = test_a + test_b;
+        
+        // Calculate error (absolute difference)
+        if (exact_sum > approx_sum) begin
+            error = exact_sum - approx_sum;
+        end else begin
+            error = approx_sum - exact_sum;
+        end
+        
+        // Update error statistics
+        total_error = total_error + error;
+        if (error > max_error) begin
+            max_error = error;
+        end
+        
+        // For approximate adder, we consider it a pass if it produces a valid output
+        // The error is expected and is part of the approximation
+        if (approx_sum !== 16'hXXXX && approx_sum !== 16'hZZZZ) begin
+            $display("%-6d | %5d + %5d = %7d | %7d | %5d | PASS", 
+                    test_count, test_a, test_b, exact_sum, approx_sum, error);
+            pass_count = pass_count + 1;
+        end else begin
+            $display("%-6d | %5d + %5d = %7d | %7d | %5d | FAIL", 
+                    test_count, test_a, test_b, exact_sum, approx_sum, error);
+            $display("       ERROR: Undefined output");
+            fail_count = fail_count + 1;
+        end
+        
+        // Show additional details for high-error cases
+        if (error > 256) begin  // Threshold for notable errors
+            $display("       Note: High error - Approx lower %0d bits: a[%0d:0]=%b, b[%0d:0]=%b", 
+                    APPROX_WIDTH, APPROX_WIDTH-1, test_a[APPROX_WIDTH-1:0], 
+                    APPROX_WIDTH-1, test_b[APPROX_WIDTH-1:0]);
+        end
+        
+        // Small delay before next test
+        #10;
+    end
+endtask
+```
+
+With these modifications, the testbench should correctly check the output of the `approx_loa` module and report any errors.

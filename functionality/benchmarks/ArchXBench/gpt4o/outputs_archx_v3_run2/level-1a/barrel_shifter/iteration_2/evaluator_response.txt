@@ -1,0 +1,68 @@
+The error message indicates a problem with the declaration and assignment of the `stage` array. The message "reg stage; cannot be driven by primitives or continuous assignment" suggests that there is an attempt to use a continuous assignment (`assign`) to a `reg` type, which is not allowed in Verilog.
+
+### Suggested Fixes:
+
+1. **Remove Continuous Assignment**:
+   - The `assign` statement used to initialize `stage[0]` with `data` should be removed. Instead, use an `always` block to initialize `stage[0]`.
+
+2. **Initialize `stage[0]` in the Always Block**:
+   - Ensure that `stage[0]` is assigned its initial value within the logic of the `always` block where other stages are computed.
+
+Here is the corrected section of the code:
+
+```verilog
+module barrel_shifter #(parameter N = 8, M = $clog2(N)) (
+    input [N-1:0] data,           // Input data word
+    input [M-1:0] shamt,          // Shift amount control
+    input dir,                    // Direction control: 0 for left, 1 for right
+    input arith,                  // Arithmetic control for right shifts
+    output reg [N-1:0] out        // Shifted output data
+);
+
+    // Step 2: Intermediate Signals
+    // Declare 'stage' as reg to allow assignment in always block
+    reg [N-1:0] stage[N:0];      // Array to hold intermediate results for each stage
+
+    // Step 3: Multiplexer Logic
+    genvar i;
+    generate
+        for (i = 0; i < N; i = i + 1) begin: shift_stages
+            always @(*) begin
+                // Initialize stage[0] with input data inside the always block
+                stage[0] = data;
+
+                if (dir == 0) begin
+                    // Left shift
+                    if (shamt[i]) begin
+                        stage[i + 1] = stage[i] << (1 << i);
+                    end else begin
+                        stage[i + 1] = stage[i];
+                    end
+                end else begin
+                    // Right shift
+                    if (shamt[i]) begin
+                        if (arith) begin
+                            // Arithmetic right shift
+                            stage[i + 1] = (stage[i] >> (1 << i)) | 
+                                           ({N{stage[i][N-1]}} << (N - (1 << i)));
+                        end else begin
+                            // Logical right shift
+                            stage[i + 1] = stage[i] >> (1 << i);
+                        end
+                    end else begin
+                        stage[i + 1] = stage[i];
+                    end
+                end
+            end
+        end
+    endgenerate
+
+    // Step 5: Output Assignment
+    always @(*) begin
+        out = stage[N];
+    end
+
+endmodule
+```
+
+By moving the initialization of `stage[0]` into the `always` block, we avoid the use of a continuous assignment (`assign` statement) to a `reg` type, thus resolving the error. This change should be tested with the provided testbench to verify that it resolves the issue and the functionality is correct.

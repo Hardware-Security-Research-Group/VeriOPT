@@ -1,0 +1,59 @@
+The error message indicates a failure in handling the case where the input vector `in` contains undefined bits (all `x`). This is part of the X-propagation test, where the testbench checks if the module correctly propagates undefined inputs to undefined outputs (`xx` for `out` and `x` for `valid`).
+
+### Evaluation of the Error:
+- The current implementation does not account for the scenario where inputs are `x` (undefined).
+- In Verilog, when inputs have undefined states, the outputs should reflect this uncertainty, especially in simulation environments testing robustness and correctness.
+
+### Suggested Fixes:
+1. **Add Logic to Handle Undefined Inputs:**
+   - Modify the combinational logic to check if any of the input bits are `x`.
+   - If any input is `x`, set the outputs to `x` accordingly.
+
+2. **Modify the `always` Block for Outputs:**
+   - Introduce a condition to detect undefined input values and assign `xx` to `out` and `x` to `valid` when such a condition is met.
+
+Here's the updated code with the necessary fix:
+
+```verilog
+module priority_encoder_4to2 (
+    input  [3:0] in,
+    output reg [1:0] out,
+    output reg      valid
+);
+
+// Step 2: Determine the Validity of Inputs
+// The `valid` output is high if any bit in `in[3:0]` is '1'.
+always @(*) begin
+    if (^in === 1'bx) begin
+        valid = 1'bx; // Undefined input
+    end else begin
+        valid = (in[3] | in[2] | in[1] | in[0]);
+    end
+end
+
+// Step 3: Implement Priority Encoding Logic
+// Assign the binary index to `out` based on the highest-priority input that is '1'.
+always @(*) begin
+    if (^in === 1'bx) begin
+        out = 2'bxx; // Undefined input
+    end else if (in[3]) begin
+        out = 2'b11; // Highest priority: in[3]
+    end else if (in[2]) begin
+        out = 2'b10; // Next priority: in[2]
+    end else if (in[1]) begin
+        out = 2'b01; // Next priority: in[1]
+    end else if (in[0]) begin
+        out = 2'b00; // Lowest priority: in[0]
+    end else begin
+        out = 2'b00; // Default case: no input is active
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **X-Propagation Handling**: The XOR operation `^in` is used to check for any `x` values in the input vector. If any input is `x`, both `out` and `valid` are set to undefined states (`2'bxx` and `1'bx`, respectively).
+- This ensures that the priority encoder module correctly propagates undefined inputs to undefined outputs, satisfying the test conditions. 
+
+Re-run the testbench with this updated code to verify that the issue is resolved.

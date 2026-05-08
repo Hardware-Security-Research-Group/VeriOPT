@@ -1,0 +1,127 @@
+The errors indicate that the division logic is not producing the expected results. The primary issues seem to be related to how the division operation is being performed and how the results are being stored and interpreted. Here are the potential issues and suggested fixes:
+
+### Potential Issues
+
+1. **Signed vs. Unsigned Division:**
+   - The module currently does not handle signed division correctly. It simply negates the divisor without considering the sign bit of the dividend and divisor.
+
+2. **Shift and Subtract Logic:**
+   - The shift and subtract logic in the division process might not be correctly implemented, leading to incorrect quotient and remainder calculations.
+
+3. **Result Packing:**
+   - The way the result is packed into the 16-bit output might not be correctly aligning the remainder and quotient.
+
+### Suggested Fixes
+
+1. **Handle Signed Division:**
+   - Correctly handle the sign of both the dividend and divisor by using the `sign` input to determine if the operation should be signed or unsigned.
+   - Convert both numbers to positive before performing the division, then adjust the sign of the result as needed.
+
+2. **Division Process Logic:**
+   - Verify and correct the logic for shifting and subtracting. Ensure that the subtraction checks are correctly implemented to determine when to shift the result left and add a carry bit.
+
+3. **Result Assignment:**
+   - Ensure that the remainder and quotient are correctly packed into the result, with the remainder occupying the upper 8 bits and the quotient the lower 8 bits.
+
+### Revised Code
+
+Below is a suggested revision of the Verilog code to address these issues:
+
+```verilog
+module radix2_div (
+    input wire clk,
+    input wire rst,
+    input wire sign,
+    input wire [7:0] dividend,
+    input wire [7:0] divisor,
+    input wire opn_valid,
+    input wire res_ready, 
+    output reg res_valid,
+    output reg [15:0] result
+);
+
+    // Parameters
+    parameter WIDTH = 8;
+    parameter CNT_WIDTH = 4; // Enough to count to 8
+
+    // Registers and wires
+    reg [2*WIDTH:0] SR; // Shift register to store intermediate results
+    reg [WIDTH:0] NEG_DIVISOR; // Negated absolute value of divisor
+    reg [WIDTH:0] DIVISOR_ABS; // Absolute value of divisor for calculation
+    reg [WIDTH:0] DIVIDEND_ABS; // Absolute value of dividend for calculation
+    reg [CNT_WIDTH-1:0] cnt; // Counter to track number of shifts
+    reg start_cnt; // Flag to indicate start of division process
+    reg dividend_neg, divisor_neg; // Flags for sign handling
+
+    // Reset logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            SR <= 0;
+            NEG_DIVISOR <= 0;
+            DIVISOR_ABS <= 0;
+            DIVIDEND_ABS <= 0;
+            cnt <= 0;
+            start_cnt <= 0;
+            res_valid <= 0;
+            dividend_neg <= 0;
+            divisor_neg <= 0;
+        end else begin
+            // Operation Start
+            if (opn_valid && !res_valid) begin
+                // Handle signed division
+                if (sign) begin
+                    dividend_neg <= dividend[7];
+                    divisor_neg <= divisor[7];
+                    DIVIDEND_ABS <= dividend[7] ? (~dividend + 1'b1) : dividend;
+                    DIVISOR_ABS <= divisor[7] ? (~divisor + 1'b1) : divisor;
+                end else begin
+                    DIVIDEND_ABS <= dividend;
+                    DIVISOR_ABS <= divisor;
+                end
+                // Initialize division process
+                SR <= {DIVIDEND_ABS, 1'b0};
+                NEG_DIVISOR <= {~DIVISOR_ABS + 1'b1, 1'b0}; 
+                cnt <= 1;
+                start_cnt <= 1;
+            end
+
+            // Division Process
+            if (start_cnt) begin
+                if (cnt == WIDTH) begin
+                    // Finalize division and set res_valid
+                    start_cnt <= 0;
+                    res_valid <= 1;
+                    result[15:8] <= SR[2*WIDTH-1:WIDTH]; // Remainder
+                    result[7:0] <= SR[WIDTH-1:0]; // Quotient
+                    // Adjust result sign for signed division
+                    if (sign && (dividend_neg ^ divisor_neg)) begin
+                        result[7:0] <= ~SR[WIDTH-1:0] + 1'b1; // Adjust quotient sign
+                    end
+                end else begin
+                    // Perform division step
+                    cnt <= cnt + 1;
+                    if (SR[2*WIDTH-1:WIDTH] >= DIVISOR_ABS) begin
+                        SR <= {SR[2*WIDTH-2:0], 1'b1}; // Shift left with carry-out
+                    end else begin
+                        SR <= {SR[2*WIDTH-2:0], 1'b0}; // Shift left without carry-out
+                    end
+                end
+            end
+
+            // Reset res_valid on result consumption
+            if (res_ready && res_valid) begin
+                res_valid <= 0;
+            end
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Sign Handling:** The code now checks the `sign` input and handles signed division by converting operands to their absolute values and adjusting the result's sign if needed.
+- **Division Logic:** The division logic has been adjusted to ensure correct operation, ensuring that the remainder and quotient are calculated accurately.
+- **Result Packing:** Properly assigns the remainder and quotient to the result, with necessary adjustments for signed operations.
+
+These changes should help resolve the discrepancies observed during testing.

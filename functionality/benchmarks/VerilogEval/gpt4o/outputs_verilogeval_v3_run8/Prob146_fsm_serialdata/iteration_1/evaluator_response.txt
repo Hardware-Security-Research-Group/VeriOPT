@@ -1,0 +1,107 @@
+Based on the error output and the simulation results, we can infer some issues with the current implementation of the FSM in `TopModule`. Here are some observations and potential fixes:
+
+### Observations:
+1. **Mismatches in `out_byte` and `done`**:
+   - There are 38 mismatches for `out_byte` and 64 mismatches for `done`, indicating issues with both byte reception and the done signal.
+
+2. **Timing of State Transitions**:
+   - The errors suggest that the state transitions or the logic for capturing the data bits and verifying the stop bit may not be correctly aligned with the protocol requirements.
+
+### Potential Fixes:
+
+1. **Ensure Proper State Transitions**:
+   - Double-check the state transitions to ensure that the FSM waits the correct number of clock cycles for each bit, especially the transition from `RECEIVE` to `STOP`.
+
+2. **Correct Handling of the Stop Bit**:
+   - Verify that the stop bit is correctly checked only after receiving all 8 data bits. The transition to `IDLE` should only occur after the stop bit is validated.
+
+3. **Reset Logic**:
+   - Ensure that the reset logic is correctly implemented to clear all necessary registers and states when `reset` is asserted.
+
+4. **Edge Cases**:
+   - Consider if there are edge cases where the input `in` might not be correctly sampled due to timing issues. This could cause the FSM to miss start or stop bits.
+
+5. **Testing with Multiple Bytes**:
+   - Add logic to handle multiple bytes in succession, ensuring that the FSM resets its internal state correctly between bytes.
+
+### Suggested Code Modifications:
+
+Here's a revised version of the FSM logic with potential fixes:
+
+```verilog
+module TopModule(
+    input wire clk,
+    input wire in,
+    input wire reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+// Define the FSM States
+localparam IDLE = 2'b00, 
+           START = 2'b01, 
+           RECEIVE = 2'b10, 
+           STOP = 2'b11;
+
+// Declare Registers
+reg [1:0] state; // Current state of the FSM
+reg [2:0] bit_count; // Counter for number of bits received
+reg [7:0] data_byte; // Register to store the received data byte
+
+// Implement the State Machine
+always @(posedge clk) begin
+    if (reset) begin
+        // Handle Reset
+        state <= IDLE;
+        bit_count <= 3'd0;
+        data_byte <= 8'd0;
+        done <= 1'b0;
+    end else begin
+        case (state)
+            IDLE: begin
+                // Wait for the start bit (0)
+                if (in == 1'b0) begin
+                    state <= START;
+                end
+                done <= 1'b0;
+            end
+
+            START: begin
+                // Confirm the start bit is 0 and move to RECEIVE state
+                if (in == 1'b0) begin
+                    state <= RECEIVE;
+                    bit_count <= 3'd0;
+                end else begin
+                    state <= IDLE; // Return to IDLE if not a valid start bit
+                end
+            end
+
+            RECEIVE: begin
+                // Shift in the data bits into data_byte
+                data_byte <= {in, data_byte[7:1]};
+                bit_count <= bit_count + 1'b1;
+                if (bit_count == 3'd7) begin
+                    state <= STOP; // Move to STOP state after 8 bits
+                end
+            end
+
+            STOP: begin
+                // Check the stop bit (1)
+                if (in == 1'b1) begin
+                    done <= 1'b1; // Set done if stop bit is correct
+                    out_byte <= data_byte;
+                end else begin
+                    done <= 1'b0; // Reset done if stop bit is not correct
+                end
+                state <= IDLE; // Always return to IDLE after STOP
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Additional Considerations:
+- Ensure that the `bit_count` correctly resets after transitioning out of the `RECEIVE` state.
+- Test the revised code with various input sequences to verify that it correctly identifies start and stop bits, and outputs the byte at the right time.

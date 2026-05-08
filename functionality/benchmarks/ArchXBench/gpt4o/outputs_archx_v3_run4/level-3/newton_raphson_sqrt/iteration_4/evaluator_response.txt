@@ -1,0 +1,110 @@
+The test results indicate that the computed square root values are still incorrect for many test cases, particularly for larger values. This suggests persistent issues with scaling in fixed-point arithmetic and possibly with initial guess and convergence handling. Let's evaluate the potential problems and suggest the necessary fixes:
+
+### Evaluation:
+
+1. **Fixed-Point Arithmetic Scaling**:
+   - The division operation `((X_reg << M) / y)` may not be maintaining the correct scale and precision for larger inputs. The shift operation should be carefully aligned with the division to maintain accuracy.
+
+2. **Initial Guess**:
+   - While the initial guess was improved, it might still not be optimal across the entire range of inputs, particularly for very small or very large values.
+
+3. **Convergence Criteria**:
+   - The convergence condition may not be adequately capturing when the iterative process should terminate.
+
+### Suggested Fixes:
+
+1. **Review and Correct Fixed-Point Arithmetic**:
+   - Ensure that the scaling is consistently maintained throughout the calculations. Consider extending the bit-width for intermediate calculations to avoid overflow and maintain precision.
+   - Reconsider how `X_reg << M` is used, ensuring it does not introduce scaling errors.
+
+2. **Improve Initial Guess**:
+   - Experiment with different initial guesses based on input ranges. For instance, using a lookup table or a simple heuristic might help in achieving better initialization.
+
+3. **Simplify and Adjust Convergence Criteria**:
+   - Implement a more effective convergence check. Consider using a small epsilon value for the difference to decide when to stop iterating.
+
+4. **Validate with Simpler Cases**:
+   - Before full-scale testing, validate the functionality with simpler cases, ensuring that the basic arithmetic operations are correct.
+
+Below is a revised approach implementing these suggestions:
+
+```verilog
+module sqrt_newton_raphson_fixedpoint #(
+    parameter N = 16,  // Total bit-width
+    parameter M = 8,   // Number of fractional bits
+    parameter ITER_MAX = 10 // Maximum number of iterations
+)(
+    input clk,
+    input rst,
+    input start,
+    input [N-1:0] X,
+    output reg [N-1:0] sqrt_result,
+    output reg ready
+);
+
+    // Internal Registers and Wires
+    reg [N-1:0] X_reg;
+    reg [N+M-1:0] y;         // Extended bit-width for better precision
+    reg [N+M-1:0] y_next;    // Next approximation of the square root
+    reg [$clog2(ITER_MAX):0] iteration_count; // Counter for iteration limit
+    reg [1:0] state;       // FSM state
+
+    // FSM State Declaration
+    localparam IDLE = 2'b00,
+               INIT = 2'b01,
+               CALC = 2'b10,
+               DONE = 2'b11;
+
+    // FSM State Transitions and Logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset logic
+            state <= IDLE;
+            ready <= 0;
+            sqrt_result <= 0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    ready <= 0;
+                    if (start) begin
+                        state <= INIT;
+                    end
+                end
+                INIT: begin
+                    // Initialize and Latch Input Data
+                    X_reg <= X;
+                    y <= (X > 1) ? {X << (M-1)} : (1 << M);  // Improved initial guess with scaling
+                    iteration_count <= 0;
+                    state <= CALC;
+                end
+                CALC: begin
+                    // Adjusted fixed-point arithmetic with extended bit-width
+                    y_next <= (y + ((X_reg << M) / y)) >> 1;
+                    iteration_count <= iteration_count + 1;
+
+                    // Simplified convergence check
+                    if (((y_next - y) < 1) || (iteration_count >= ITER_MAX)) begin
+                        state <= DONE;
+                    end else begin
+                        y <= y_next;
+                    end
+                end
+                DONE: begin
+                    // Output the Result
+                    sqrt_result <= y[N+M-1:M];  // Scale back to original bit-width
+                    ready <= 1;
+                    // Wait for external reset to return to IDLE
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Key Fixes Implemented:
+- **Extended Bit-Width for Intermediate Calculations**: Improved precision by extending the bit-width for `y` and `y_next`.
+- **Improved Initial Guess**: Adjusted for better scaling, particularly for small input values.
+- **Simplified Convergence Criteria**: Used a more straightforward method to check for convergence.
+
+These changes should address the scaling issues and improve the accuracy of the square root computation using the Newton-Raphson method. Further testing with a range of inputs will confirm if these adjustments are effective.

@@ -1,0 +1,95 @@
+Given the persistent errors in the simulation output, let's conduct a detailed analysis to identify the cause of the mismatches and propose necessary fixes.
+
+### Analysis:
+
+1. **State Transition Logic**:
+   - The transitions between states may not be handling the `done` signal and the `out_bytes` output correctly, especially for the timing of these signals.
+   - The `done` signal should only be asserted for one clock cycle immediately after the third byte is received, and `out_bytes` should reflect the message exactly at this point.
+
+2. **Output Signal Stability**:
+   - Ensure that the `out_bytes` output remains stable during the cycle when `done` is asserted and potentially for subsequent cycles if needed.
+
+3. **Reset Handling**:
+   - Double-check that all registers are being reset properly to prevent any unintended initial conditions or glitches.
+
+### Suggested Fixes:
+
+1. **Refine State Transition Logic**:
+   - Ensure that the `done` signal is asserted precisely for one clock cycle, and manage transitions so that `out_bytes` is properly latched at the right time.
+
+2. **Output Handling**:
+   - Ensure `out_bytes` is only updated when `done` is asserted and remains stable when it should be.
+
+3. **Ensure Proper Reset Initialization**:
+   - Verify that all relevant registers are set to their correct initial values during a reset.
+
+### Implementation of Fixes:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [7:0] in,          // 8-bit input
+    output reg [23:0] out_bytes, // 24-bit output for the message
+    output reg done          // Done signal
+);
+
+// State definitions for the FSM
+typedef enum reg [1:0] {
+    IDLE = 2'b00,   // Waiting for the start of a message
+    BYTE1 = 2'b01,  // Received first byte of the message
+    BYTE2 = 2'b10,  // Received second byte of the message
+    BYTE3 = 2'b11   // Received third byte of the message
+} state_t;
+
+reg state_t state;  // Register to hold the current state
+reg [23:0] message; // Register to store the 3 bytes of the message
+
+// State machine for processing the input bytes
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset Logic
+        state <= IDLE;         // Initialize state to IDLE
+        message <= 24'b0;      // Clear the message register
+        done <= 0;             // Clear the done signal
+    end else begin
+        case (state)
+            IDLE: begin
+                if (in[3] == 1) begin
+                    state <= BYTE1;           // Transition to BYTE1
+                    message[23:16] <= in;     // Capture the first byte
+                    done <= 0;                // Ensure the done signal is clear
+                end else begin
+                    done <= 0;                // Ensure the done signal is clear
+                end
+            end
+            BYTE1: begin
+                state <= BYTE2;               // Transition to BYTE2
+                message[15:8] <= in;          // Capture the second byte
+                done <= 0;                    // Ensure the done signal is clear
+            end
+            BYTE2: begin
+                state <= BYTE3;               // Transition to BYTE3
+                message[7:0] <= in;           // Capture the third byte
+                done <= 0;                    // Ensure the done signal is clear
+            end
+            BYTE3: begin
+                done <= 1;                    // Set done signal for one cycle
+                out_bytes <= message;         // Assign message to out_bytes
+                // Fix: Transition back to IDLE after asserting done
+                state <= IDLE;                // Transition back to IDLE
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transition**: Ensured that `done` and `out_bytes` are handled in a way that matches the expected timing requirements.
+- **Output Stability**: Ensured that `out_bytes` is only updated when `done` is asserted and remains stable.
+- **Reset Refinement**: Confirmed that the reset logic initializes all necessary signals correctly.
+
+These changes aim to address the mismatches observed in the simulation. Re-run the testbench to verify if the fixes resolve the identified errors.

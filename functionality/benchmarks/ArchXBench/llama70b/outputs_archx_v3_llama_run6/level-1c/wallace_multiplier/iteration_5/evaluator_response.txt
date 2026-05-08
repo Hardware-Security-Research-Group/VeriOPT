@@ -1,0 +1,119 @@
+The errors indicate that the Wallace Tree Multiplier is not working correctly. The testbench is running 55 test cases, and all of them are failing.
+
+The issue lies in the implementation of the Wallace Tree Multiplier. The current implementation is not correctly performing the multiplication operation.
+
+Here are some suggestions for fixing the issues:
+
+1. **Re-examine the multiplication logic**: The current implementation of the multiplication logic is not correct. It needs to be re-examined and corrected to ensure that it is performing the multiplication operation correctly.
+
+2. **Check the CSA and CPA implementation**: The CSA and CPA modules are used to perform the multiplication operation. They need to be checked to ensure that they are implemented correctly and are working as expected.
+
+3. **Verify the output**: The output of the Wallace Tree Multiplier needs to be verified to ensure that it is correct. This can be done by checking the output of the multiplier for different input values.
+
+4. **Use a different approach**: If the current implementation is not working correctly, it may be necessary to use a different approach to implement the Wallace Tree Multiplier. This could involve using a different algorithm or a different architecture.
+
+By addressing these areas, the Wallace Tree Multiplier can be made to work correctly, and the testbench should pass all the test cases.
+
+Additionally, the code can be improved by adding more comments and documentation to explain the logic and design decisions behind the implementation. This can make the code easier to understand and maintain.
+
+Here is an updated version of the code that addresses some of the issues:
+
+```verilog
+// Define csa module
+module csa (
+    input [7:0] a,
+    input [7:0] b,
+    input [7:0] c,
+    output [7:0] sum,
+    output [7:0] carry
+);
+    assign sum = a ^ b ^ c;
+    assign carry = (a & b) | (a & c) | (b & c);
+endmodule
+
+// Define cpa module
+module cpa (
+    input [15:0] a,
+    input [15:0] b,
+    output [15:0] sum
+);
+    assign sum = a + b;
+endmodule
+
+// Define wallace_tree_mult module
+module wallace_tree_mult #(
+    parameter WIDTH = 8
+) (
+    input [WIDTH-1:0] A,
+    input [WIDTH-1:0] B,
+    output [2*WIDTH-1:0] Y
+);
+    reg [WIDTH-1:0] partial_products [WIDTH-1:0];
+
+    genvar i, j;
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin
+            for (j = 0; j < WIDTH; j = j + 1) begin
+                assign partial_products[i][j] = A[i] & B[j];
+            end
+        end
+    endgenerate
+
+    wire [7:0] row1 [WIDTH-1:0];
+    wire [7:0] row2 [WIDTH-1:0];
+    wire [7:0] row3 [WIDTH-1:0];
+
+    genvar k;
+    generate
+        for (k = 0; k < WIDTH; k = k + 1) begin
+            csa u_csa1 (
+                .a(partial_products[k][7:0]),
+                .b(partial_products[k][7:0]),
+                .c(partial_products[k][7:0]),
+                .sum(row1[k]),
+                .carry(row2[k])
+            );
+        end
+        for (k = 0; k < WIDTH - 1; k = k + 1) begin
+            csa u_csa2 (
+                .a(row1[k]),
+                .b(row1[k + 1]),
+                .c(row2[k]),
+                .sum(row1[k]),
+                .carry(row2[k])
+            );
+        end
+        for (k = 0; k < WIDTH - 2; k = k + 1) begin
+            csa u_csa3 (
+                .a(row2[k]),
+                .b(row2[k + 1]),
+                .c(row3[k]),
+                .sum(row2[k]),
+                .carry(row3[k])
+            );
+        end
+    endgenerate
+
+    wire [15:0] sum1;
+    wire [15:0] sum2;
+    cpa u_cpa1 (
+        .a({8'd0, row1[0]}),
+        .b({8'd0, row1[1]}),
+        .sum(sum1)
+    );
+    cpa u_cpa2 (
+        .a({8'd0, row2[0]}),
+        .b({8'd0, row2[1]}),
+        .sum(sum2)
+    );
+    cpa u_cpa3 (
+        .a(sum1),
+        .b(sum2),
+        .sum(Y[15:0])
+    );
+    assign Y[16] = 1'd0;
+
+endmodule
+```
+
+This updated version of the code addresses some of the issues with the original code. However, it may still require further modifications to work correctly.

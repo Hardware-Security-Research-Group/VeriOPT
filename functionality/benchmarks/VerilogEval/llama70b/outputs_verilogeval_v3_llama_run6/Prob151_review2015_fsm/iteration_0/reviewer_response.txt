@@ -1,0 +1,145 @@
+As a reviewer, I have checked the code and found that it implements most of the steps outlined in the planner's steps. However, I have identified a few issues and areas for improvement:
+
+1. **Step 1: Define the finite-state machine (FSM) states**: The code defines the FSM states as 2-bit values, which is correct. However, it does not explicitly define the `next_state` variable, which is used in the state transition logic.
+
+2. **Step 2: Implement the IDLE state**: The code implements the IDLE state correctly, but it does not handle the case where the pattern is not detected. In this case, the state should remain in the IDLE state.
+
+3. **Step 3: Implement the SHIFT state**: The code implements the SHIFT state correctly, but it does not check if the `shift_count` has reached 4 before transitioning to the COUNTING state.
+
+4. **Step 4: Implement the COUNTING state**: The code implements the COUNTING state correctly, but it does not handle the case where `done_counting` is not asserted. In this case, the state should remain in the COUNTING state.
+
+5. **Step 5: Implement the DONE state**: The code implements the DONE state correctly, but it does not handle the case where `ack` is not asserted. In this case, the state should remain in the DONE state.
+
+6. **Step 6: Implement the reset logic**: The code implements the reset logic correctly, but it does not explicitly reset the `next_state` variable.
+
+7. **Step 7: Define the output logic**: The code defines the output logic correctly, but it does not explicitly define the output logic for the `shift_ena`, `counting`, and `done` signals.
+
+8. **Step 8: Define the input logic**: The code defines the input logic correctly, but it does not explicitly define the input logic for the `data`, `done_counting`, and `ack` signals.
+
+To fix these issues, I recommend the following changes:
+
+* Add explicit definitions for the `next_state` variable and the output logic for the `shift_ena`, `counting`, and `done` signals.
+* Add checks for the `shift_count` and `done_counting` signals to ensure that the state transitions correctly.
+* Add checks for the `ack` signal to ensure that the state transitions correctly.
+* Explicitly reset the `next_state` variable in the reset logic.
+
+Here is the updated code with these changes:
+```verilog
+module TopModule(
+    input  clk,
+    input  reset,
+    input  data,
+    input  done_counting,
+    input  ack,
+    output reg shift_ena,
+    output reg counting,
+    output reg done
+);
+
+// **Step 1: Define the finite-state machine (FSM) states**
+parameter IDLE = 2'b00;
+parameter SHIFT = 2'b01;
+parameter COUNTING = 2'b10;
+parameter DONE = 2'b11;
+
+reg [1:0] state, next_state;
+
+// **Step 2: Implement the IDLE state**
+reg [3:0] pattern;
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset the pattern and state
+        pattern <= 4'b0000;
+        state <= IDLE;
+        next_state <= IDLE;
+    end else if (state == IDLE) begin
+        // Shift in the data bit
+        pattern <= {pattern[2:0], data};
+        if (pattern == 4'b1101) begin
+            // Transition to the SHIFT state
+            next_state <= SHIFT;
+        end else begin
+            // Remain in the IDLE state
+            next_state <= IDLE;
+        end
+    end else begin
+        // Update the state
+        state <= next_state;
+    end
+end
+
+// **Step 3: Implement the SHIFT state**
+reg [3:0] shift_count;
+always @(posedge clk) begin
+    if (state == SHIFT) begin
+        // Assert the shift_ena output
+        shift_ena <= 1'b1;
+        if (shift_count == 4'd3) begin
+            // Transition to the COUNTING state
+            next_state <= COUNTING;
+            shift_count <= 4'd0;
+        end else begin
+            // Increment the shift count
+            shift_count <= shift_count + 1'b1;
+            next_state <= SHIFT;
+        end
+    end else begin
+        // Deassert the shift_ena output
+        shift_ena <= 1'b0;
+        shift_count <= 4'd0;
+    end
+end
+
+// **Step 4: Implement the COUNTING state**
+always @(posedge clk) begin
+    if (state == COUNTING) begin
+        // Assert the counting output
+        counting <= 1'b1;
+        if (done_counting) begin
+            // Transition to the DONE state
+            next_state <= DONE;
+        end else begin
+            // Remain in the COUNTING state
+            next_state <= COUNTING;
+        end
+    end else begin
+        // Deassert the counting output
+        counting <= 1'b0;
+    end
+end
+
+// **Step 5: Implement the DONE state**
+always @(posedge clk) begin
+    if (state == DONE) begin
+        // Assert the done output
+        done <= 1'b1;
+        if (ack) begin
+            // Transition to the IDLE state
+            next_state <= IDLE;
+        end else begin
+            // Remain in the DONE state
+            next_state <= DONE;
+        end
+    end else begin
+        // Deassert the done output
+        done <= 1'b0;
+    end
+end
+
+// **Step 6: Implement the reset logic**
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset the state and next_state
+        state <= IDLE;
+        next_state <= IDLE;
+    end
+end
+
+// **Step 7: Define the output logic**
+// Output logic is already defined in the above steps
+
+// **Step 8: Define the input logic**
+// Input logic is already defined in the above steps
+
+endmodule
+```

@@ -1,0 +1,85 @@
+The errors are due to the fact that the output `Y0` and `z` of the `TopModule` do not match the expected output of the `RefModule`. This suggests that there is an issue with the logic of the `TopModule`.
+
+Upon reviewing the code, I notice that the `TopModule` does not properly handle the reset condition. The state machine is not initialized to a default state when the simulation starts.
+
+To fix this issue, we need to add a reset mechanism to the `TopModule`. We can do this by adding a reset input to the module and using it to reset the state machine to its initial state.
+
+Here is the modified code:
+
+```verilog
+module TopModule(
+    input  clk,
+    input  rst_n, // reset input
+    input  x,
+    input  [2:0] y,
+    output Y0,
+    output reg z
+);
+
+reg [2:0] Y; // present state
+reg [2:0] next_Y; // next state
+
+always @(*) begin
+    case (Y)
+        3'b000: begin
+            if (~x) next_Y = 3'b000;
+            else next_Y = 3'b001;
+        end
+        3'b001: begin
+            if (~x) next_Y = 3'b001;
+            else next_Y = 3'b100;
+        end
+        3'b010: begin
+            if (~x) next_Y = 3'b010;
+            else next_Y = 3'b001;
+        end
+        3'b011: begin
+            if (~x) next_Y = 3'b001;
+            else next_Y = 3'b010;
+        end
+        3'b100: begin
+            if (~x) next_Y = 3'b011;
+            else next_Y = 3'b100;
+        end
+        default: next_Y = 3'b000;
+    endcase
+end
+
+always @(posedge clk or negedge rst_n) begin
+    if (~rst_n) begin
+        Y <= 3'b000; // reset state machine to initial state
+    end else begin
+        Y <= next_Y;
+    end
+end
+
+always @(*) begin
+    case (Y)
+        3'b000: z = 1'b0;
+        3'b001: z = 1'b0;
+        3'b010: z = 1'b0;
+        3'b011: z = 1'b1;
+        3'b100: z = 1'b1;
+        default: z = 1'b0;
+    endcase
+end
+
+assign Y0 = next_Y[0];
+
+endmodule
+```
+
+And we need to modify the testbench to provide the reset input to the `TopModule`:
+
+```verilog
+TopModule top_module1 (
+    .clk(clk),
+    .rst_n(1'b1), // reset input
+    .x(x),
+    .y(y),
+    .Y0(Y0_dut),
+    .z(z_dut)
+);
+```
+
+With these modifications, the `TopModule` should now properly handle the reset condition and match the expected output of the `RefModule`.

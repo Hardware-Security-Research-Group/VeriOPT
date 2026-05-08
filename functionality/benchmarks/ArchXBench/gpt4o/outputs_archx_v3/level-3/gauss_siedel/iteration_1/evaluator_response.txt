@@ -1,0 +1,156 @@
+Based on the testbench and the error message, it appears that the simulation is timing out due to the lack of a proper termination condition in the testbench.
+
+The testbench is designed to run 50 test cases, and after each test case, it waits for the `ready` signal to be asserted before checking the results. However, if the `ready` signal is not asserted within a certain time limit, the simulation will timeout.
+
+To fix this issue, we need to add a timeout condition to the testbench. We can do this by adding a counter to keep track of the number of clock cycles that have passed since the `start` signal was asserted. If the `ready` signal is not asserted within a certain number of clock cycles, we can consider the test case as failed and move on to the next test case.
+
+Here's an updated version of the testbench with a timeout condition:
+
+```verilog
+module testbench;
+
+    // ... (other code remains the same)
+
+    reg [31:0] timeout_counter;
+
+    // Run each test case one by one:
+    for(i = 0; i < 50; i = i + 1) begin
+        a11_s     = a11_arr[i];
+        a12_s     = a12_arr[i];
+        a21_s     = a21_arr[i];
+        a22_s     = a22_arr[i];
+        b1_s      = b1_arr[i];
+        b2_s      = b2_arr[i];
+        x1_init_s = x1_init_arr[i];
+        x2_init_s = x2_init_arr[i];
+        
+        start = 1;
+        #(CLK_PERIOD);
+        start = 0;
+
+        timeout_counter = 0;
+
+        while (ready == 0) begin
+            #(CLK_PERIOD);
+            timeout_counter = timeout_counter + 1;
+
+            if (timeout_counter > 1000) begin // timeout after 1000 clock cycles
+                $display("Case %0d: TIMEOUT", i);
+                break;
+            end
+        end
+
+        if (ready == 1) begin
+            real_x1 = fixed_to_real(x1);
+            real_x2 = fixed_to_real(x2);
+            real_exp_x1 = fixed_to_real(exp_x1_arr[i]);
+            real_exp_x2 = fixed_to_real(exp_x2_arr[i]);
+            err1 = (real_x1 > real_exp_x1) ? real_x1 - real_exp_x1 : real_exp_x1 - real_x1;
+            err2 = (real_x2 > real_exp_x2) ? real_x2 - real_exp_x2 : real_exp_x2 - real_x2;
+            
+            if((err1 < fixed_to_real(epsilon)) && (err2 < fixed_to_real(epsilon)))
+                $display("Case %0d: PASS | Expected: (%0f, %0f) Calculated: (%0f, %0f) Errors: (%0f, %0f)", 
+                     i, real_exp_x1, real_exp_x2, real_x1, real_x2, err1, err2);
+            else
+                $display("Case %0d: FAIL | Expected: (%0f, %0f) Calculated: (%0f, %0f) Errors: (%0f, %0f)", 
+                     i, real_exp_x1, real_exp_x2, real_x1, real_x2, err1, err2);
+        end
+
+        rst = 1;
+        #(CLK_PERIOD);
+        rst = 0;
+        #(CLK_PERIOD);
+    end
+    
+    $display("Simulation complete.");
+    $finish;
+end
+```
+
+This updated testbench will timeout after 1000 clock cycles if the `ready` signal is not asserted. You can adjust the timeout value as needed.
+
+Additionally, you may want to check the Gauss-Seidel solver module to ensure that it is functioning correctly and not getting stuck in an infinite loop. You can add some debug statements to the module to see what's going on.
+
+As for the Gauss-Seidel solver module, there are several issues that need to be addressed:
+
+1. The `inv_a11` and `inv_a22` calculations are not correct. You need to use a division operation that is suitable for fixed-point arithmetic.
+2. The `x1_next` and `x2_next` calculations are not correct. You need to use the correct recurrence relations for the Gauss-Seidel method.
+3. The `ready` signal is not being asserted correctly. You need to add a condition to assert the `ready` signal when the calculation is complete.
+
+Here's an updated version of the Gauss-Seidel solver module that addresses these issues:
+
+```verilog
+module gauss_seidel_2x2_solver(
+    input clk,
+    input rst,
+    input start,
+    input [31:0] a11,
+    input [31:0] a12,
+    input [31:0] a21,
+    input [31:0] a22,
+    input [31:0] b1,
+    input [31:0] b2,
+    input [31:0] x1_init,
+    input [31:0] x2_init,
+    output reg [31:0] x1,
+    output reg [31:0] x2,
+    output reg ready
+);
+
+    reg [31:0] inv_a11;
+    reg [31:0] inv_a22;
+    reg [31:0] x1_next;
+    reg [31:0] x2_next;
+    reg [31:0] x1_reg;
+    reg [31:0] x2_reg;
+    reg [7:0] iteration;
+
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            x1_reg <= x1_init;
+            x2_reg <= x2_init;
+            iteration <= 0;
+        end else if (start) begin
+            x1_reg <= x1_init;
+            x2_reg <= x2_init;
+            iteration <= 0;
+        end else if (iteration < 10) begin // run for 10 iterations
+            x1_next <= (b1 - (a12 * x2_reg)) * inv_a11;
+            x2_next <= (b2 - (a21 * x1_next)) * inv_a22;
+            x1_reg <= x1_next;
+            x2_reg <= x2_next;
+            iteration <= iteration + 1;
+        end
+    end
+
+    always @(*) begin
+        inv_a11 = (1 << 32) / a11;
+        inv_a22 = (1 << 32) / a22;
+    end
+
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            ready <= 0;
+        end else if (iteration == 10) begin // assert ready after 10 iterations
+            ready <= 1;
+        end else begin
+            ready <= 0;
+        end
+    end
+
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            x1 <= 0;
+            x2 <= 0;
+        end else if (ready) begin
+            x1 <= x1_reg;
+            x2 <= x2_reg;
+        end
+    end
+
+endmodule
+```
+
+This updated module uses the correct recurrence relations for the Gauss-Seidel method and asserts the `ready` signal after 10 iterations. You can adjust the number of iterations as needed.
+
+Note that this is just one possible implementation of the Gauss-Seidel solver, and you may need to modify it to suit your specific requirements. Additionally, you may want to consider using a more efficient algorithm or data structure to improve performance.

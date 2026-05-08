@@ -1,0 +1,96 @@
+module shift_add_mult #(
+    parameter WIDTH = 16,
+    parameter PARALLEL_OPS = 1,
+    parameter SIGNED = 1
+) (
+    input clk,
+    input rst,
+    input start,
+    input valid_in,
+    input [WIDTH-1:0] A,
+    input [WIDTH-1:0] B,
+    input signed_mode,
+    output reg [2*WIDTH-1:0] result,
+    output reg valid_out,
+    output reg done,
+    output reg busy
+);
+
+    // Local Parameters for FSM states
+    localparam IDLE = 2'd0,
+               LOAD = 2'd1,
+               COMPUTE = 2'd2,
+               DONE = 2'd3;
+
+    // Internal Registers
+    reg [2*WIDTH-1:0] accumulator; // Accumulates the result
+    reg [WIDTH-1:0] temp_A, temp_B; // Temporary registers for A and B
+    reg [1:0] state; // FSM state register
+    reg [$clog2(WIDTH/PARALLEL_OPS):0] cycle_count; // Cycle counter
+
+    // Sign extension
+    wire [WIDTH-1:0] A_signed = (SIGNED && signed_mode) ? {{(WIDTH){A[WIDTH-1]}}, A} : A;
+    wire [WIDTH-1:0] B_signed = (SIGNED && signed_mode) ? {{(WIDTH){B[WIDTH-1]}}, B} : B;
+
+    // FSM logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            state <= IDLE;
+            accumulator <= 0;
+            result <= 0;
+            valid_out <= 0;
+            done <= 0;
+            busy <= 0;
+            temp_A <= 0;
+            temp_B <= 0;
+            cycle_count <= 0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    // Step3: FSM IDLE State
+                    busy <= 0;
+                    done <= 0;
+                    valid_out <= 0;
+                    if (start && valid_in) begin
+                        state <= LOAD;
+                        busy <= 1;
+                    end
+                end
+                LOAD: begin
+                    // Step3: FSM LOAD State
+                    temp_A <= A_signed;
+                    temp_B <= B_signed;
+                    accumulator <= 0;
+                    cycle_count <= 0;
+                    state <= COMPUTE;
+                end
+                COMPUTE: begin
+                    // Step3: FSM COMPUTE State
+                    // Step4: Parallel Processing Logic
+                    if (cycle_count < WIDTH/PARALLEL_OPS) begin
+                        integer i;
+                        for (i = 0; i < PARALLEL_OPS; i = i + 1) begin
+                            if (temp_B[i]) begin
+                                accumulator = accumulator + (temp_A << i);
+                            end
+                        end
+                        temp_A = temp_A << PARALLEL_OPS;
+                        temp_B = temp_B >> PARALLEL_OPS;
+                        cycle_count = cycle_count + 1;
+                    end else begin
+                        state <= DONE;
+                    end
+                end
+                DONE: begin
+                    // Step3: FSM DONE State
+                    result <= accumulator;
+                    valid_out <= 1;
+                    done <= 1;
+                    busy <= 0;
+                    state <= IDLE;
+                end
+            endcase
+        end
+    end
+
+endmodule

@@ -1,0 +1,107 @@
+The errors are caused by the use of a generate block with a conditional statement that depends on a variable (`mul_b[i]`) that is not a constant.
+
+To fix the issue, you can use a different approach to generate the partial products. One way to do this is to use a for loop to iterate over the bits of the multiplier (`mul_b`) and calculate the partial products accordingly.
+
+Here's an updated version of the code that uses a for loop to calculate the partial products:
+
+```verilog
+// Step 3: Generate partial products
+wire [2*size-1:0] partial_product [size-1:0];
+reg [2*size-1:0] sum;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        sum <= 'd0;
+    end else begin
+        sum <= 'd0;
+        for (int i = 0; i < size; i++) begin
+            if (mul_b[i] == 1'b1) begin
+                sum <= sum + (mul_a_ext << i);
+            end
+        end
+    end
+end
+```
+
+This updated code uses a for loop to iterate over the bits of the multiplier (`mul_b`) and calculates the partial products accordingly. The partial products are then added to the `sum` register.
+
+Additionally, you can use a separate register to store the final product and update it in each clock cycle.
+
+```verilog
+// Step 5: Calculate the final product
+reg [2*size-1:0] product;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        product <= 'd0;
+    end else begin
+        product <= sum;
+    end
+end
+```
+
+This updated code uses a separate register `product` to store the final product and updates it in each clock cycle.
+
+Here is the complete corrected code:
+
+```verilog
+module multi_pipe_4bit #(
+    parameter size = 4
+) (
+    input clk,
+    input rst_n,
+    input [size-1:0] mul_a,
+    input [size-1:0] mul_b,
+    output [2*size-1:0] mul_out
+);
+
+// Step 1: Define the module and parameters
+// The module is defined above, and the parameter size is set to 4
+
+// Step 2: Extend the input signals
+// Extend the input signals mul_a and mul_b by adding size number of zero bits at the most significant bit positions
+wire [2*size-1:0] mul_a_ext;
+assign mul_a_ext = { {(size){1'b0}}, mul_a }; // FIX: Use concatenation to extend the input signal
+
+// Step 3: Generate partial products
+wire [2*size-1:0] partial_product [size-1:0];
+reg [2*size-1:0] sum;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        sum <= 'd0;
+    end else begin
+        sum <= 'd0;
+        for (int i = 0; i < size; i++) begin
+            if (mul_b[i] == 1'b1) begin
+                sum <= sum + (mul_a_ext << i);
+            end
+        end
+    end
+end
+
+// Step 5: Calculate the final product
+reg [2*size-1:0] product;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        product <= 'd0;
+    end else begin
+        product <= sum;
+    end
+end
+
+// Step 6: Implement the pipeline
+reg [2*size-1:0] pipeline_reg1;
+reg [2*size-1:0] pipeline_reg2;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        pipeline_reg1 <= 'd0;
+        pipeline_reg2 <= 'd0;
+    end else begin
+        pipeline_reg1 <= product;
+        pipeline_reg2 <= pipeline_reg1;
+    end
+end
+
+// FIX: Assign the final product to the output
+assign mul_out = pipeline_reg2;
+
+endmodule
+```

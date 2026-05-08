@@ -1,0 +1,97 @@
+The persistent errors indicate that there are still significant issues with the logic in the design. Let's evaluate the root causes and suggest potential fixes.
+
+### Evaluation of Errors:
+
+1. **Mismatch in `ena` and `q`:**
+   - The large number of mismatches in both `ena` and `q` suggests that the counting logic or enable signal logic is fundamentally flawed.
+   - The mismatch in `ena` and `q` outputs indicates that the BCD counting logic and the enable signals are not synchronized with the expected behavior.
+
+2. **Reset Functionality:**
+   - Although the reset logic seems to be implemented correctly by initializing all registers, there might be an issue with how it interacts with the rest of the logic during normal operation.
+
+### Suggested Fixes:
+
+1. **Reevaluate BCD Counting Logic:**
+   - Double-check the logic for incrementing each BCD digit, ensuring that carry and rollover are handled correctly.
+   - Ensure that the enable signals are correctly indicating when to increment the next higher digit.
+
+2. **Synchronize Logic:**
+   - Make sure all logic is properly synchronized with the clock and confirm that there are no race conditions or incorrect assumptions about timing.
+
+3. **Debugging and Verification:**
+   - Add debug statements or assertions to track the values of `bcd`, `ena`, and `q` throughout the simulation to pinpoint exactly where the logic diverges from expectations.
+
+4. **Review Timing and Edge Cases:**
+   - Ensure that the logic for handling edge cases, such as rolling over from 9999 to 0000, is correctly implemented within the counter.
+
+5. **Implementation of Enable Signals:**
+   - Ensure the enable signals reflect the correct rollover state of each BCD digit to properly cascade the increment to the next higher digit.
+
+### Revised Implementation Strategy:
+
+Below is a revised implementation that incorporates these suggestions:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    output reg [2:0] ena,
+    output reg [15:0] q
+);
+
+    reg [3:0] bcd [3:0]; // 4 BCD digits
+
+    parameter MAX_BCD_DIGIT = 4'd9;
+
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            // Comprehensive Reset Logic
+            bcd[0] <= 4'd0;
+            bcd[1] <= 4'd0;
+            bcd[2] <= 4'd0;
+            bcd[3] <= 4'd0;
+            ena <= 3'b000;
+        end else begin
+            // Improved BCD Counting Logic
+            // Increment ones digit
+            if (bcd[0] == MAX_BCD_DIGIT) begin
+                bcd[0] <= 4'd0;
+                ena[0] <= 1'b1; // Enable tens digit
+            end else begin
+                bcd[0] <= bcd[0] + 4'd1;
+                ena[0] <= 1'b0;
+            end
+
+            // Increment tens digit
+            if (ena[0] && bcd[1] == MAX_BCD_DIGIT) begin
+                bcd[1] <= 4'd0;
+                ena[1] <= 1'b1; // Enable hundreds digit
+            end else if (ena[0]) begin
+                bcd[1] <= bcd[1] + 4'd1;
+                ena[1] <= 1'b0;
+            end
+
+            // Increment hundreds digit
+            if (ena[1] && bcd[2] == MAX_BCD_DIGIT) begin
+                bcd[2] <= 4'd0;
+                ena[2] <= 1'b1; // Enable thousands digit
+            end else if (ena[1]) begin
+                bcd[2] <= bcd[2] + 4'd1;
+                ena[2] <= 1'b0;
+            end
+
+            // Increment thousands digit
+            if (ena[2] && bcd[3] == MAX_BCD_DIGIT) begin
+                bcd[3] <= 4'd0;
+            end else if (ena[2]) begin
+                bcd[3] <= bcd[3] + 4'd1;
+            end
+        end
+
+        // Ensure Output Assignment correctly reflects BCD digits
+        q <= {bcd[3], bcd[2], bcd[1], bcd[0]};
+    end
+endmodule
+```
+
+After implementing these changes, re-run the simulation to verify improvements. If issues persist, consider more granular debugging to isolate specific logic faults.

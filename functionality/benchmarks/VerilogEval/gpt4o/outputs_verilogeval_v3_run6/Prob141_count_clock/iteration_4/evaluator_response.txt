@@ -1,0 +1,104 @@
+The testbench results indicate persistent issues across all outputs (`pm`, `hh`, `mm`, `ss`). Let's analyze the potential causes and propose solutions:
+
+### Identified Issues:
+
+1. **Reset Logic**:
+   - Ensure that the reset logic is correctly resetting the clock to 12:00:00 AM and that it has priority over the enable signal.
+
+2. **BCD Representation and Rollover Logic**:
+   - Ensure that all counters (`hh`, `mm`, `ss`) are correctly implemented using BCD.
+   - Verify that the logic for transitioning from 59 to 00 for both seconds and minutes is correctly implemented.
+
+3. **Hours Counter and AM/PM Toggle Logic**:
+   - The hours counter may not correctly handle transitions from 11 to 12 and back to 1.
+   - Ensure that the `pm` signal correctly toggles at the transition point between 11:59:59 and 12:00:00.
+
+4. **Enable Signal Propagation**:
+   - Ensure that the enable signals (`ena_min`, `ena_hour`) are properly managed to avoid incorrect increments.
+
+### Suggested Fixes:
+
+1. **Ensure Proper Reset Initialization**:
+   - Double-check that all registers are correctly reset to their initial values when `reset` is asserted.
+
+2. **Verify BCD Implementation and Logic**:
+   - Confirm that each BCD counter correctly increments and resets.
+   - Ensure that the increment logic for each counter correctly handles edge cases, such as bounding checks for BCD digits.
+
+3. **Fix Hours Counter Logic**:
+   - Implement logic to correctly reset the hours counter from 12 to 1.
+   - Ensure that `pm` toggles appropriately when hours roll over from 11 to 12.
+
+4. **Check Enable Signal Usage**:
+   - Ensure that enable signals (`ena_min`, `ena_hour`) are used correctly to avoid unintended increments.
+
+### Code Modifications:
+Implement these fixes in the Verilog code:
+
+```verilog
+module TopModule (
+    input wire clk,       // Clock signal
+    input wire reset,     // Active high reset
+    input wire ena,       // Enable signal
+    output reg pm,        // AM/PM indicator
+    output reg [7:0] hh,  // Hours in BCD
+    output reg [7:0] mm,  // Minutes in BCD
+    output reg [7:0] ss   // Seconds in BCD
+);
+
+    // Internal signals for enable propagation
+    reg ena_min;
+    reg ena_hour;
+
+    // Step 2: Initialization on Reset
+    always @(posedge clk) begin
+        if (reset) begin
+            // Fix: Initialize to 12:00:00 AM
+            hh <= 8'b0001_0010; // BCD for 12
+            mm <= 8'b0000_0000; // BCD for 00
+            ss <= 8'b0000_0000; // BCD for 00
+            pm <= 1'b0;         // AM
+            ena_min <= 1'b0;
+            ena_hour <= 1'b0;
+        end else if (ena) begin
+            // Step 3: Seconds Counter Logic
+            if (ss == 8'b0101_1001) begin // Fix: BCD for 59
+                ss <= 8'b0000_0000;       // Reset seconds to 00
+                ena_min <= 1'b1;          // Enable minutes increment
+            end else begin
+                ss <= ss + 1'b1;          // Increment seconds
+                ena_min <= 1'b0;
+            end
+
+            // Step 4: Minutes Counter Logic
+            if (ena_min) begin
+                if (mm == 8'b0101_1001) begin // Fix: BCD for 59
+                    mm <= 8'b0000_0000;       // Reset minutes to 00
+                    ena_hour <= 1'b1;         // Enable hours increment
+                end else begin
+                    mm <= mm + 1'b1;          // Increment minutes
+                    ena_hour <= 1'b0;
+                end
+            end
+
+            // Step 5: Hours Counter Logic
+            if (ena_hour) begin
+                if (hh == 8'b0001_0010) begin // Fix: BCD for 12
+                    hh <= 8'b0000_0001;       // Reset hours to 01
+                    pm <= ~pm;                // Toggle AM/PM
+                end else if (hh == 8'b0001_0001) begin // Fix: BCD for 11
+                    hh <= 8'b0001_0010;       // Increment to 12
+                end else begin
+                    hh <= hh + 1'b1;          // Increment hours
+                end
+                ena_hour <= 1'b0;
+            end
+        end
+    end
+endmodule
+```
+
+### Summary
+- Double-check the reset logic to ensure all values are initialized correctly.
+- Verify BCD representation and ensure correct implementation of increment and rollover logic.
+- Address any issues with enable signal propagation and ensure `pm` toggles correctly at the 12-hour transition.

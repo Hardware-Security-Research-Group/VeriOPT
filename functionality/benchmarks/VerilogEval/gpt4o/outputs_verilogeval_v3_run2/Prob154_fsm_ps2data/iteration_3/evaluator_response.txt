@@ -1,0 +1,96 @@
+The simulation results indicate persistent mismatches in the `out_bytes` and `done` outputs, suggesting a deeper issue with the FSM logic or data handling. Let's evaluate potential issues and suggest necessary fixes:
+
+### Evaluation of Potential Issues:
+
+1. **State Transition and Timing:**
+   - The FSM might not be handling the transitions precisely, especially in how it identifies and captures the first byte based on `in[3]`.
+   - The `done` signal might be asserted at incorrect cycles relative to the byte capture sequence.
+
+2. **Data Capturing Logic:**
+   - There may be an issue with how bytes are stored or retrieved, causing incorrect values in `out_bytes`.
+
+3. **Output Logic:**
+   - The `out_bytes` or `done` signals might not be updating correctly with valid data when expected.
+
+### Suggested Fixes:
+
+1. **Refine State Transition Logic:**
+   - Ensure that each state transition condition is evaluated accurately and that the capturing of data corresponds directly to these transitions.
+
+2. **Adjust Data Capture:**
+   - Verify that the logic captures bytes in the correct order and updates `out_bytes` only when a complete valid message is confirmed.
+
+3. **Ensure Single-Cycle `done` Assertion:**
+   - Recheck the logic to ensure `done` is asserted for exactly one cycle after the third byte is stored. 
+
+4. **Debug Step-by-Step:**
+   - Add debugging statements or signals within the module to track the internal state and values of key variables to identify where the discrepancies occur.
+
+Here's a refined version of the code addressing these potential issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+    // Step 2: Define State Machine States
+    typedef enum reg [1:0] {
+        IDLE  = 2'b00,
+        BYTE1 = 2'b01,
+        BYTE2 = 2'b10,
+        BYTE3 = 2'b11
+    } state_t;
+    
+    // Step 3: Declare Registers
+    reg [1:0] state;  // Register for state tracking
+    reg [7:0] byte1, byte2, byte3;  // Registers for message storage
+
+    // Step 4: Implement the FSM Logic
+    always @(posedge clk) begin
+        // Step 5: Reset Logic
+        if (reset) begin
+            state    <= IDLE;   // Initialize state to IDLE
+            done     <= 0;      // Clear done signal
+            byte1    <= 8'd0;   // Reset byte1 storage
+            byte2    <= 8'd0;   // Reset byte2 storage
+            byte3    <= 8'd0;   // Reset byte3 storage
+            out_bytes <= 24'd0; // Reset output bytes
+        end else begin
+            case (state)
+                // Step 6: State Transitions and Byte Storage
+                IDLE: begin
+                    done <= 0;  // Clear done signal in IDLE state
+                    if (in[3] == 1) begin
+                        state <= BYTE1;  // Transition to BYTE1 on in[3] = 1
+                        byte1 <= in;     // Store first byte
+                    end
+                end
+
+                BYTE1: begin
+                    state <= BYTE2;  // Transition to BYTE2
+                    byte2 <= in;     // Store second byte
+                end
+
+                BYTE2: begin
+                    state <= BYTE3;  // Transition to BYTE3
+                    byte3 <= in;     // Store third byte
+                end
+
+                BYTE3: begin
+                    state <= IDLE;  // Transition back to IDLE
+                    done <= 1;      // Step 8: Assert done signal for one cycle
+                    out_bytes <= {byte1, byte2, byte3};  // Step 7: Update out_bytes with concatenated message
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Follow-Up:
+Re-run the simulation with the revised code to verify that the issues have been addressed. If mismatches persist, additional detailed debugging may be necessary to identify specific cycles where logic diverges from expectations.

@@ -1,0 +1,63 @@
+As a planner for the 2D Convolution (Streaming Stencil Pipeline) problem, we need to devise a series of implementation steps that ensure the hardware accelerator is designed efficiently and meets the specified requirements. Here's a detailed breakdown of the steps:
+
+### Parameters, Registers, and Wires
+
+1. **Parameters:**
+   - `DATA_W`: Bit width of input pixel.
+   - `IMG_WIDTH`: Image line length in pixels.
+   - `KERNEL_SIZE`: Odd kernel dimension (3 to 7).
+   - `GAIN_W`: Bit growth for preventing overflow.
+   - `COEFFS`: Flattened array of kernel coefficients.
+
+2. **Registers and Wires:**
+   - `line_buffers`: An array of shift registers or FIFOs for storing image lines.
+   - `pixel_shift_reg`: A shift register for assembling the 2D window.
+   - `convolution_result`: Register for storing the accumulated result of the convolution.
+   - `write_enable`: Control signal for enabling writes to the line buffers.
+   - `read_enable`: Control signal for reading from the line buffers.
+   - `valid_window`: Boolean flag indicating when the stencil window is fully valid.
+   - `kernel_coeffs`: Array for storing runtime-loaded kernel coefficients.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+- Declare the `conv2d` module with the specified input and output ports and parameters.
+
+#### Step 2: Line Buffer Initialization
+- Instantiate and initialize `(KERNEL_SIZE-1)` line buffers to hold image rows.
+- Ensure each buffer can store `IMG_WIDTH` pixels.
+
+#### Step 3: Pixel Shift Register
+- Implement a pixel shift register to assemble the 2D stencil window.
+- Ensure the shift register can hold `KERNEL_SIZE` pixels and can slide across the line buffers.
+
+#### Step 4: Window Validity Check
+- Implement logic to determine when the 2D stencil window is valid.
+- Utilize the `valid_in` signal and buffer fill state to set the `valid_window` flag.
+
+#### Step 5: Convolution Calculation
+- Once the window is valid, perform the matrix-vector dot product using the kernel coefficients.
+- Multiply each pixel in the window by its corresponding kernel coefficient.
+- Accumulate the results in the `convolution_result` register.
+
+#### Step 6: Accumulation and Rounding
+- Use a register of width `DATA_W+GAIN_W+⌈log2(KERNEL_SIZE²)⌉` to accumulate the convolution results.
+- Optionally implement rounding logic to adjust the final result.
+
+#### Step 7: Output Logic
+- Implement logic to drive the `valid_out` signal when a convolved pixel is ready.
+- Assign the `pixel_out` with the appropriately rounded and accumulated convolution result.
+
+#### Step 8: Padding and Edge Handling
+- Implement logic for zero-padding, replicate-padding, or mirror-padding at the image edges.
+- Adjust the line buffer and shift register input according to the selected padding method.
+
+#### Step 9: Kernel Coefficient Loading
+- Implement a method for loading kernel coefficients into the `kernel_coeffs` array at runtime.
+- Ensure coefficients can be updated without disrupting ongoing operations.
+
+#### Step 10: Image Width Parameterization
+- Implement logic to handle varying image widths.
+- Ensure correct addressing and data flow across line buffers using wrap or stall logic.
+
+By following these steps, the `conv2d` module will effectively perform 2D convolution on a streaming image while maintaining the required throughput and handling varying kernel sizes and image dimensions.

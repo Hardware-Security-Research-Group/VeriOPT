@@ -1,0 +1,104 @@
+Based on the provided error logs and the testbench, the main issue seems to be with how the `done` signal is being generated or when it is being asserted. Here's a step-by-step evaluation and suggestion for fixes:
+
+### Evaluation of Errors:
+1. **Mismatch in 'done' Signal:**
+   - The `done` signal has 149 mismatches out of 400 samples.
+   - The first mismatch occurred at time 210 ps.
+
+### Potential Sources of Error:
+- **State Transition Timing:** The state transitions might not be happening correctly or in the right sequence.
+- **Done Signal Assertion:** The `done` signal might not be asserted at the correct cycle according to the input stream.
+- **Reset Handling:** Ensure that the reset logic is correctly implemented and that the FSM resets properly.
+
+### Suggested Fixes:
+
+1. **Review State Transition Logic:**
+   - Ensure that the state transitions correctly as per the expected sequence for each byte.
+   - Specifically, verify that the transition from `BYTE3` to `IDLE` correctly sets the `done` signal in the immediate next cycle.
+
+2. **Ensure Proper Timing for 'done' Signal:**
+   - The `done` signal should be asserted exactly one cycle after the third byte is received.
+   - Add logic to ensure precise timing for setting `done`.
+
+3. **Fix Reset Handling:**
+   - Make sure that the reset logic is synchronous as specified.
+   - Double-check the reset condition to ensure it properly initializes the state and the `done` signal.
+
+### Updated Implementation:
+Below is the updated implementation with suggested fixes incorporated. These changes focus on ensuring proper state transition and timing for the `done` signal:
+
+```verilog
+`timescale 1ns/1ns
+
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+    // Parameters for state encoding
+    parameter IDLE = 2'b00;
+    parameter BYTE1 = 2'b01;
+    parameter BYTE2 = 2'b10;
+    parameter BYTE3 = 2'b11;
+
+    // Registers to hold the current state
+    reg [1:0] state, next_state;
+
+    // State Transition Logic
+    // Always block triggered on positive edge of clock and active high reset
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset condition - Transition to IDLE state
+            state <= IDLE;
+            done <= 0; // Ensure done is reset
+        end else begin
+            // Transition to next state
+            state <= next_state;
+        end
+    end
+
+    // Next state logic based on current state and input
+    always @(*) begin
+        case (state)
+            // IDLE State Logic
+            IDLE: begin
+                if (in[3] == 1)
+                    next_state = BYTE1; // Transition to BYTE1 if in[3] is 1
+                else
+                    next_state = IDLE;  // Remain in IDLE
+                done = 0; // Ensure done is 0 in IDLE
+            end
+
+            // BYTE1 State Logic
+            BYTE1: begin
+                next_state = BYTE2; // Transition to BYTE2
+                done = 0; // Ensure done is 0 in BYTE1
+            end
+
+            // BYTE2 State Logic
+            BYTE2: begin
+                next_state = BYTE3; // Transition to BYTE3
+                done = 0; // Ensure done is 0 in BYTE2
+            end
+
+            // BYTE3 State Logic
+            BYTE3: begin
+                next_state = IDLE; // Transition back to IDLE
+                done = 1; // Signal done at the end of BYTE3 state
+            end
+
+            default: begin
+                next_state = IDLE; // Default case for safety
+                done = 0; // Default done to 0
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Summary:
+- The key fixes involve ensuring the `done` signal is asserted exactly one cycle after `BYTE3` by setting `done` in the state logic.
+- The reset logic is also reviewed to ensure proper initialization.

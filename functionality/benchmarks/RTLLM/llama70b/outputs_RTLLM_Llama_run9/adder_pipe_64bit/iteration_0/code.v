@@ -1,0 +1,113 @@
+// Step 1: Define the module and its ports
+module adder_pipe_64bit(
+    input clk,
+    input rst_n,
+    input i_en,
+    input [63:0] adda,
+    input [63:0] addb,
+    output reg [64:0] result,
+    output reg o_en
+);
+
+// Step 2: Define the internal registers and signals
+reg [63:0] adda_reg, addb_reg;
+reg [63:0] sum_reg [3:0]; // 4 pipeline stages
+reg [63:0] carry_reg [3:0];
+reg i_en_reg, i_en_reg2, i_en_reg3;
+
+// Step 3: Implement the pipeline stages
+// Step 3a: Synchronize the input enable signal
+always @(posedge clk or negedge rst_n) begin
+    // Reset the input enable signal when rst_n is low
+    if (!rst_n) begin
+        i_en_reg <= 1'b0;
+        i_en_reg2 <= 1'b0;
+        i_en_reg3 <= 1'b0;
+    end else if (i_en) begin
+        // Synchronize the input enable signal with the clock
+        i_en_reg <= 1'b1;
+        i_en_reg2 <= i_en_reg;
+        i_en_reg3 <= i_en_reg2;
+    end
+end
+
+// Step 3b: Store the input operands
+always @(posedge clk or negedge rst_n) begin
+    // Reset the input operands when rst_n is low
+    if (!rst_n) begin
+        adda_reg <= 64'd0;
+        addb_reg <= 64'd0;
+    end else if (i_en_reg) begin
+        // Store the input operands
+        adda_reg <= adda;
+        addb_reg <= addb;
+    end
+end
+
+// Step 3c: Calculate the sum values for pipeline stage 1
+always @(posedge clk or negedge rst_n) begin
+    // Reset the sum and carry signals when rst_n is low
+    if (!rst_n) begin
+        sum_reg[0] <= 64'd0;
+        carry_reg[0] <= 64'd0;
+    end else if (i_en_reg2) begin
+        // Calculate the sum values for pipeline stage 1
+        sum_reg[0] <= adda_reg[15:0] + addb_reg[15:0];
+        carry_reg[0] <= (adda_reg[15:0] + addb_reg[15:0]) >> 16;
+    end
+end
+
+// Step 3d: Calculate the sum values for pipeline stage 2
+always @(posedge clk or negedge rst_n) begin
+    // Reset the sum and carry signals when rst_n is low
+    if (!rst_n) begin
+        sum_reg[1] <= 64'd0;
+        carry_reg[1] <= 64'd0;
+    end else if (i_en_reg2) begin
+        // Calculate the sum values for pipeline stage 2
+        sum_reg[1] <= {sum_reg[0][15:0], adda_reg[31:16] + addb_reg[31:16] + carry_reg[0]};
+        carry_reg[1] <= (adda_reg[31:16] + addb_reg[31:16] + carry_reg[0]) >> 16;
+    end
+end
+
+// Step 3e: Calculate the sum values for pipeline stage 3
+always @(posedge clk or negedge rst_n) begin
+    // Reset the sum and carry signals when rst_n is low
+    if (!rst_n) begin
+        sum_reg[2] <= 64'd0;
+        carry_reg[2] <= 64'd0;
+    end else if (i_en_reg2) begin
+        // Calculate the sum values for pipeline stage 3
+        sum_reg[2] <= {sum_reg[1][15:0], adda_reg[47:32] + addb_reg[47:32] + carry_reg[1]};
+        carry_reg[2] <= (adda_reg[47:32] + addb_reg[47:32] + carry_reg[1]) >> 16;
+    end
+end
+
+// Step 3f: Calculate the sum values for pipeline stage 4
+always @(posedge clk or negedge rst_n) begin
+    // Reset the sum and carry signals when rst_n is low
+    if (!rst_n) begin
+        sum_reg[3] <= 64'd0;
+        carry_reg[3] <= 64'd0;
+    end else if (i_en_reg2) begin
+        // Calculate the sum values for pipeline stage 4
+        sum_reg[3] <= {sum_reg[2][15:0], adda_reg[63:48] + addb_reg[63:48] + carry_reg[2]};
+        carry_reg[3] <= (adda_reg[63:48] + addb_reg[63:48] + carry_reg[2]) >> 16;
+    end
+end
+
+// Step 4: Update the output enable signal
+always @(posedge clk or negedge rst_n) begin
+    // Reset the output enable signal when rst_n is low
+    if (!rst_n) begin
+        o_en <= 1'b0;
+    end else if (i_en_reg3) begin
+        // Update the output enable signal
+        o_en <= 1'b1;
+    end
+end
+
+// Step 5: Define the output result
+assign result = {carry_reg[3], sum_reg[3]};
+
+endmodule

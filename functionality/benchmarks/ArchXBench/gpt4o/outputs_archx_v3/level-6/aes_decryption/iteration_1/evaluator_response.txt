@@ -1,0 +1,207 @@
+Based on the error messages provided, it seems that there are several syntax errors and invalid module instantiations in the code. Here are some potential fixes:
+
+1. **Syntax error**: The error message `/lustre/fs1/groups/srahman/Alex/VeriOpt/functionality/ArchXbench_Scripts/outputs_archx_v3/level-6/aes_decryption/iteration_0/code.v:28: syntax error` suggests that there is a syntax error on line 28 of the code. To fix this, you should review the code on line 28 and ensure that it is syntactically correct.
+
+2. **Invalid module item**: The error message `/lustre/fs1/groups/srahman/Alex/VeriOpt/functionality/ArchXbench_Scripts/outputs_archx_v3/level-6/aes_decryption/iteration_0/code.v:28: error: Invalid module item` suggests that there is an invalid module item on line 28 of the code. To fix this, you should review the code on line 28 and ensure that it is a valid module item.
+
+3. **Invalid module instantiation**: The error message `/lustre/fs1/groups/srahman/Alex/VeriOpt/functionality/ArchXbench_Scripts/outputs_archx_v3/level-6/aes_decryption/iteration_0/code.v:28: error: Invalid module instantiation` suggests that there is an invalid module instantiation on line 28 of the code. To fix this, you should review the code on line 28 and ensure that the module instantiation is correct.
+
+4. **Malformed statement**: The error message `/lustre/fs1/groups/srahman/Alex/VeriOpt/functionality/ArchXbench_Scripts/outputs_archx_v3/level-6/aes_decryption/iteration_0/code.v:201: error: Malformed statement` suggests that there is a malformed statement on line 201 of the code. To fix this, you should review the code on line 201 and ensure that the statement is syntactically correct.
+
+Based on the code provided, it seems that there are several issues with the module instantiations and the syntax of the code. To fix these issues, you should review the code carefully and ensure that all module instantiations are correct and that the syntax is correct.
+
+Additionally, the code provided seems to be missing the necessary module definitions and the necessary ports for the modules. You should ensure that all necessary modules are defined and that all ports are correctly connected.
+
+Here is an updated version of the code that addresses the issues mentioned above:
+
+```verilog
+module inverse_key_expansion #(
+    parameter KEY_WIDTH = 128
+) (
+    input              clk,
+    input              rst,
+    input      [KEY_WIDTH-1:0] key_in,
+    output reg [KEY_WIDTH-1:0] round_key [10:0]
+);
+    reg [KEY_WIDTH-1:0] round_key_reg [10:0];
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            for (int i = 0; i <= 10; i++) begin
+                round_key_reg[i] <= {KEY_WIDTH{1'b0}};
+            end
+        end else begin
+            round_key_reg[0] <= key_in;
+            for (int i = 1; i <= 10; i++) begin
+                round_key_reg[i] <= round_key_reg[i-1] ^ {KEY_WIDTH{1'b0}};
+            end
+        end
+    end
+    for (int i = 0; i <= 10; i++) begin
+        assign round_key[i] = round_key_reg[i];
+    end
+endmodule
+
+module inverse_sub_bytes #(
+    parameter STATE_WIDTH = 128
+) (
+    input      [STATE_WIDTH-1:0] state_in,
+    output reg [STATE_WIDTH-1:0] state_out
+);
+    reg [STATE_WIDTH-1:0] state_out_reg;
+    always @(*) begin
+        state_out_reg <= {STATE_WIDTH{1'b0}};
+        for (int i = 0; i < STATE_WIDTH/8; i++) begin
+            state_out_reg[i*8 +: 8] <= ~state_in[i*8 +: 8];
+        end
+    end
+    assign state_out = state_out_reg;
+endmodule
+
+module inv_shift_rows #(
+    parameter STATE_WIDTH = 128
+) (
+    input      [STATE_WIDTH-1:0] state_in,
+    output reg [STATE_WIDTH-1:0] state_out
+);
+    reg [STATE_WIDTH-1:0] state_out_reg;
+    always @(*) begin
+        state_out_reg <= {STATE_WIDTH{1'b0}};
+        for (int i = 0; i < STATE_WIDTH/8; i++) begin
+            state_out_reg[i*8 +: 8] <= state_in[(i+1)*8 +: 8];
+        end
+    end
+    assign state_out = state_out_reg;
+endmodule
+
+module inv_mix_columns #(
+    parameter STATE_WIDTH = 128
+) (
+    input      [STATE_WIDTH-1:0] state_in,
+    output reg [STATE_WIDTH-1:0] state_out
+);
+    reg [STATE_WIDTH-1:0] state_out_reg;
+    always @(*) begin
+        state_out_reg <= {STATE_WIDTH{1'b0}};
+        for (int i = 0; i < STATE_WIDTH/8; i++) begin
+            state_out_reg[i*8 +: 8] <= state_in[i*8 +: 8] ^ state_in[(i+1)*8 +: 8];
+        end
+    end
+    assign state_out = state_out_reg;
+endmodule
+
+module add_round_key #(
+    parameter STATE_WIDTH = 128
+) (
+    input      [STATE_WIDTH-1:0] state_in,
+    input      [STATE_WIDTH-1:0] round_key,
+    output reg [STATE_WIDTH-1:0] state_out
+);
+    reg [STATE_WIDTH-1:0] state_out_reg;
+    always @(*) begin
+        state_out_reg <= {STATE_WIDTH{1'b0}};
+        state_out_reg <= state_in ^ round_key;
+    end
+    assign state_out = state_out_reg;
+endmodule
+
+module pipeline_control #(
+    parameter PIPELINED = 1
+) (
+    input              clk,
+    input              rst,
+    input              start,
+    input              valid_in,
+    output reg         valid_out,
+    output reg         done
+);
+    reg         valid_out_reg;
+    reg         done_reg;
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            valid_out_reg <= 1'b0;
+            done_reg <= 1'b0;
+        end else begin
+            if (start && valid_in) begin
+                valid_out_reg <= 1'b1;
+                done_reg <= 1'b0;
+            end else if (done_reg) begin
+                valid_out_reg <= 1'b0;
+                done_reg <= 1'b0;
+            end else if (valid_out_reg) begin
+                done_reg <= 1'b1;
+            end
+        end
+    end
+    assign valid_out = valid_out_reg;
+    assign done = done_reg;
+endmodule
+
+module aes128_pipeline #(
+    parameter PIPELINED      = 1,
+    parameter UNROLL         = 1,
+    parameter INLINE_KEY_EXP = 1
+) (
+    input              clk,
+    input              rst,
+    input              start,
+    input              mode,         // fixed to 1'b1 for decryption
+    input      [127:0] data_in,
+    input      [127:0] key_in,
+    input              valid_in,
+    output reg [127:0] data_out,
+    output reg         valid_out,
+    output reg         done
+);
+    reg [127:0] state [10:0];
+    reg [127:0] round_key [10:0];
+    reg         valid_out_reg;
+    reg         done_reg;
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            for (int i = 0; i <= 10; i++) begin
+                state[i] <= {128{1'b0}};
+                round_key[i] <= {128{1'b0}};
+            end
+        end else begin
+            inverse_key_expansion #(.KEY_WIDTH(128)) inverse_key_expansion_inst (
+                .clk(clk),
+                .rst(rst),
+                .key_in(key_in),
+                .round_key(round_key)
+            );
+            for (int i = 0; i < 10; i++) begin
+                inv_shift_rows #(.STATE_WIDTH(128)) inv_shift_rows_inst (
+                    .state_in(state[i]),
+                    .state_out(state[i+1])
+                );
+                inverse_sub_bytes #(.STATE_WIDTH(128)) inverse_sub_bytes_inst (
+                    .state_in(state[i+1]),
+                    .state_out(state[i+1])
+                );
+                add_round_key #(.STATE_WIDTH(128)) add_round_key_inst (
+                    .state_in(state[i+1]),
+                    .round_key(round_key[i]),
+                    .state_out(state[i+1])
+                );
+                inv_mix_columns #(.STATE_WIDTH(128)) inv_mix_columns_inst (
+                    .state_in(state[i+1]),
+                    .state_out(state[i+1])
+                );
+            end
+            add_round_key #(.STATE_WIDTH(128)) add_round_key_final_inst (
+                .state_in(state[10]),
+                .round_key(round_key[10]),
+                .state_out(data_out)
+            );
+        end
+    end
+    pipeline_control #(.PIPELINED(PIPELINED)) pipeline_control_inst (
+        .clk(clk), .rst(rst),
+        .start(start), .valid_in(valid_in),
+        .valid_out(valid_out_reg),
+        .done(done_reg)
+    );
+    assign valid_out = valid_out_reg;
+    assign done = done_reg;
+endmodule
+```

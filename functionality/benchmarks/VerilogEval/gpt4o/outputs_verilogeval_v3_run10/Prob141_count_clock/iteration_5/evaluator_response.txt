@@ -1,0 +1,87 @@
+The persistent issues and mismatches across all outputs indicate that the current logic isn't achieving the correct behavior. Let's reevaluate and suggest precise fixes:
+
+### Issues Identified:
+
+1. **BCD Counting Logic:**
+   - If any of the `hh`, `mm`, or `ss` exceed valid BCD limits, it may be causing mismatches.
+
+2. **Hour Transition and AM/PM Logic:**
+   - Correct logic for transitioning from `11:59:59` to `12:00:00` and toggling `pm` might be missing details.
+
+3. **Reset and Enable Logic:**
+   - Ensure the reset logic correctly initializes every time it's triggered, and enable logic operates accurately.
+
+### Suggested Fixes:
+
+1. **BCD Counting Logic:**
+   - Add checks and corrections explicitly for each digit to ensure that no digit exceeds `9` in BCD.
+
+2. **Hour Transition Logic:**
+   - Implement a more detailed logic to handle transitions from `11:59:59` to `12:00:00`, resetting hours to `01` after `12`.
+
+3. **AM/PM Toggle Logic:**
+   - Ensure `pm` toggling happens consistently and correctly only during the transition from `11:59:59` to `12:00:00`.
+
+4. **Correcting the Implementation:**
+   - Verify that the logic follows a clear sequence for resetting and counting, ensuring that each step is executed in the correct order.
+
+### Implementation Details:
+
+- Use state machines or additional logic to manage transitions and toggling.
+- Add debugging outputs to trace where the logic might be breaking or not executing as expected.
+
+Implement these changes and re-test. Here is how the corrected code might look:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input ena,
+    output reg pm,
+    output reg [7:0] hh,
+    output reg [7:0] mm,
+    output reg [7:0] ss
+);
+
+    // Reset Logic - Initialize to "12:00 AM"
+    always @(posedge clk) begin
+        if (reset) begin
+            // Proper initialization on reset
+            hh <= 8'b0001_0010; // BCD for 12
+            mm <= 8'b0000_0000; // BCD for 00
+            ss <= 8'b0000_0000; // BCD for 00
+            pm <= 0;           // AM
+        end
+        // Enable Logic - Increment when enabled
+        else if (ena) begin
+            // BCD Enforcement for Seconds Counter
+            if (ss == 8'b0101_1001) begin // BCD for 59
+                ss <= 8'b0000_0000; // Reset to 00
+                // BCD Enforcement for Minutes Counter
+                if (mm == 8'b0101_1001) begin // BCD for 59
+                    mm <= 8'b0000_0000; // Reset to 00
+                    // Hour Transition Logic
+                    if (hh == 8'b0001_0010) begin // BCD for 12
+                        hh <= 8'b0000_0001; // Reset to 01
+                        // AM/PM Toggle Logic
+                        pm <= ~pm; // Toggle AM/PM
+                    end else if (hh == 8'b0001_0001) begin // BCD for 11
+                        hh <= 8'b0001_0010; // Increment to 12
+                    end else begin
+                        hh <= hh + 8'b0000_0001; // Increment hours
+                    end
+                end else begin
+                    mm <= mm + 8'b0000_0001; // Increment minutes
+                end
+            end else begin
+                ss <= ss + 8'b0000_0001; // Increment seconds
+            end
+        end
+    end
+
+    // Note: Output Assignments are implicitly handled within the always block
+
+endmodule
+```
+
+Re-test the design to ensure that these logic corrections have resolved the issues.

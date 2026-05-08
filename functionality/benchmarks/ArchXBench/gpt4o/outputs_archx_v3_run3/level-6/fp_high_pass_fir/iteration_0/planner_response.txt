@@ -1,0 +1,60 @@
+To plan the implementation of the `fp_highpass_fir` module, we'll break down the problem statement into manageable steps and identify the main components needed for the design. Here are the implementation steps:
+
+### Parameters and Registers
+
+1. **Parameters:**
+   - `TAP_CNT`: Number of filter taps (default 31, must be odd and can range from 15 to 127).
+   - `PIPE_DEPTH`: Pipeline depth for each multiplier/adder.
+
+2. **Registers and Wires:**
+   - `delay_line`: A tapped delay line to hold the most recent samples. This should be an array of size `TAP_CNT`.
+   - `coeffs`: An array to hold the FIR filter coefficients, each a 32-bit float.
+   - `partial_products`: An array to store the intermediate products of the delay line samples and coefficients.
+   - `sum`: A register to hold the accumulated sum of the products.
+   - `valid_pipeline`: A shift register to manage valid signal propagation through the pipeline stages.
+
+### Implementation Steps
+
+**Step 1:** **Module Declaration**
+- Declare the module `fp_highpass_fir` with input and output ports as specified.
+- Define parameters `TAP_CNT` and `PIPE_DEPTH`.
+
+**Step 2:** **Input Handling**
+- Implement a mechanism to load the coefficients into the `coeffs` array, which can be done at design time or runtime.
+- Use a delay line of size `TAP_CNT` to store the input samples.
+
+**Step 3:** **Pipelined Multiplier/Adder Tree**
+- **Multiplier Pipeline:**
+  - For each tap, multiply the corresponding sample in the delay line by its coefficient.
+  - Use a pipelined floating-point multiplier to perform the multiplication.
+  - Store the results in the `partial_products` array.
+  
+- **Adder Tree Pipeline:**
+  - Use a pipelined adder tree to sum the `partial_products`.
+  - Accumulate the results in the `sum` register.
+  
+**Step 4:** **Output Generation**
+- Implement a mechanism to zero-extend the input for the initial `TAP_CNT−1` cycles.
+- Once the pipeline is filled, assert `valid_out` and output the computed high-pass filtered sample as `data_out`.
+
+**Step 5:** **Valid Signal Propagation**
+- Use a shift register (`valid_pipeline`) to propagate the `valid_in` signal through the pipeline stages.
+- Ensure `valid_out` is asserted only when the pipeline is full and ready to produce a valid output.
+
+**Step 6:** **Reset Logic**
+- Implement synchronous reset logic to initialize all registers and state elements to zero or their appropriate start values.
+
+**Step 7:** **Optional Features (If Implemented)**
+- Implement logic for runtime coefficient updates.
+- Allow parameterizable internal pipeline stages for trading off latency against clock frequency.
+- Implement floating-point rounding mode selection as a parameterized feature if required.
+
+### Additional Considerations
+
+- **Coefficient Symmetry Optimization:**
+  - If the coefficients are symmetric, optimize the design by summing sample pairs and reducing the number of multiplications.
+
+- **Edge Case Handling:**
+  - Ensure proper handling of edge cases, such as reset conditions and boundary values.
+
+This plan provides a structured approach to implementing the `fp_highpass_fir` module, ensuring that each component and feature is accounted for systematically.

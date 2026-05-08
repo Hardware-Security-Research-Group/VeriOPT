@@ -1,0 +1,85 @@
+As a planner, I will break down the implementation steps required to solve the problem of accumulating four 8-bit input data values and outputting the accumulated sum along with a valid output signal. Here's how we can structure the implementation:
+
+### Parameters and Registers:
+1. **Parameters:**
+   - `DATA_WIDTH = 8`: Width of the input data.
+   - `ACCUM_WIDTH = 10`: Width of the accumulated output data. This is 10 bits to handle potential overflow when adding four 8-bit numbers.
+
+2. **Registers and Wires:**
+   - `reg [ACCUM_WIDTH-1:0] sum_reg`: Register to store the accumulated sum of the input data.
+   - `reg [1:0] count`: 2-bit register to count the number of valid input data received.
+   - `reg valid_out_reg`: Register to store the valid output signal.
+
+### Implementation Steps:
+
+**Step 1: Module Declaration**
+- Declare the module `accu` with the specified input and output ports.
+
+**Step 2: Register Initialization**
+- Use an `always` block triggered on the negative edge of `rst_n` or the positive edge of `clk` to handle reset and clock-triggered operations.
+- On reset (`~rst_n`), initialize `sum_reg` to 0, `count` to 0, and `valid_out_reg` to 0.
+
+**Step 3: Data Accumulation Logic**
+- Within the same `always` block, check if `valid_in` is high.
+  - If `valid_in` is high, add `data_in` to `sum_reg` and increment `count`.
+  - If `count` reaches 3 after the addition (indicating that this is the fourth valid data), set `valid_out_reg` to 1, indicating that the accumulation is complete.
+  - Reset `sum_reg` and `count` after the valid output occurs.
+
+**Step 4: Output Assignments**
+- Assign the value of `sum_reg` to `data_out`.
+- Assign the value of `valid_out_reg` to `valid_out`.
+
+Now, let's implement the code based on this plan:
+
+```verilog
+module accu (
+    input clk,
+    input rst_n,
+    input [7:0] data_in,
+    input valid_in,
+    output reg valid_out,
+    output reg [9:0] data_out
+);
+
+    // Define parameters
+    parameter DATA_WIDTH = 8;
+    parameter ACCUM_WIDTH = 10;
+
+    // Registers to store accumulated sum and count of inputs
+    reg [ACCUM_WIDTH-1:0] sum_reg;
+    reg [1:0] count;
+    reg valid_out_reg;
+
+    // Always block for synchronous operations
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            // Reset condition
+            sum_reg <= 0;
+            count <= 0;
+            valid_out_reg <= 0;
+        end else begin
+            if (valid_in) begin
+                // Accumulate data and increment count
+                sum_reg <= sum_reg + data_in;
+                count <= count + 1;
+
+                // Check if four data inputs have been accumulated
+                if (count == 3) begin
+                    valid_out_reg <= 1;
+                    count <= 0; // Reset count after four inputs
+                    sum_reg <= 0; // Reset sum after producing valid output
+                end else begin
+                    valid_out_reg <= 0;
+                end
+            end
+        end
+    end
+
+    // Output assignments
+    assign data_out = sum_reg;
+    assign valid_out = valid_out_reg;
+
+endmodule
+```
+
+This code implements the required functionality by accumulating four input data values and signaling a valid output when the accumulation is complete. The `valid_out` signal lasts only one cycle and the accumulated sum is outputted as `data_out`.

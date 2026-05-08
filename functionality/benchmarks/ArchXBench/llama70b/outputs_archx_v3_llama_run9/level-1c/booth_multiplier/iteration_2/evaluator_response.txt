@@ -1,0 +1,109 @@
+The error message "Timeout" typically indicates that the simulation has exceeded its maximum allowed runtime or has encountered an infinite loop.
+
+After reviewing the testbench and the code, I notice that the `ready` signal is not being properly reset in the `booth_multiplier` module. This could cause the simulation to wait indefinitely for the `ready` signal to be asserted.
+
+To fix this issue, I would suggest adding a reset statement for the `ready` signal in the `booth_multiplier` module.
+
+Here is the updated code:
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset all internal registers and output signals
+        state <= 2'b00;
+        ready <= 1'b0;
+        product <= 0;
+        accumulator <= 0;
+        multiplicand <= 0;
+        multiplier <= 0;
+        counter <= 0;
+        output_reg <= 0;
+    end else begin
+        // ...
+    end
+end
+
+always @(posedge clk) begin
+    if (ready) begin
+        ready <= 1'b0;
+    end
+end
+```
+However, this may not be sufficient to fix the issue. The problem may be due to the fact that the `ready` signal is not being properly asserted in the `booth_multiplier` module.
+
+To fix this issue, I would suggest modifying the `booth_multiplier` module to properly assert the `ready` signal when the multiplication is complete.
+
+Here is the updated code:
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset all internal registers and output signals
+        state <= 2'b00;
+        ready <= 1'b0;
+        product <= 0;
+        accumulator <= 0;
+        multiplicand <= 0;
+        multiplier <= 0;
+        counter <= 0;
+        output_reg <= 0;
+    end else begin
+        case (state)
+            2'b00: begin // IDLE state
+                // Wait for start signal, load operands, and initialize internal registers
+                if (start) begin
+                    multiplicand <= {{N{A[N-1]}}, A};
+                    multiplier <= B;
+                    accumulator <= 0;
+                    counter <= 0;
+                    state <= 2'b01;
+                end
+            end
+            2'b01: begin // MULTIPLY state
+                // Perform Booth multiplication
+                if (counter < N) begin
+                    // Perform add, subtract, or no operation based on Booth encoding
+                    reg [1:0] booth_encoding;
+                    if (counter == N-1) begin
+                        booth_encoding <= 2'b00; // No operation for last iteration
+                    end else begin
+                        booth_encoding <= {multiplier[N-1], multiplier[N-2]};
+                    end
+                    case (booth_encoding)
+                        2'b00: begin
+                            // No operation (shift only)
+                            accumulator <= {accumulator[2*N-1], accumulator[2*N-1:1]};
+                        end
+                        2'b01: begin
+                            // Add multiplicand
+                            accumulator <= {accumulator[2*N-1], accumulator[2*N-1:1]} + multiplicand;
+                        end
+                        2'b10: begin
+                            // Subtract multiplicand
+                            accumulator <= {accumulator[2*N-1], accumulator[2*N-1:1]} - multiplicand;
+                        end
+                        2'b11: begin
+                            // No operation (shift only)
+                            accumulator <= {accumulator[2*N-1], accumulator[2*N-1:1]};
+                        end
+                    endcase
+                    // Update multiplier and counter
+                    multiplier <= {multiplier[N-2:0], 1'b0};
+                    counter <= counter + 1;
+                end else begin
+                    // Assert ready signal and output result
+                    output_reg <= accumulator[2*N-1:0];
+                    product <= output_reg;
+                    ready <= 1'b1; // Assert ready signal
+                    state <= 2'b10;
+                end
+            end
+            2'b10: begin // DONE state
+                // Reset ready signal when multiplication is complete
+                if (ready) begin
+                    ready <= 1'b0;
+                end
+            end
+        endcase
+    end
+end
+```
+With these changes, the simulation should complete without timing out.

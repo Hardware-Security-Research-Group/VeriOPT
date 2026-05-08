@@ -1,0 +1,124 @@
+Based on the error/simulation output:
+
+1. **Output 'walk_left' has 154 mismatches. First mismatch occurred at time 270.**
+2. **Output 'walk_right' has 154 mismatches. First mismatch occurred at time 270.**
+3. **Output 'aaah' has no mismatches.**
+
+The mismatches in `walk_left` and `walk_right` indicate that the logic for these outputs is not behaving as expected in certain scenarios, while the logic for `aaah` appears to be functioning correctly.
+
+### Possible Causes and Fixes:
+
+1. **State Transition Logic for Walking**:
+    - The logic for transitioning between `LEFT` and `RIGHT` states might not be handling bumps correctly when the ground is present.
+    - Ensure that both `bump_left` and `bump_right` are considered in the presence of `ground = 1` to switch directions correctly.
+
+2. **State Retention During Falling**:
+    - When the Lemming falls (`ground = 0`), the state should transition to `FALL_LEFT` or `FALL_RIGHT` but remember the last walking direction.
+    - Ensure that the resume walking logic when `ground` returns (`ground = 1`) is correct.
+
+3. **State Initialization**:
+    - Double-check the asynchronous reset logic to ensure that it always initializes to the `LEFT` walking state.
+
+### Suggested Code Fixes:
+Let's implement these fixes in the code.
+
+```verilog
+// Verilog code implementing the Lemmings game behavior using a Moore state machine
+
+// Module Definition
+module TopModule (
+    input clk,        // Clock signal
+    input areset,     // Asynchronous reset signal (active high)
+    input bump_left,  // Bump on the left side
+    input bump_right, // Bump on the right side
+    input ground,     // Ground presence signal
+    output reg walk_left,  // Walk left output
+    output reg walk_right, // Walk right output
+    output reg aaah        // Falling output
+);
+
+    // State Definitions
+    typedef enum logic [1:0] {
+        LEFT = 2'b00,      // Walking left
+        RIGHT = 2'b01,     // Walking right
+        FALL_LEFT = 2'b10, // Falling while walking left
+        FALL_RIGHT = 2'b11 // Falling while walking right
+    } state_t;
+
+    // State Register
+    state_t current_state, next_state;
+
+    // State Transition Logic
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Asynchronous reset: go to the LEFT state
+            current_state <= LEFT;
+        end else begin
+            // Update state on clock edge
+            current_state <= next_state;
+        end
+    end
+
+    // Next State Logic
+    always @(*) begin
+        case (current_state)
+            LEFT: begin
+                if (!ground) begin
+                    next_state = FALL_LEFT; // Fall if no ground
+                end else if (bump_left || bump_right) begin
+                    next_state = RIGHT; // Change direction if bumped
+                end else begin
+                    next_state = LEFT; // Continue walking left
+                end
+            end
+            RIGHT: begin
+                if (!ground) begin
+                    next_state = FALL_RIGHT; // Fall if no ground
+                end else if (bump_left || bump_right) begin
+                    next_state = LEFT; // Change direction if bumped
+                end else begin
+                    next_state = RIGHT; // Continue walking right
+                end
+            end
+            FALL_LEFT: begin
+                if (ground) begin
+                    next_state = LEFT; // Resume walking left when ground appears
+                end else begin
+                    next_state = FALL_LEFT; // Continue falling
+                end
+            end
+            FALL_RIGHT: begin
+                if (ground) begin
+                    next_state = RIGHT; // Resume walking right when ground appears
+                end else begin
+                    next_state = FALL_RIGHT; // Continue falling
+                end
+            end
+            default: next_state = LEFT; // Default state
+        endcase
+    end
+
+    // Output Logic
+    always @(*) begin
+        // Default outputs
+        walk_left = 1'b0;
+        walk_right = 1'b0;
+        aaah = 1'b0;
+
+        // Set outputs based on current state
+        case (current_state)
+            LEFT: walk_left = 1'b1;
+            RIGHT: walk_right = 1'b1;
+            FALL_LEFT, FALL_RIGHT: aaah = 1'b1;
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- The state transitions now ensure the Lemming switches directions correctly when bumped and resumes in the correct direction after falling.
+- The reset logic correctly initializes the Lemming to the `LEFT` state.
+- The state retention logic ensures the Lemming remembers its last walking direction when it falls and resumes correctly when the ground reappears. 
+
+Re-test the updated module to confirm these changes resolve the mismatches.

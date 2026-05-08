@@ -1,0 +1,122 @@
+The consistent error message indicates that the Booth multiplier is not executing the multiplication process as expected, consistently yielding a product of zero except when both inputs are zero. This suggests a fundamental issue in the multiplication process that has not been resolved. Let's evaluate potential issues and propose fixes:
+
+### Potential Issues:
+
+1. **State Transition Logic**:
+   - The FSM might not be transitioning from the IDLE state to the MULTIPLY state correctly, or the MULTIPLY state might not be executing the multiplication logic properly.
+
+2. **Booth's Algorithm Execution**:
+   - There might be an issue with how Booth's algorithm is implemented, particularly with the handling of the multiplier and arithmetic operations.
+
+3. **Arithmetic Right Shift**:
+   - The logic for shifting the `accumulator` and `multiplier` might not be correctly updating both signals.
+
+4. **Initialization of Signals**:
+   - Ensure that signals are being initialized and updated as expected, particularly the counter and the handling of arithmetic operations.
+
+### Suggested Fixes:
+
+1. **Verify State Transitions**:
+   - Double-check the logic for transitioning from IDLE to MULTIPLY on the `start` signal. Ensure that the state machine is correctly triggered and that the MULTIPLY state processes the multiplication logic correctly.
+
+2. **Re-evaluate Booth's Algorithm Implementation**:
+   - Re-evaluate the Booth's algorithm implementation to ensure correct handling of arithmetic operations, focusing particularly on the sequence in which operations are performed and the conditions under which they are executed.
+
+3. **Correct Arithmetic Right Shift**:
+   - Double-check the arithmetic right shift operation to ensure both the `accumulator` and `multiplier` are correctly updated. Ensure that the logic for combining them in the shift operation is correct.
+
+4. **Debugging Strategy**:
+   - Implement debug statements or simulation monitors to trace the state transitions and values of key registers (e.g., `accumulator`, `multiplier`, `product`) during the simulation for further insights into where the logic may be failing.
+
+### Proposed Code Changes:
+
+Let's address these potential issues with specific code changes:
+
+```verilog
+module booth_multiplier #(parameter N = 8) (
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] A,
+    input signed [N-1:0] B,
+    output reg signed [2*N-1:0] product,
+    output reg ready
+);
+
+    // Derived parameters
+    parameter PRODUCT_WIDTH = 2 * N;
+    parameter COUNTER_WIDTH = $clog2(N + 1);
+
+    // Internal registers and signals
+    reg signed [PRODUCT_WIDTH:0] accumulator;  // Accumulator for partial results
+    reg signed [N-1:0] multiplicand;           // Copy of operand A
+    reg [N:0] multiplier;                      // Copy of operand B with extra bit for Booth's algorithm
+    reg [COUNTER_WIDTH-1:0] counter;           // Iteration counter
+    reg [1:0] state;                           // FSM state
+    
+    // FSM State encoding
+    localparam IDLE = 2'b00;
+    localparam MULTIPLY = 2'b01;
+    localparam DONE = 2'b10;
+
+    // Implement FSM and control logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset logic: Clear all registers and set state to IDLE
+            state <= IDLE;
+            product <= 0;
+            ready <= 0;
+            accumulator <= 0;
+            multiplicand <= 0;
+            multiplier <= 0;
+            counter <= 0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    ready <= 0; // Ensure ready is deasserted
+                    if (start) begin
+                        // Load operands and initialize accumulator and counter
+                        multiplicand <= A;
+                        multiplier <= {B, 1'b0}; // Extra bit for Booth's algorithm
+                        accumulator <= 0;
+                        counter <= N + 1; // Ensure counter accounts for all operations
+                        state <= MULTIPLY; // Transition to MULTIPLY state
+                    end
+                end
+
+                MULTIPLY: begin
+                    // Booth algorithm implementation
+                    case (multiplier[1:0])
+                        2'b01: accumulator <= accumulator + {multiplicand, {N{1'b0}}}; // Add operation
+                        2'b10: accumulator <= accumulator - {multiplicand, {N{1'b0}}}; // Subtract operation
+                        default: accumulator <= accumulator; // No operation for 00 or 11
+                    endcase
+                    // Arithmetic right shift of both accumulator and multiplier
+                    {accumulator, multiplier} <= {accumulator[PRODUCT_WIDTH], accumulator[PRODUCT_WIDTH:1], multiplier[N:1]};
+                    counter <= counter - 1;
+
+                    // Check if multiplication is complete
+                    if (counter == 0) begin
+                        product <= accumulator[PRODUCT_WIDTH:1]; // Assign result to product
+                        state <= DONE; // Transition to DONE state
+                    end
+                end
+
+                DONE: begin
+                    // Output result and assert ready
+                    ready <= 1;
+                    state <= IDLE; // Ready for next operation
+                end
+            endcase
+        end
+    end
+endmodule
+```
+
+### Key Changes:
+- **State Transitions**: Re-emphasized state transitions and ensured correct handling of `start` and `ready` signals.
+- **Booth's Algorithm Execution**: Ensured the handling of arithmetic operations and shifting are correctly implemented, particularly the right shift operation.
+- **Counter Initialization**: Adjusted the counter initialization to include an extra cycle to ensure all operations are accounted for.
+- **Debug and Trace**: Consider adding debug prints or signal tracing for further diagnosis if issues persist.
+
+These changes should help address the issues and achieve the expected results. Further debugging may be necessary if problems continue.

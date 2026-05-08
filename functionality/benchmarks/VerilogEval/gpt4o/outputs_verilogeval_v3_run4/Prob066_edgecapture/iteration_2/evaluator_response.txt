@@ -1,0 +1,64 @@
+The mismatches in the simulation output indicate that the current implementation is not correctly capturing the transitions from `1` to `0` for each bit in the 32-bit input as expected. Let's evaluate the issues and suggest fixes:
+
+### Problem Analysis
+1. **Bit Transition Detection:**
+   - The task is to detect a `1 -> 0` transition on each bit independently and keep the corresponding output bit set to `1` until reset.
+
+2. **Output Persistence:**
+   - Once a transition is detected and the output bit is set to `1`, it should remain `1` until a reset occurs.
+
+### Issues Identified
+1. **Output Update Logic:**
+   - Once a bit is set in `out`, it should not be cleared unless a reset occurs. The current logic may inadvertently clear bits in `out` that were previously set, especially if they transition again.
+
+2. **Persistent State Capture:**
+   - The `out` register needs to maintain its state across clock cycles unless a reset is applied.
+
+### Suggested Fixes
+1. **Modify Output Update Logic:**
+   - Ensure that once a bit in `out` is set to `1` upon detecting a `1 -> 0` transition, it remains `1` until a reset clears it. This requires modifying the logic to preserve the current state of `out`.
+
+2. **Ensure Persistent State:**
+   - Use a bitwise OR operation to combine the transition detection with the existing state of `out`.
+
+### Fix Implementation
+
+Below is an updated version of the Verilog code with the suggested enhancements:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [31:0] in,
+    output reg [31:0] out
+);
+
+// Register to store the previous state of input 'in'
+reg [31:0] prev_in;
+
+// Sequential logic for detection and capture
+always @(posedge clk) begin
+    if (reset) begin
+        out <= 32'b0;      // Reset the output register to 0
+        prev_in <= 32'b0;  // Reset the prev_in to 0
+    end else begin
+        integer i;
+        for (i = 0; i < 32; i = i + 1) begin
+            // Check if 'prev_in' is 1 and 'in' is 0 for each bit
+            if (prev_in[i] == 1'b1 && in[i] == 1'b0) begin
+                out[i] <= 1'b1;  // Set the corresponding bit in 'out' to 1
+            end
+        end
+        out <= out | (prev_in & ~in);  // Preserve the state of 'out' by using bitwise OR
+        prev_in <= in;  // Update 'prev_in' with the current value of 'in'
+    end
+end
+
+endmodule
+```
+
+### Explanation
+- **Bitwise OR Logic:** The `out` register is updated using bitwise OR to ensure that bits that have been set remain set, capturing the `1 -> 0` transition correctly.
+- **Preserve State:** This modification guarantees that once a bit in `out` is set, it will not be cleared by subsequent operations unless a reset is applied.
+
+This should address the mismatches and ensure the transition detection behaves as expected. Please rerun the simulation to verify the effectiveness of these changes.

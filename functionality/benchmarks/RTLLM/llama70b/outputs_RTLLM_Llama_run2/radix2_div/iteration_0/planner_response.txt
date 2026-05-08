@@ -1,0 +1,114 @@
+To solve this problem, I will break down the implementation into several steps. Here are the implementation steps:
+
+**Parameters and Registers**
+
+* Define the parameters for the module, including the width of the dividend and divisor.
+* Declare the necessary registers, including:
+	+ SR: a 17-bit register to store the shift register value.
+	+ NEG_DIVISOR: an 8-bit register to store the negated absolute value of the divisor.
+	+ cnt: a 4-bit register to store the counter value.
+	+ start_cnt: a 1-bit register to indicate whether the division process has started.
+	+ result: a 16-bit register to store the final result.
+
+**Step 1: Operation Start**
+
+* Check if opn_valid is high and res_valid is low.
+* If true, save the inputs dividend and divisor.
+* Initialize SR with the absolute value of the dividend shifted left by one bit.
+* Set NEG_DIVISOR to the negated absolute value of the divisor.
+* Set cnt to 1 and start_cnt to 1.
+
+**Step 2: Division Process**
+
+* If start_cnt is high, perform the following steps:
+	+ Check if cnt has reached 8 (most significant bit of cnt is set).
+	+ If true, the division is complete:
+		- Clear cnt and start_cnt.
+		- Update SR with the final remainder and quotient.
+	+ Otherwise, increment cnt and update SR based on the subtraction result:
+		- Compute the subtraction of NEG_DIVISOR from SR.
+		- Use a multiplexer to select the appropriate result based on the carry-out.
+		- Update SR by shifting left and inserting the carry-out.
+
+**Step 3: Result Validity**
+
+* Manage res_valid based on the reset signal, the counter, and whether the result has been consumed.
+* Set res_valid to 1 when the division is complete and the result is ready.
+* Clear res_valid when the result has been consumed or the reset signal is asserted.
+
+**Step 4: Output Logic**
+
+* Assign the result to the output port result.
+* Assign the validity of the result to the output port res_valid.
+
+Here is the code based on these implementation steps:
+```verilog
+module radix2_div (
+    input clk,
+    input rst,
+    input sign,
+    input [7:0] dividend,
+    input [7:0] divisor,
+    input opn_valid,
+    output res_valid,
+    output [15:0] result
+);
+
+parameter WIDTH = 8;
+
+reg [16:0] SR;
+reg [7:0] NEG_DIVISOR;
+reg [3:0] cnt;
+reg start_cnt;
+reg [15:0] res;
+
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        SR <= 0;
+        NEG_DIVISOR <= 0;
+        cnt <= 0;
+        start_cnt <= 0;
+        res_valid <= 0;
+    end else begin
+        // Step 1: Operation Start
+        if (opn_valid && !res_valid) begin
+            SR <= {1'b0, dividend};
+            NEG_DIVISOR <= ~divisor;
+            cnt <= 1;
+            start_cnt <= 1;
+        end
+
+        // Step 2: Division Process
+        if (start_cnt) begin
+            if (cnt == 8) begin
+                // Division complete
+                cnt <= 0;
+                start_cnt <= 0;
+                res <= {SR[16:8], SR[7:0]};
+            end else begin
+                // Update SR based on subtraction result
+                if (SR[16] == 1) begin
+                    SR <= {SR[16:1], 1'b0};
+                end else begin
+                    SR <= SR - {NEG_DIVISOR, 1'b0};
+                end
+                cnt <= cnt + 1;
+            end
+        end
+
+        // Step 3: Result Validity
+        if (rst) begin
+            res_valid <= 0;
+        end else if (start_cnt && cnt == 8) begin
+            res_valid <= 1;
+        end else if (res_valid && !opn_valid) begin
+            res_valid <= 0;
+        end
+    end
+end
+
+assign result = res;
+
+endmodule
+```
+Note that this is just the implementation based on the provided specification, and it may not be fully functional or optimal. Further testing and verification are required to ensure the correctness of the design.

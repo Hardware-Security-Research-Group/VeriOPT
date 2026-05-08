@@ -1,0 +1,97 @@
+Based on the provided testbench and error message, it appears that the traffic light controller is not functioning as expected. The error message indicates that there are two errors in the design.
+
+The first error occurs when the `pass_request` signal is asserted. The expected behavior is that the green light should be shortened to 10 clocks when the `pass_request` signal is asserted. However, the actual behavior is that the green light is not shortened to 10 clocks.
+
+The second error occurs when the traffic light controller is in the green state and the `pass_request` signal is asserted. The expected behavior is that the green light should be on for 10 clocks after the `pass_request` signal is asserted. However, the actual behavior is that the green light is not on for 10 clocks after the `pass_request` signal is asserted.
+
+To fix these errors, the following changes can be made to the traffic light controller:
+
+1. Modify the state transition logic to shorten the green time to 10 clocks when the `pass_request` signal is asserted.
+2. Modify the counting logic to count down from 10 clocks when the `pass_request` signal is asserted and the traffic light controller is in the green state.
+
+Here is the modified code:
+
+```verilog
+// Step 3: Implement state transition logic
+always @(posedge clk or negedge rst_n) begin
+    // Implement state transition logic
+    if (!rst_n) begin
+        // Reset condition: Set state to idle and signals to 0
+        state <= idle;
+        p_red <= 1'b0;
+        p_green <= 1'b0;
+        p_yellow <= 1'b0;
+    end else begin
+        // Handle different states
+        case (state)
+            idle: begin
+                // Step 3a: Idle state - Transition to s1_red state
+                p_red <= 1'b0;
+                p_green <= 1'b0;
+                p_yellow <= 1'b0;
+                state <= s1_red;
+            end
+            s1_red: begin
+                // Step 3b: s1_red state - Set red signal to 1 and wait for count of 10
+                p_red <= 1'b1;
+                p_green <= 1'b0;
+                p_yellow <= 1'b0;
+                if (cnt == 10) 
+                    state <= s3_green;
+                else
+                    state <= s1_red;
+            end
+            s2_yellow: begin
+                // Step 3c: s2_yellow state - Set yellow signal to 1 and wait for count of 5
+                p_red <= 1'b0;
+                p_green <= 1'b0;
+                p_yellow <= 1'b1;
+                if (cnt == 5) 
+                    state <= s1_red;
+                else
+                    state <= s2_yellow;
+            end
+            s3_green: begin
+                // Step 3d: s3_green state - Set green signal to 1 and wait for count of 60
+                p_red <= 1'b0;
+                p_green <= 1'b1;
+                p_yellow <= 1'b0;
+                if (pass_request) begin
+                    // Fix 1: Shorten green time to 10 clocks when pass_request is asserted
+                    if (cnt > 10) begin
+                        cnt <= 10;
+                    end
+                    if (cnt == 10) 
+                        state <= s2_yellow;
+                    else
+                        state <= s3_green;
+                end else begin
+                    if (cnt == 60) 
+                        state <= s2_yellow;
+                    else
+                        state <= s3_green;
+                end
+            end
+        endcase
+    end
+end
+
+// Step 4: Implement counting logic
+always @(posedge clk or negedge rst_n) begin
+    // Implement counting logic
+    if (!rst_n)
+        cnt <= 8'd10; // Reset condition: Set counter to 10
+    else if (state == s1_red && cnt == 0)
+        cnt <= 8'd10; // s1_red state: Set counter to 10
+    else if (state == s3_green && cnt == 0 && !pass_request)
+        cnt <= 8'd60; // s3_green state: Set counter to 60 when pass_request is not asserted
+    else if (state == s3_green && cnt == 0 && pass_request)
+        cnt <= 8'd10; // Fix 2: Set counter to 10 when pass_request is asserted
+    else if (state == s2_yellow && cnt == 0)
+        cnt <= 8'd5; // s2_yellow state: Set counter to 5
+    else
+        cnt <= cnt - 1; // Decrement counter normally
+end
+```
+
+With these modifications, the traffic light controller should function as expected and pass the testbench.

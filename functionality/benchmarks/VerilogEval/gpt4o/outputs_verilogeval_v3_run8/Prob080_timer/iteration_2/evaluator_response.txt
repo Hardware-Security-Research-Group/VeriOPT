@@ -1,0 +1,76 @@
+The simulation output indicates that there are still mismatches between the `TopModule` and the reference module, particularly when certain conditions occur. Let’s analyze and suggest fixes based on the provided information and potential issues:
+
+### Potential Issues and Fixes
+
+1. **Handling Load of Zero**:
+   - When `data` is loaded with zero, the counter should immediately assert `tc` and remain zero. Current logic might not handle this case correctly, as loading zero should directly trigger the terminal count.
+
+2. **Immediate Assertion of `tc`**:
+   - The terminal count should be asserted immediately when the counter reaches zero, and this should be stable until the next load operation.
+
+3. **Loading and Decrement Conflict**:
+   - Ensure that when `load` is active, it takes priority over decrement operations. The logic should clearly differentiate these operations to avoid conflicts.
+
+### Suggested Fixes
+
+1. **Immediate Handling of Zero Load**:
+   - Modify the logic to immediately set `tc_reg` when `counter` is loaded with zero.
+
+2. **Ensure Proper Decrement and Load Logic**:
+   - Make sure the decrement logic does not interfere with the loading process. Loading should take priority over decrementing, and the counter should not decrement when `load` is high.
+
+3. **Stability of `tc`**:
+   - Once `tc` is asserted, it should remain high until a new load command is given, even if the counter is zero.
+
+### Proposed Code Adjustments
+
+Let's integrate these suggestions into the Verilog code:
+
+```verilog
+module TopModule (
+    input clk,          // Clock signal
+    input load,         // Load signal
+    input [9:0] data,   // 10-bit data input for loading the counter
+    output tc           // Terminal count output
+);
+
+    // Register Declaration
+    reg [9:0] counter;  // 10-bit counter register
+    reg tc_reg;         // 1-bit register for terminal count output
+
+    // Sequential Logic
+    always @(posedge clk) begin
+        if (load) begin
+            // Load the counter with the data input when load is high
+            counter <= data;
+            tc_reg <= (data == 0) ? 1 : 0; // If loaded with zero, assert tc_reg immediately
+        end else if (counter > 0) begin
+            // Decrement the counter if it's greater than 0
+            counter <= counter - 1;
+        end
+
+        // Adjust terminal count logic for stability
+        if (counter == 1) begin
+            // Set tc_reg to 1 when counter reaches 0 on the next clock
+            tc_reg <= 1;
+        end else if (counter == 0) begin
+            tc_reg <= tc_reg; // Keep tc_reg stable when counter is 0
+        end else begin
+            // Ensure tc_reg is 0 when counter is not 0
+            tc_reg <= 0;
+        end
+    end
+
+    // Output Assignment
+    assign tc = tc_reg; // Assign the value of tc_reg to the output tc
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Immediate Assertion on Zero Load**: By checking if `data == 0` during load, we ensure `tc` is asserted immediately.
+- **Priority of Load**: The load operation takes precedence, preventing any decrement operations from occurring if `load` is high.
+- **Stable `tc` Output**: Ensures that once `tc` is asserted, it remains stable until a new load operation.
+
+These changes should help reduce mismatches by addressing the specific conditions that were causing discrepancies.

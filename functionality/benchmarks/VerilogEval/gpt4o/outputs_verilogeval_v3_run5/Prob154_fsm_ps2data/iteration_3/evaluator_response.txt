@@ -1,0 +1,107 @@
+The error output indicates that there are still significant mismatches in both the `out_bytes` and `done` signals, with the first mismatch occurring at 210 ps. This suggests persistent issues in the state transition logic or the timing of the output signals. Let's evaluate potential causes and propose fixes:
+
+### Potential Issues and Suggestions:
+
+1. **Improper State Transition Logic:**
+   - Ensure that the FSM transitions correctly between states, especially ensuring that `BYTE1`, `BYTE2`, and `DONE` states are reached and processed correctly in sequence.
+
+2. **Incorrect Output Timing:**
+   - The `done` signal might not be asserted correctly in relation to the message capture. It should be asserted one cycle after the third byte has been captured.
+
+3. **Message Construction and Latch Timing:**
+   - Ensure that the `message` register captures and latches each byte correctly and that `out_bytes` is updated in sync with the `done` signal.
+
+4. **Ensure Consistent Reset Logic:**
+   - Check that the reset logic consistently initializes all registers, especially when the reset is applied asynchronously.
+
+### Suggested Fixes:
+
+1. **Separate State Update and Output Logic:**
+   - Split the state transition logic and the output logic into separate always blocks to ensure clarity and correct timing of state transitions and output assertions.
+
+2. **Correct Output Assertion:**
+   - Ensure that `done` is asserted in sync with the capture of the third byte, and verify that `out_bytes` reflects the complete message.
+
+3. **Latch Outputs on Falling Edge of Clock:**
+   - Consider updating the output logic to latch on a specific clock edge to ensure correct timing relative to other state changes.
+
+### Revised Code with Proposed Fixes:
+Below is an updated version of the code to address these potential issues.
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+// State declarations
+parameter IDLE  = 2'b00;
+parameter BYTE1 = 2'b01;
+parameter BYTE2 = 2'b10;
+parameter DONE  = 2'b11;
+
+// Register declarations for state and message handling
+reg [1:0] state, next_state;
+reg [23:0] message;
+
+// State transition logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        // Initialize state and message on reset
+        state <= IDLE;
+        message <= 24'b0;
+        done <= 0;
+    end else begin
+        // Update state
+        state <= next_state;
+    end
+end
+
+// Next state logic and message construction
+always @(posedge clk) begin
+    case (state)
+        IDLE: begin
+            if (in[3] == 1) begin
+                next_state <= BYTE1;
+                message[23:16] <= in; // Capture first byte
+            end else begin
+                next_state <= IDLE;
+            end
+            done <= 0;
+        end
+        
+        BYTE1: begin
+            next_state <= BYTE2;
+            message[15:8] <= in; // Capture second byte
+            done <= 0;
+        end
+        
+        BYTE2: begin
+            next_state <= DONE;
+            message[7:0] <= in; // Capture third byte
+            done <= 0;
+        end
+        
+        DONE: begin
+            done <= 1; // Assert done signal after message is complete
+            out_bytes <= message; // Output the constructed message
+            next_state <= IDLE; // Return to IDLE for next message
+        end
+        
+        default: begin
+            next_state <= IDLE;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Key Changes:
+- **State Transition Logic:** Ensure transitions are correctly implemented and separate from output logic.
+- **Output Logic Timing:** Adjusted to ensure `done` and `out_bytes` are asserted correctly with respect to the message capture.
+
+After implementing these changes, simulate the module again to verify the functionality and correctness.

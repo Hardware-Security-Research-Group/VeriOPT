@@ -1,0 +1,65 @@
+Upon reviewing the simulation errors and the testbench results, it appears that there are mismatches in the outputs `Y0` and `z`. Here are some potential issues and suggestions for fixes:
+
+### Evaluation of Errors
+
+1. **State Initialization**:
+   - The FSM does not explicitly initialize the `current_state` register. This might lead to undefined behavior at simulation start, especially since the default state isn't set explicitly.
+
+2. **State Transition Logic**:
+   - The state transition logic might not be handling all possible inputs correctly. The use of default states in the combinational logic could help handle unexpected or undefined states better.
+
+3. **Output Logic**:
+   - The output `z` might not be calculated correctly, as there are mismatches according to the testbench. The logic should be revisited to ensure it aligns with the state transition table.
+
+4. **Next State Assignment**:
+   - Ensure the next state assignments correctly reflect the FSM table provided. Specifically, ensure that transitions for each state are handled properly for both `x = 0` and `x = 1`.
+
+### Suggested Fixes
+
+Here are the suggested fixes to address the evaluation results:
+
+1. **Initialize the `current_state` Register**:
+   ```verilog
+   initial begin
+       current_state = S0; // Start in the initial state S0
+   end
+   ```
+
+2. **Update State Transition Logic**:
+   - Ensure all transitions are covered accurately and add a default case to handle any unforeseen states:
+   ```verilog
+   always @(*) begin
+       case (current_state)
+           S0: next_state = (x == 0) ? S0 : S1;
+           S1: next_state = (x == 0) ? S1 : S4;
+           S2: next_state = (x == 0) ? S2 : S1;
+           S3: next_state = (x == 0) ? S1 : S2;
+           S4: next_state = (x == 0) ? S3 : S4;
+           default: next_state = S0; // Default to S0 for any undefined state
+       endcase
+   end
+   ```
+
+3. **Correct the Output Logic**:
+   - Re-evaluate the conditions for output `z` and ensure they match the table provided:
+   ```verilog
+   always @(*) begin
+       case (current_state)
+           S0, S1, S2: z = 0;
+           S3, S4: z = 1;
+           default: z = 0; // Ensure output is defined for unforeseen states
+       endcase
+   end
+   ```
+
+4. **Ensure Proper Use of `Y0`**:
+   - Confirm that `Y0` is correctly derived from the `next_state`:
+   ```verilog
+   always @(*) begin
+       Y0 = next_state[0]; // Correctly assign the least significant bit of next_state
+   end
+   ```
+
+### Conclusion
+
+By implementing these changes, the FSM should align more closely with the requirements and reduce mismatches in the simulation. After making these modifications, rerun the simulation to verify that the errors have been resolved. Adjust the logic if any issues persist.

@@ -1,0 +1,70 @@
+To implement the `bandpass_fir` module according to the given specifications, we need to design a parameterizable streaming hardware accelerator that performs band-pass FIR filtering. Here's a detailed plan for the implementation:
+
+### Parameters:
+1. `DATA_W`: Bit width of the input sample (e.g., 16 bits).
+2. `TAP_CNT`: Number of FIR taps, which is an odd number between 31 and 255.
+3. `GAIN_W`: Bit growth to avoid overflow (e.g., 4 bits).
+4. `COEFFS`: Array containing the FIR coefficients.
+
+### Registers and Wires:
+1. **Registers:**
+   - `shift_reg[TAP_CNT-1:0]`: Shift register to hold the input samples.
+   - `accumulator[DATA_W+GAIN_W-1:0]`: Accumulator to store the MAC operation result.
+
+2. **Wires:**
+   - `mac_result[DATA_W+GAIN_W-1:0]`: Result of the multiply-accumulate operation in each clock cycle.
+
+### Implementation Steps:
+
+#### Step 1: Module Declaration
+- Declare the module `bandpass_fir` with the specified parameters and I/O ports.
+
+#### Step 2: Input Sample Shift Register
+- Use a shift register to store the input samples. This helps in aligning the samples with the coefficients for the FIR operation.
+  - On each clock cycle, shift the data within the register when `valid_in` is high.
+  - Load the new sample into the first position of the shift register.
+
+#### Step 3: Multiply-Accumulate (MAC) Operation
+- Implement the MAC operation, which involves:
+  - Multiplying each sample in the shift register by its corresponding coefficient from the `COEFFS` array.
+  - Accumulating the results of these multiplications to compute the FIR filter output.
+- The MAC operation should be performed over `TAP_CNT` cycles.
+
+#### Step 4: Output Sample Generation
+- Once the MAC operation over all taps is complete:
+  - Assign the accumulated result to `data_out`.
+  - Set `valid_out` high to indicate that a valid filtered output is available.
+
+#### Step 5: Reset and Initialization
+- Implement synchronous reset logic to initialize the shift register and accumulator.
+  - If `rst` is high, clear the shift register and accumulator.
+
+#### Step 6: Coefficient Handling
+- Store FIR coefficients in a ROM or allow them to be loaded at runtime as specified.
+  - This may involve using a parameterized array for compile-time ROM-based coefficients or a register array for runtime loadable coefficients.
+
+#### Step 7: Edge Handling
+- Handle edge cases with zero-padding by ensuring that the shift register is initialized to zero and clears to zero on reset.
+
+#### Step 8: Throughput and Latency Considerations
+- Ensure that the design maintains a pipeline capable of delivering one sample per clock after initial latency.
+- Consider pipeline depth and ensure proper data flow without stalls.
+
+### Design Signature:
+
+```verilog
+module bandpass_fir #(
+    parameter DATA_W  = 16,
+    parameter TAP_CNT = 31,
+    parameter GAIN_W  = 4
+) (
+    input                       clk,
+    input                       rst,
+    input                       valid_in,
+    input      [DATA_W-1:0]     data_in,
+    output reg                  valid_out,
+    output reg [DATA_W+GAIN_W-1:0] data_out
+);
+```
+
+This plan outlines the steps needed to implement a configurable band-pass FIR filter in Verilog. Each step should be carefully implemented, ensuring that the design meets the given throughput and latency requirements while remaining parameterizable for varying data widths and tap counts.

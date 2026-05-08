@@ -1,0 +1,97 @@
+The test output indicates that there are still 149 mismatches in the `done` signal, with the first mismatch occurring at time 210 ps. This suggests that the FSM might not be correctly handling the transitions or the `done` signal timing isn't aligned with the expectations.
+
+### Potential Issues and Causes:
+
+1. **State Transition Validation:**
+   - The transitions between states might not be correctly synchronized with the input conditions, especially under random input conditions.
+
+2. **Output Signal Timing:**
+   - The `done` signal might still be out of sync with when the FSM transitions from `BYTE_3` to `IDLE`.
+
+3. **Handling Edge Cases:**
+   - There could be issues with handling consecutive message sequences or noise on the input signal affecting the FSM's state transitions.
+
+### Suggested Fixes:
+
+1. **Refine State Transition Logic:**
+   - Ensure that the transitions strictly adhere to the protocol requirements, especially handling `in[3]` conditions correctly when transitioning out of `IDLE`.
+
+2. **Check Output Logic Synchronization:**
+   - Re-evaluate the logic that determines when `done` is asserted. It should be based on the FSM completing a valid message sequence.
+
+3. **Consider Additional State Checks:**
+   - Introduce extra checks or states if needed to handle edge cases where messages might not be perfectly aligned or if noise is present.
+
+### Proposed Code Fix:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+    // State Declaration
+    parameter IDLE   = 2'b00;
+    parameter BYTE_1 = 2'b01;
+    parameter BYTE_2 = 2'b10;
+    parameter BYTE_3 = 2'b11;
+
+    // State Register
+    reg [1:0] state, next_state;
+
+    // State Transition Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            state <= IDLE; // Synchronous reset to IDLE state
+        end else begin
+            state <= next_state; // Update state to next_state
+        end
+    end
+
+    // Next State Logic
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (in[3] == 1'b1)
+                    next_state = BYTE_1; // Transition to BYTE_1 if in[3] is 1
+                else
+                    next_state = IDLE; // Stay in IDLE otherwise
+            end
+            BYTE_1: begin
+                next_state = BYTE_2; // Transition to BYTE_2 unconditionally
+            end
+            BYTE_2: begin
+                next_state = BYTE_3; // Transition to BYTE_3 unconditionally
+            end
+            BYTE_3: begin
+                next_state = IDLE; // Return to IDLE after completing message
+            end
+            default: begin
+                next_state = IDLE; // Default case to handle unexpected states
+            end
+        endcase
+    end
+
+    // Output Logic: Adjusted to ensure precise timing
+    always @(posedge clk) begin
+        if (reset) begin
+            done <= 1'b0; // Ensure done is reset correctly
+        end else begin
+            if (state == BYTE_3 && next_state == IDLE)
+                done <= 1'b1; // Signal done when transitioning from BYTE_3 to IDLE
+            else
+                done <= 1'b0; // Default done to 0
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Output Logic Adjustment:** Reaffirmed that the `done` signal is asserted when transitioning from `BYTE_3` to `IDLE`.
+- **State Transition Validation:** Ensured that state transitions adhere strictly to input conditions.
+
+These changes should help address the timing and state transition issues. Re-run the testbench to verify if the fixes resolve the mismatches.

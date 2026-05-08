@@ -1,0 +1,148 @@
+The error message indicates that the testbench is trying to directly access and modify the internal `coeffs` array of the `fp_bandpass_fir` module from the testbench, which is not accessible due to scope restrictions in Verilog. In Verilog, you cannot directly access internal signals or memory of a module from outside the module. This is a common mistake when trying to load values into internal memory or arrays from a testbench.
+
+### Evaluation and Suggested Fixes:
+
+1. **Module Interface Enhancement:**
+   - To load coefficients into the `fp_bandpass_fir` module from the testbench, you need to create an interface that allows the testbench to write values into the `coeffs_mem` array. This can be done by adding additional input ports or a dedicated configuration interface.
+
+2. **Add an Initialization Interface:**
+   - Add a port in the `fp_bandpass_fir` module to accept coefficients as input. This could be a bus or a dedicated load mechanism.
+
+3. **Modification in the Design Module:**
+   - Add a `coeff_load` signal and `coeff_data` input to allow the testbench to load coefficients into the module. 
+
+### Suggested Code Changes:
+
+#### Modify the `fp_bandpass_fir` Module:
+
+```verilog
+module fp_bandpass_fir #(
+    parameter TAP_CNT    = 63,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input       [31:0]      data_in,         // IEEE-754 float, hex
+    input                   coeff_load,      // New signal to load coefficients
+    input       [31:0]      coeff_data,      // New input for coefficient data
+    output                  valid_out,
+    output      [31:0]      data_out         // IEEE-754 float, hex
+);
+
+    // Registers and Wires
+    reg [31:0] sample_shift_reg [0:TAP_CNT-1];  // Shift register for samples
+    reg [31:0] coeffs_mem [0:TAP_CNT-1];        // Coefficient memory
+    wire [31:0] product [0:TAP_CNT-1];          // Product of sample and coefficient
+    reg [31:0] accum;                           // Accumulator for products
+    reg valid_pipeline [0:TAP_CNT-1];           // Pipeline for valid signal
+    reg [31:0] data_pipeline [0:TAP_CNT-1];     // Pipeline for data
+    reg valid_out_reg;                          // Register for output valid
+    reg [31:0] data_out_reg;                    // Register for output data
+    reg [7:0] reset_counter;                    // Counter for zero-extension
+
+    integer i;                                  // Loop iterator for non-generate block
+
+    // Step 2: Shift Register Initialization
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            for (i = 0; i < TAP_CNT; i = i + 1) begin
+                sample_shift_reg[i] <= 32'b0;
+            end
+        end else if (valid_in) begin
+            sample_shift_reg[0] <= data_in;
+            for (i = 1; i < TAP_CNT; i = i + 1) begin
+                sample_shift_reg[i] <= sample_shift_reg[i-1];
+            end
+        end
+    end
+
+    // Step 3: Coefficient Memory Initialization
+    always @(posedge clk) begin
+        if (coeff_load) begin
+            for (i = 0; i < TAP_CNT; i = i + 1) begin
+                coeffs_mem[i] <= coeff_data; // Load coefficients
+            end
+        end
+    end
+
+    // Step 4: Multiply-Accumulate Pipeline
+    generate
+        genvar j; // Declare `j` as genvar for generate block
+        for (j = 0; j < TAP_CNT; j = j + 1) begin : MULT_ACCUM
+            wire [31:0] prod_temp;
+            fp_multiplier mult (
+                .a(sample_shift_reg[j]),
+                .b(coeffs_mem[j]),
+                .product(prod_temp)
+            );
+
+            if (j == 0) begin
+                assign product[j] = prod_temp;
+            end else begin
+                fp_adder add (
+                    .a(product[j-1]),
+                    .b(prod_temp),
+                    .sum(product[j])
+                );
+            end
+        end
+    endgenerate
+
+    // Step 5: Pipelining and Zero-Extension
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            reset_counter <= 0;
+        end else if (valid_in) begin
+            if (reset_counter < TAP_CNT-1) begin
+                reset_counter <= reset_counter + 1;
+            end
+        end
+    end
+
+    // Step 6: Valid Signal and Output Data
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            valid_out_reg <= 0;
+            data_out_reg <= 32'b0;
+        end else if (valid_in) begin
+            if (reset_counter >= TAP_CNT-1) begin
+                valid_out_reg <= 1;
+                data_out_reg <= product[TAP_CNT-1];
+            end else begin
+                valid_out_reg <= 0;
+            end
+        end
+    end
+
+    assign valid_out = valid_out_reg;
+    assign data_out = data_out_reg;
+
+endmodule
+```
+
+### Update the Testbench:
+
+In the testbench, use the `coeff_load` signal and `coeff_data` input to load the coefficients into the module:
+
+```verilog
+initial begin
+    // --- Initialize coefficients ---
+    for (j = 0; j < TAP_CNT; j = j + 1) begin
+      @(posedge clk);
+      dut.coeff_load = 1;
+      dut.coeff_data = coeffs[j];
+    end
+    @(posedge clk);
+    dut.coeff_load = 0;
+
+    // --- Reset and start ---
+    rst      = 1;
+    valid_in = 0;
+    data_in  = 32'h00000000;
+    #20 rst  = 0;
+
+    // (Rest of the testbench remains unchanged)
+```
+
+By making these changes, you can load the coefficients into the DUT without directly accessing internal module arrays from the testbench. This resolves the scope access error.

@@ -1,0 +1,72 @@
+The errors are occurring due to the fact that the `fft16_iterative` module is not correctly implemented. The module is missing the necessary logic to perform the FFT/IFFT operation.
+
+To fix the errors, the `fft16_iterative` module should be modified to include the necessary logic to perform the FFT/IFFT operation. This includes the implementation of the butterfly units, the twiddle factor ROM, and the scaling and normalization logic.
+
+Here are the necessary fixes:
+
+1. **Implement the butterfly units**: The `fft16_iterative` module should include multiple butterfly units to perform the FFT/IFFT operation. Each butterfly unit should be implemented using the `butterfly_unit` module.
+2. **Implement the twiddle factor ROM**: The `fft16_iterative` module should include a twiddle factor ROM to store the twiddle factors for the FFT/IFFT operation.
+3. **Implement the scaling and normalization logic**: The `fft16_iterative` module should include the necessary logic to scale and normalize the output data.
+
+To implement the butterfly units, the `fft16_iterative` module can use a generate statement to instantiate multiple `butterfly_unit` modules. The twiddle factor ROM can be implemented using a ROM module, and the scaling and normalization logic can be implemented using arithmetic operations.
+
+Here is an example of how the `fft16_iterative` module can be modified to include the necessary logic:
+```verilog
+// Step 7: Integrate the components and test the design
+genvar i;
+generate
+    for (i = 0; i < N; i++) begin
+        butterfly_unit bu(
+            .a_real(data_real[i]),
+            .a_imag(data_imag[i]),
+            .b_real(data_real[(i+1)%N]),
+            .b_imag(data_imag[(i+1)%N]),
+            .w_real(w_real[i]),
+            .w_imag(w_imag[i]),
+            .out_real(scaled_data_real[i]),
+            .out_imag(scaled_data_imag[i])
+        );
+    end
+endgenerate
+
+// Implement the twiddle factor ROM
+reg signed [COEFF_W-1:0] w_real [0:N-1];
+reg signed [COEFF_W-1:0] w_imag [0:N-1];
+
+always @(posedge clk) begin
+    // Initialize twiddle factors
+    w_real[0] = 16'd1;
+    w_imag[0] = 16'd0;
+    w_real[1] = 16'd0;
+    w_imag[1] = 16'd1;
+    w_real[2] = 16'd-1;
+    w_imag[2] = 16'd0;
+    w_real[3] = 16'd0;
+    w_imag[3] = 16'd-1;
+    // Compute twiddle factors for remaining stages
+    for (int i = 4; i < N; i++) begin
+        w_real[i] = w_real[i-4];
+        w_imag[i] = w_imag[i-4];
+    end
+end
+
+// Implement the scaling and normalization logic
+reg signed [DATA_W+GAIN_W-1:0] scaled_data_real [0:N-1];
+reg signed [DATA_W+GAIN_W-1:0] scaled_data_imag [0:N-1];
+
+always @(posedge clk) begin
+    // Scale output data
+    for (int i = 0; i < N; i++) begin
+        scaled_data_real[i] = data_real[i] << GAIN_W;
+        scaled_data_imag[i] = data_imag[i] << GAIN_W;
+    end
+    // Normalize output data for IFFT mode
+    if (mode) begin
+        for (int i = 0; i < N; i++) begin
+            scaled_data_real[i] = scaled_data_real[i] / N;
+            scaled_data_imag[i] = scaled_data_imag[i] / N;
+        end
+    end
+end
+```
+With these modifications, the `fft16_iterative` module should be able to perform the FFT/IFFT operation correctly.

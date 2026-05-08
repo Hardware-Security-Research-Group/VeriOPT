@@ -1,0 +1,70 @@
+The errors and warnings you've encountered are primarily due to out-of-bounds array accesses and incorrect assignments of outputs. Let's break down the issues and propose fixes:
+
+### Error Analysis
+
+1. **Out-of-Bounds Array Access:**
+   - The errors indicate that the code is attempting to access `sum[16]` and `carry[16]`, which are out of bounds for a 16-element array. This occurs because the arrays are defined with a size equal to `WIDTH`, but the code attempts to access an index one beyond the last valid index (0 to WIDTH-1).
+
+2. **Output Port Expression Errors:**
+   - These errors are related to the attempt to assign the results of the CSA to out-of-bounds indices in the `sum` and `carry` arrays, which are not valid continuous assignments.
+
+### Suggested Fixes
+
+1. **Correct Array Bounds:**
+   - Ensure the `sum` and `carry` arrays have sufficient size to accommodate all stages of reduction, including the final stage. If the last stage of the reduction is attempting to write to `sum[WIDTH]` and `carry[WIDTH]`, the arrays must be sized accordingly.
+   - Alternatively, adjust the loop controlling the CSA instantiation to ensure it only accesses valid indices.
+
+2. **Refactor CSA Instantiation:**
+   - Ensure that the CSAs do not attempt to write beyond the last index of the arrays. This may involve adjusting the loop or adding checks to prevent out-of-bounds writes.
+
+3. **Ensure Output Assignments are Valid:**
+   - Verify that all output assignments are to valid indices and that the final CPA uses the correct indices for summation.
+
+### Implementation Changes
+
+Here's a revised version of the critical section of the code:
+
+```verilog
+// Correct array sizes for the final carry-save stage
+reg [WIDTH-1:0] sum[0:WIDTH];    // Correct size: 0 to WIDTH inclusive
+reg [WIDTH-1:0] carry[0:WIDTH];  // Correct size: 0 to WIDTH inclusive
+
+// Adjust generate block to prevent out-of-bounds access
+generate
+    genvar k;
+    for (k = 0; k < WIDTH-1; k = k + 1) begin : reduction_stages
+        csa #(WIDTH) csa_inst (
+            .a(partial_products[k]),
+            .b(sum[k]),
+            .cin(carry[k]),
+            .sum(sum[k+1]),    // Access within bounds
+            .cout(carry[k+1])  // Access within bounds
+        );
+
+        // Step 4: Insert pipeline registers if pipelined
+        if (PIPELINED) begin
+            always @(posedge clk or posedge rst) begin
+                if (rst) begin
+                    pipeline_reg[k][0] <= 0;
+                    pipeline_reg[k][1] <= 0;
+                    pipeline_valid[k] <= 0;
+                end else begin
+                    pipeline_reg[k][0] <= sum[k];
+                    pipeline_reg[k][1] <= carry[k];
+                    pipeline_valid[k] <= valid_in;
+                end
+            end
+        end
+    end
+endgenerate
+
+// CPA remains unchanged for final addition
+wire [WIDTH-1:0] final_sum;
+cpa #(WIDTH) cpa_inst (
+    .a(sum[WIDTH-1]),    // Corrected to access within bounds
+    .b(carry[WIDTH-1]),  // Corrected to access within bounds
+    .sum(final_sum)
+);
+```
+
+These changes should prevent out-of-bounds accesses and ensure all operations are performed correctly within the defined array bounds. Adjust any additional logic as needed to fit your specific design constraints and ensure functional correctness.

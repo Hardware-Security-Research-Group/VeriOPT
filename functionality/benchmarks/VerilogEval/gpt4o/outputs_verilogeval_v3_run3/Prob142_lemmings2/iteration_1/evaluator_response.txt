@@ -1,0 +1,149 @@
+The testbench output indicates that there are mismatches in the `walk_left` and `walk_right` signals, but none in the `aaah` signal. The first mismatch occurs at time 270 ps, and there are 154 mismatches out of 441 samples. This indicates that the transitions between walking left and right states are not being handled correctly. Let's evaluate potential issues and suggest fixes:
+
+### Evaluation:
+1. **Reset Handling:**
+   - Ensure that the reset (`areset`) is correctly implemented to initialize the state to `LEFT`.
+
+2. **State Transition Logic:**
+   - Re-evaluate the state transition conditions, particularly those that handle bumps and ground conditions.
+   - Make sure that when transitioning from one walking state to another due to bumps, the direction change is correctly executed.
+
+3. **Concurrent Bump Conditions:**
+   - Check how concurrent bump conditions (`bump_left` and `bump_right` both 1) are being handled. The logic should still allow a direction change even if both are active.
+
+4. **Ground Condition Transitions:**
+   - Ensure the transitions to and from the falling states (`FALLING_LEFT` and `FALLING_RIGHT`) are correctly conditioned on the `ground` signal.
+
+### Suggested Fixes:
+
+1. **Reset Logic:**
+   - Ensure the reset logic is correctly setting the state to `LEFT` and initialize the outputs as expected.
+
+2. **Modify State Transition Logic:**
+   - Adjust the state transition logic to ensure that when both `bump_left` and `bump_right` are active, the state transitions correctly.
+   - Ensure that the logic for the transition from `FALLING_LEFT` and `FALLING_RIGHT` back to `LEFT` and `RIGHT`, respectively, is based on the `ground` signal correctly.
+
+Here is the modified Verilog code to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah
+);
+
+// State Declaration
+parameter LEFT = 2'b00;
+parameter RIGHT = 2'b01;
+parameter FALLING_LEFT = 2'b10;
+parameter FALLING_RIGHT = 2'b11;
+
+reg [1:0] state, next_state;
+
+// State Transition Logic
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // If areset is active, set state to LEFT
+        state <= LEFT;
+    end else begin
+        // Update state to the next state
+        state <= next_state;
+    end
+end
+
+// Determine the next state based on current state and inputs
+always @(*) begin
+    case (state)
+        LEFT: begin
+            if (!ground) begin
+                // Transition to FALLING_LEFT if ground is 0
+                next_state = FALLING_LEFT;
+            end else if (bump_left || bump_right) begin
+                // Transition to RIGHT if bumped
+                next_state = RIGHT;
+            end else begin
+                // Remain in LEFT state
+                next_state = LEFT;
+            end
+        end
+
+        RIGHT: begin
+            if (!ground) begin
+                // Transition to FALLING_RIGHT if ground is 0
+                next_state = FALLING_RIGHT;
+            end else if (bump_left || bump_right) begin
+                // Transition to LEFT if bumped
+                next_state = LEFT;
+            end else begin
+                // Remain in RIGHT state
+                next_state = RIGHT;
+            end
+        end
+
+        FALLING_LEFT: begin
+            if (ground) begin
+                // Transition to LEFT if ground is 1
+                next_state = LEFT;
+            end else begin
+                // Remain in FALLING_LEFT state
+                next_state = FALLING_LEFT;
+            end
+        end
+
+        FALLING_RIGHT: begin
+            if (ground) begin
+                // Transition to RIGHT if ground is 1
+                next_state = RIGHT;
+            end else begin
+                // Remain in FALLING_RIGHT state
+                next_state = FALLING_RIGHT;
+            end
+        end
+
+        default: begin
+            // Default state
+            next_state = LEFT;
+        end
+    endcase
+end
+
+// Output Logic
+always @(*) begin
+    case (state)
+        LEFT: begin
+            walk_left = 1;
+            walk_right = 0;
+            aaah = 0;
+        end
+        RIGHT: begin
+            walk_left = 0;
+            walk_right = 1;
+            aaah = 0;
+        end
+        FALLING_LEFT, FALLING_RIGHT: begin
+            walk_left = 0;
+            walk_right = 0;
+            aaah = 1;
+        end
+        default: begin
+            walk_left = 0;
+            walk_right = 0;
+            aaah = 0;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Concurrent Bumps:** The logic now properly handles the scenario where both `bump_left` and `bump_right` are 1, allowing for a direction change.
+- **Ground Condition:** The transitions to and from falling states correctly respect the `ground` signal.
+- **Reset Logic:** Ensures that the reset initializes the state and outputs correctly.
+
+Please re-run the testbench with these changes to verify if the issues are resolved.

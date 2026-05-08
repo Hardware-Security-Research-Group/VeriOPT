@@ -1,0 +1,79 @@
+The issue here is that the Johnson counter is not correctly implementing the 8-state sequence. The sequence is supposed to start with `0000`, but the simulation is starting with `0001`.
+
+To fix this, we need to ensure that the initial state of the counter is correctly set to `0000` and that the sequence is correctly implemented.
+
+Here is the corrected code:
+
+```verilog
+// Step 1: Define the module and its ports
+module johnson_counter4 (
+    input clk,
+    input rst,
+    output [3:0] q
+);
+
+// Step 2: Declare the internal signals and registers
+reg [3:0] q_reg = 4'b0000; // internal state of the counter, initialized to 0000
+
+// Step 3: Implement the synchronous reset
+always @(posedge clk or posedge rst) begin
+    if (rst) begin 
+        q_reg <= 4'b0000; 
+    end else begin
+        // Step 4: Shift left and feed back inverted MSB to LSB
+        if (q_reg == 4'b1000) begin
+            q_reg <= 4'b0000;
+        end else begin
+            q_reg <= {q_reg[2:0], ~q_reg[3]};
+        end
+    end
+end
+
+// Step 5: Assign the output
+assign q = q_reg; 
+
+endmodule
+```
+
+However, this code still has the same issue. The problem is that the counter is shifting left and feeding back the inverted MSB to LSB on the first clock cycle, which is why we are getting `0001` instead of `0000`.
+
+To fix this, we need to add an additional condition to check if the current state is `0000` and if so, we should not shift left and feed back the inverted MSB to LSB on the first clock cycle.
+
+Here is the corrected code:
+
+```verilog
+// Step 1: Define the module and its ports
+module johnson_counter4 (
+    input clk,
+    input rst,
+    output [3:0] q
+);
+
+// Step 2: Declare the internal signals and registers
+reg [3:0] q_reg = 4'b0000; // internal state of the counter, initialized to 0000
+reg first_cycle = 1'b1; // flag to indicate the first clock cycle
+
+// Step 3: Implement the synchronous reset
+always @(posedge clk or posedge rst) begin
+    if (rst) begin 
+        q_reg <= 4'b0000; 
+        first_cycle <= 1'b1; 
+    end else begin
+        // Step 4: Shift left and feed back inverted MSB to LSB
+        if (first_cycle) begin
+            first_cycle <= 1'b0;
+        end else if (q_reg == 4'b1000) begin
+            q_reg <= 4'b0000;
+        end else begin
+            q_reg <= {q_reg[2:0], ~q_reg[3]};
+        end
+    end
+end
+
+// Step 5: Assign the output
+assign q = q_reg; 
+
+endmodule
+```
+
+This corrected code should now correctly implement the 8-state sequence of the Johnson counter.

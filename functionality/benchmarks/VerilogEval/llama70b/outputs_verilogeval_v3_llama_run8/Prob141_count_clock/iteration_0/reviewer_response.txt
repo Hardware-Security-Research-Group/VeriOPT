@@ -1,0 +1,107 @@
+As a reviewer, I have checked the code and found that it generally follows the implementation steps outlined by the planner. However, I have identified a few areas that require attention:
+
+1. **Step 1: Define the Module Interface**: The module interface is correctly defined with the required input and output ports.
+
+2. **Step 2: Design the Counter Logic**: The counter logic is implemented using separate registers for hours, minutes, and seconds. However, the code does not explicitly check for the wrap-around condition when incrementing the counters. For example, when the hours counter reaches 12, it should wrap around to 1, not just increment to 13.
+
+3. **Step 3: Implement the Increment Logic**: The increment logic is implemented using an always block that checks for the `ena` signal. However, the code does not explicitly handle the case where the `reset` signal is high and the `ena` signal is also high. In this case, the `reset` signal should take priority over the `ena` signal.
+
+4. **Step 4: Implement the Reset Logic**: The reset logic is implemented using an if statement that checks for the `reset` signal. However, the code does not explicitly reset the `pm` signal when the `reset` signal is high.
+
+5. **Step 5: Implement the PM/AM Logic**: The PM/AM logic is implemented using an always block that checks the value of the hours counter. However, the code does not explicitly handle the case where the hours counter is 12 (PM) or 0 (AM).
+
+6. **Step 6: Implement the BCD Output Logic**: The BCD output logic is implemented using an always block that converts the binary counter values to BCD output values. However, the code does not explicitly handle the case where the counter values are greater than 59 (for minutes and seconds) or 12 (for hours).
+
+To fix these issues, I would recommend modifying the code as follows:
+
+* Add explicit checks for wrap-around conditions when incrementing the counters.
+* Modify the increment logic to prioritize the `reset` signal over the `ena` signal.
+* Add explicit resets for the `pm` signal when the `reset` signal is high.
+* Modify the PM/AM logic to handle the cases where the hours counter is 12 (PM) or 0 (AM).
+* Modify the BCD output logic to handle the cases where the counter values are greater than 59 (for minutes and seconds) or 12 (for hours).
+
+Here is an updated version of the code that addresses these issues:
+```verilog
+// Step 1: Define the Module Interface
+module TopModule(
+    input clk,
+    input reset,
+    input ena,
+    output pm,
+    output [7:0] hh,
+    output [7:0] mm,
+    output [7:0] ss
+);
+
+// Step 2: Design the Counter Logic
+reg [3:0] hours; // 4 bits for BCD hours (01-12)
+reg [5:0] minutes; // 6 bits for BCD minutes (00-59)
+reg [5:0] seconds; // 6 bits for BCD seconds (00-59)
+
+// Step 3: Implement the Increment Logic
+always @(posedge clk) begin
+    // Check if reset is high, if so, reset counters
+    if (reset) begin
+        // Step 4: Implement the Reset Logic
+        hours <= 1; // 12:00:00 AM
+        minutes <= 0;
+        seconds <= 0;
+        pm <= 0; // AM
+    end else if (ena) begin
+        // Increment seconds
+        if (seconds == 59) begin
+            seconds <= 0;
+            // Increment minutes
+            if (minutes == 59) begin
+                minutes <= 0;
+                // Increment hours
+                if (hours == 12) begin
+                    hours <= 1; // 12:00:00 AM
+                end else begin
+                    hours <= hours + 1;
+                end
+            end else begin
+                minutes <= minutes + 1;
+            end
+        end else begin
+            seconds <= seconds + 1;
+        end
+    end
+end
+
+// Step 5: Implement the PM/AM Logic
+always @(*) begin
+    if (hours >= 12) begin
+        pm <= 1; // PM
+    end else begin
+        pm <= 0; // AM
+    end
+end
+
+// Step 6: Implement the BCD Output Logic
+always @(*) begin
+    // Convert binary to BCD for hours, minutes, and seconds
+    if (hours > 12) begin
+        hh <= {4'b0000, hours - 12};
+    end else if (hours == 0) begin
+        hh <= {4'b0000, 12};
+    end else begin
+        hh <= {4'b0000, hours};
+    end
+
+    if (minutes > 59) begin
+        mm <= {2'b00, 0};
+    end else begin
+        mm <= {2'b00, minutes};
+    end
+
+    if (seconds > 59) begin
+        ss <= {2'b00, 0};
+    end else begin
+        ss <= {2'b00, seconds};
+    end
+end
+
+endmodule
+```
+This updated code addresses the issues identified during the review process and should provide the correct functionality for the TopModule.

@@ -1,0 +1,74 @@
+To address the persistent mismatches, let's review the expected behavior more closely and reconcile it with the current implementation. 
+
+### Observations from the Testbench Output
+
+1. **Mismatch for `p` at Time 90:**
+   - The errors for `p` start around the time when `a` is first expected to influence `p` on a rising clock edge. There might be a misalignment in how `p` is being set or reset.
+
+2. **Mismatch for `q` at Time 120:**
+   - The errors for `q` begin when `q` should transition based on `p`'s state. The way `q` is updated might not be correctly synchronized with the necessary conditions.
+
+### Suggested Fixes
+
+1. **Review and Adjust Logic for `p`:**
+   - Ensure `p` is set to `1` when `a` is `1` on the rising edge of `clock`, and reset to `0` otherwise.
+   - It might be necessary to introduce a condition that accurately captures when `a` transitions to `1` and maintain `p` for subsequent cycles as needed.
+
+2. **Review and Adjust Logic for `q`:**
+   - Ensure `q` transitions correctly based on the state of `p` and the falling edge of the clock.
+   - Double-check the condition for `q` to see if it needs to be set or reset differently based on the transition of `p`.
+
+3. **Debugging and Verification:**
+   - Consider adding debug logic to track `a`, `p`, `q`, and `prev_p` at each clock edge to identify where the logic diverges from expected behavior.
+
+### Revised Code Implementation
+
+Here is a revised implementation that aims to address these issues:
+
+```verilog
+module TopModule (
+    input clock,
+    input a,
+    output reg p,
+    output reg q
+);
+
+// Register to hold the previous state of `p` for use in `q` logic
+reg prev_p;
+
+// Initial Conditions: Initialize p and q at the start to ensure known states
+initial begin
+    p = 0;
+    q = 0;
+    prev_p = 0;
+end
+
+// Process for `p`: Update on the positive edge of `clock`
+always @(posedge clock) begin
+    // Ensure `p` transitions correctly based on `a`
+    if (a) begin
+        p <= 1;
+    end else begin
+        p <= 0;
+    end
+end
+
+// Process for `q`: Update on the negative edge of `clock`
+always @(negedge clock) begin
+    // Ensure `q` is set based on the previous state of `p`
+    if (prev_p) begin
+        q <= 1;
+    end else begin
+        q <= 0;
+    end
+    // Update `prev_p` with the current state of `p`
+    prev_p <= p;
+end
+
+endmodule
+```
+
+**Next Steps:**
+- Re-run the testbench with this revised code to verify if the mismatches are resolved.
+- Use simulation tools to trace the exact points of divergence to adjust the logic as needed.
+- If issues persist, consider revisiting the waveform and logic description to ensure all conditions are accurately captured.

@@ -1,0 +1,95 @@
+After evaluating the errors, I notice that there are two main issues:
+
+1. The `res_ready` port is not defined in the `radix2_div` module. The testbench is trying to connect a signal to this port, but it does not exist in the module.
+2. The `res_valid` output is declared as a wire, but it is being used as a reg in the testbench. This is causing errors when trying to assign a value to `res_valid` in the testbench.
+
+To fix these issues, I suggest the following changes:
+
+1. Remove the `res_ready` port from the testbench, as it is not defined in the `radix2_div` module.
+2. Change the declaration of `res_valid` in the `radix2_div` module to a reg instead of a wire. This will allow the testbench to assign a value to `res_valid`.
+
+Here is the corrected code:
+
+```verilog
+module radix2_div (
+    input clk,
+    input rst,
+    input sign,
+    input [7:0] dividend,
+    input [7:0] divisor,
+    input opn_valid,
+    output reg res_valid,
+    output [15:0] result
+);
+```
+
+And remove the `res_ready` port from the testbench:
+
+```verilog
+radix2_div uut (
+    .clk(clk),
+    .rst(rst),
+    .dividend(dividend),
+    .divisor(divisor),
+    .sign(sign),
+    .opn_valid(opn_valid),
+    .res_valid(res_valid),
+    .result(result)
+);
+```
+
+Also, remove the `res_ready` signal from the testbench:
+
+```verilog
+reg [7:0] a_test [0:7];
+reg [7:0] b_test [0:7];
+reg [15:0] expected_result [0:7];
+reg sign_test [0:7];
+
+initial begin
+    // Initialize test vectors
+    a_test[0] = 8'd100; b_test[0] = 8'd10; sign_test[0] = 0; expected_result[0] = {8'd0, 8'd10}; 
+    a_test[1] = -8'd100; b_test[1] = 8'd10; sign_test[1] = 1; expected_result[1] = {8'd0, -8'd10};
+    a_test[2] = 8'd100; b_test[2] = -8'd10; sign_test[2] = 1; expected_result[2] = {8'd0, -8'd10};
+    a_test[3] = -8'd100; b_test[3] = -8'd10; sign_test[3] = 1; expected_result[3] = {8'd0, 8'd10};
+    a_test[4] = 8'd123; b_test[4] = 8'd123; sign_test[4] = 0; expected_result[4] = {8'd0, 8'd1};
+    a_test[5] = 8'd0; b_test[5] = 8'd123; sign_test[5] = 0; expected_result[5] = {8'd0, 8'd0};
+    a_test[6] = 8'd123; b_test[6] = 8'd251; sign_test[6] = 0; expected_result[6] = {8'd123, 8'd0};
+    a_test[7] = 8'd255; b_test[7] = 8'd7; sign_test[7] = 0; expected_result[7] = {8'd3, 8'd36};
+
+    // Generate clock signal
+    clk = 0;
+    forever #5 clk = ~clk;
+end
+
+initial begin
+    // Initialize
+    rst = 1;
+    opn_valid = 0;
+
+    #20;
+    rst = 0;
+
+    for (int i = 0; i < 8; i = i + 1) begin
+        // Apply test vectors
+        dividend = a_test[i];
+        divisor = b_test[i];
+        sign = sign_test[i];
+        opn_valid = 1;
+        #10;
+        opn_valid = 0;
+
+        // Wait for result
+        wait(res_valid);
+        #10;
+
+        // Check result
+        if (result !== expected_result[i]) begin
+            $display("Error: dividend=%d, divisor=%d, expected=%h, got=%h", a_test[i], b_test[i], expected_result[i], result);
+        end
+    end
+
+    // Display final result
+    $finish;
+end
+```

@@ -1,0 +1,68 @@
+Based on the simulation output, it appears that there are mismatches between the predicted taken and history values of the TopModule and the RefModule. The first mismatch occurs at time 30, which suggests that the issue may be related to the initialization or reset of the modules.
+
+Here are some potential fixes:
+
+1. **Initialization of the PHT**: The PHT (Pattern History Table) is not initialized in the TopModule. This could cause issues when the module is first reset or when the PHT is accessed for the first time. To fix this, initialize the PHT with a default value, such as all zeros.
+
+2. **Reset logic**: The reset logic in the TopModule may not be correct. The `areset` signal is used to reset the module, but it is not clear if this signal is being used correctly. To fix this, verify that the reset logic is correct and that the `areset` signal is being used as intended.
+
+3. **Synchronization of the PHT**: The PHT is accessed by both the prediction and training logic. To ensure that the PHT is accessed correctly, consider adding synchronization logic to ensure that the PHT is not accessed simultaneously by both the prediction and training logic.
+
+4. **Update of the GHR**: The GHR (Global History Register) is updated based on the predicted taken value. However, it is not clear if this update is being done correctly. To fix this, verify that the GHR is being updated correctly based on the predicted taken value.
+
+5. **Training logic**: The training logic in the TopModule may not be correct. The training logic is used to update the PHT based on the actual taken value of a branch. To fix this, verify that the training logic is correct and that the PHT is being updated correctly.
+
+To implement these fixes, the following changes can be made to the TopModule:
+
+```verilog
+// Initialize the PHT
+initial begin
+    for (int i = 0; i < 128; i++) begin
+        pht[i] <= 2'b00;
+    end
+end
+
+// Update the reset logic
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        ghr <= 7'b0;
+        for (int i = 0; i < 128; i++) begin
+            pht[i] <= 2'b00;
+        end
+    end else begin
+        // ...
+    end
+end
+
+// Synchronize access to the PHT
+reg [1:0] pht_access;
+always @(posedge clk) begin
+    if (predict_valid && train_valid) begin
+        pht_access <= 2'b01; // prediction access
+    end else if (train_valid) begin
+        pht_access <= 2'b10; // training access
+    end else begin
+        pht_access <= 2'b00; // no access
+    end
+end
+
+// Update the GHR
+always @(posedge clk) begin
+    if (predict_valid) begin
+        ghr <= {ghr[5:0], predict_taken_int};
+    end
+end
+
+// Update the training logic
+always @(posedge clk) begin
+    if (train_valid) begin
+        if (train_taken) begin
+            pht[train_pc ^ train_history] <= pht[train_pc ^ train_history] + 1'b1;
+        end else begin
+            pht[train_pc ^ train_history] <= pht[train_pc ^ train_history] - 1'b1;
+        end
+    end
+end
+```
+
+These changes should fix the issues with the TopModule and ensure that it functions correctly. However, the exact changes may vary depending on the specific requirements of the module and the intended behavior.

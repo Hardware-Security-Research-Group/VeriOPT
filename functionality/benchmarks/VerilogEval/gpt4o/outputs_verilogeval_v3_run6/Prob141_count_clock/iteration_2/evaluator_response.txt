@@ -1,0 +1,97 @@
+Based on the error report from the testbench, the following issues need to be addressed:
+
+1. **PM Indicator (`pm`) Errors**:
+   - There are a significant number of mismatches for the `pm` signal, indicating that the logic to toggle between AM and PM is incorrect.
+
+2. **Hours (`hh`) Errors**:
+   - The hours are not being incremented or reset correctly, causing mismatches.
+
+3. **Minutes (`mm`) and Seconds (`ss`) Errors**:
+   - The logic for incrementing minutes and seconds might not be correctly implemented or synchronized.
+
+### Suggested Fixes:
+
+1. **Correct AM/PM Toggle Logic**:
+   - Ensure the `pm` signal toggles correctly only when the hours transition from 11 to 12 and again from 11 to 12 after a full 12-hour cycle.
+
+2. **Ensure Proper Hour Handling**:
+   - Verify that the hours counter resets from 12 to 1 after a full cycle and does not incorrectly increment to 13.
+   - Ensure that the hours are properly represented in BCD and reset correctly.
+
+3. **Verify Logic for Minutes and Seconds**:
+   - Make sure the increment logic for minutes and seconds is accurate.
+   - Ensure that when seconds reach 59, they are reset to 0, and the minutes are incremented.
+   - When minutes reach 59, they should reset to 0, and the hours should be incremented.
+
+4. **Synchronization and Priority**:
+   - Ensure the reset has higher priority.
+   - Make sure the enable condition is correctly implemented to avoid incorrect increments.
+
+### Code Modifications:
+Let's address these issues in the Verilog code:
+
+```verilog
+module TopModule (
+    input wire clk,       // Clock signal
+    input wire reset,     // Active high reset
+    input wire ena,       // Enable signal
+    output reg pm,        // AM/PM indicator
+    output reg [7:0] hh,  // Hours in BCD
+    output reg [7:0] mm,  // Minutes in BCD
+    output reg [7:0] ss   // Seconds in BCD
+);
+
+    // Internal signals for enable propagation
+    reg ena_min;
+    reg ena_hour;
+
+    // Step 2: Initialization on Reset
+    always @(posedge clk) begin
+        if (reset) begin
+            // Initialize to 12:00:00 AM
+            hh <= 8'b0001_0010; // BCD for 12
+            mm <= 8'b0000_0000; // BCD for 00
+            ss <= 8'b0000_0000; // BCD for 00
+            pm <= 1'b0;         // AM
+        end else if (ena) begin
+            // Step 3: Seconds Counter
+            if (ss == 8'b0101_1001) begin // BCD for 59
+                ss <= 8'b0000_0000;       // Reset seconds to 00
+                ena_min <= 1'b1;          // Enable minutes increment
+            end else begin
+                ss <= ss + 1'b1;          // Increment seconds
+                ena_min <= 1'b0;
+            end
+
+            // Step 4: Minutes Counter
+            if (ena_min) begin
+                if (mm == 8'b0101_1001) begin // BCD for 59
+                    mm <= 8'b0000_0000;       // Reset minutes to 00
+                    ena_hour <= 1'b1;         // Enable hours increment
+                end else begin
+                    mm <= mm + 1'b1;          // Increment minutes
+                    ena_hour <= 1'b0;
+                end
+            end
+
+            // Step 5: Hours Counter
+            if (ena_hour) begin
+                if (hh == 8'b0001_0010) begin // BCD for 12
+                    hh <= 8'b0000_0001;       // Reset hours to 01
+                    pm <= ~pm;                // Toggle AM/PM
+                end else if (hh == 8'b0001_0001) begin // BCD for 11
+                    hh <= 8'b0001_0010;       // Increment to 12
+                end else begin
+                    hh <= hh + 1'b1;          // Increment hours
+                end
+            end
+        end
+    end
+endmodule
+```
+
+### Summary
+- Ensure all counters are correctly implemented in BCD.
+- Verify the logic for transitioning between AM and PM.
+- Address any edge cases in hour, minute, and second transitions.
+- Prioritize reset logic to ensure the clock starts from the correct initial state.

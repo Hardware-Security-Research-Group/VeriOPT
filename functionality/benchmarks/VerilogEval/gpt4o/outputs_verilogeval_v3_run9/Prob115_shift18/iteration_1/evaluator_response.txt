@@ -1,0 +1,60 @@
+The testbench results indicate a significant number of mismatches between the expected output (`q_ref`) and the output from the `TopModule` (`q_dut`). The first mismatch occurs very early in the simulation, which suggests a fundamental issue in the implementation. Let's evaluate the potential causes and suggest fixes:
+
+### Potential Issues and Fixes:
+
+1. **Initialization of Registers:**
+   - Make sure that the register `q` is properly initialized. Currently, there's no explicit initialization, which might lead to unpredictable behavior.
+
+2. **Handling Load and Shift Operations:**
+   - Ensure that the `load` operation takes precedence over the `shift` operation. In the current implementation, if `load` is high, `q` is loaded with `data`. However, if `ena` is also high, the `shift` operation might be incorrectly applied immediately after loading. We need to ensure that the load operation completes without interference.
+
+3. **Arithmetic Right Shift:**
+   - Verify the logic for arithmetic right shift. The `shifted_data <= {q[63], q[63:1]};` logic should correctly preserve the sign bit, but ensure this behavior is consistent with expected results.
+
+4. **Timing and Assignment:**
+   - Ensure the `shifted_data` assignment back to `q` occurs only after correctly determining the shift operation in the `always` block.
+
+### Suggested Code Fixes:
+
+#### Initialization Fix:
+- Initialize the register `q` at the start of the simulation to ensure it doesn't start with unknown values.
+
+#### Load vs. Shift Priority:
+- Modify the logic to ensure that when `load` is active, no shift operation is performed, regardless of the `ena` signal. This can be done by nesting the `load` condition inside the `ena` condition.
+
+Here's the modified code with the suggested fixes:
+
+```verilog
+module TopModule (
+    input clk,
+    input load,
+    input ena,
+    input [1:0] amount,
+    input [63:0] data,
+    output reg [63:0] q
+);
+
+    // Initialize q to avoid starting with unknown values
+    initial q = 64'b0;
+
+    always @(posedge clk) begin
+        // Load operation takes precedence
+        if (load) begin
+            q <= data;
+        end 
+        // Shift operation only if load is not active
+        else if (ena) begin
+            case (amount)
+                2'b00: q <= q << 1;                           // Shift left by 1 bit
+                2'b01: q <= q << 8;                           // Shift left by 8 bits
+                2'b10: q <= {q[63], q[63:1]};                 // Arithmetic shift right by 1 bit
+                2'b11: q <= {{8{q[63]}}, q[63:8]};            // Arithmetic shift right by 8 bits
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Summary:
+- The primary changes involve ensuring proper initialization and correct priority handling between load and shift operations. These adjustments should address the fundamental errors and reduce the number of mismatches. After implementing these changes, re-run the testbench to verify correctness.

@@ -1,0 +1,74 @@
+The error message "Timeout" indicates that the `dout_valid` signal is not being set correctly after processing 8 bits of serial input, causing the testbench to wait indefinitely in the `while(dout_valid == 0)` loops. This suggests that the signal is not being asserted or detected properly in the given scenario.
+
+### Potential Issues and Fixes
+
+1. **Reset Logic:**
+   - Ensure that the reset signal is properly initializing all the registers and that the process starts with a clean state. Since the reset is active low, ensure that the logic for checking `!rst_n` is consistent and correctly applied.
+
+2. **Synchronization and Timing:**
+   - The `dout_valid` signal may not be synchronized properly with the clock or may not be held long enough to be detected by the testbench.
+   - **Fix:** Consider holding `dout_valid` high for one full clock cycle to ensure it is detected reliably by the testbench.
+
+3. **Incrementing Logic:**
+   - Verify that the counter `cnt` and the shift register `shift_reg` are incrementing and shifting correctly in response to valid input data.
+   - **Fix:** Double-check that the increment and shift operations are correctly conditioned on `din_valid`.
+
+4. **Edge Cases:**
+   - Consider any edge cases that might not be handled, such as transitions between packets of data or handling of `din_valid` transitioning to low.
+
+### Suggested Code Modifications
+
+Here is a suggested modification to ensure that `dout_valid` is properly set and detected:
+
+```verilog
+module serial2parallel (
+    input clk,            // Clock signal
+    input rst_n,          // Reset signal (active low)
+    input din_serial,     // Serial input data
+    input din_valid,      // Validity signal for input data
+    output reg [7:0] dout_parallel, // Parallel output data (8 bits wide)
+    output reg dout_valid // Validity signal for the output data
+);
+
+// Register Declarations
+reg [3:0] cnt;               // 4-bit counter to track number of received bits
+reg [7:0] shift_reg;         // 8-bit shift register to store serial data
+
+// Counter Logic and Shift Register Logic
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        // Reset Logic
+        cnt <= 4'b0;
+        shift_reg <= 8'b0;
+        dout_parallel <= 8'b0;
+        dout_valid <= 1'b0;
+    end
+    else begin
+        if (din_valid) begin
+            // Shift Register Logic: Shift left and insert new bit
+            shift_reg <= {shift_reg[6:0], din_serial};
+
+            if (cnt == 4'd7) begin
+                // Fix: When count reaches 8 (cnt == 7), output data
+                dout_parallel <= {shift_reg[6:0], din_serial};
+                dout_valid <= 1'b1; // Fix: Set dout_valid for one cycle
+                cnt <= 4'b0; // Reset the counter
+            end else begin
+                cnt <= cnt + 1'b1; // Increment counter
+                dout_valid <= 1'b0; // Ensure dout_valid is reset after output
+            end
+        end else begin
+            dout_valid <= 1'b0; // Ensure dout_valid is reset when din_valid is low
+        end
+    end
+end
+
+endmodule
+```
+
+### Summary of Changes
+- **Ensure `dout_valid` is held high for one full clock cycle** by resetting it only in the next clock cycle.
+- **Ensure proper synchronization** between `dout_valid` and the clock.
+- **Verify logic for `cnt` and `shift_reg` increments** in response to valid data.
+
+These changes should help resolve the timeout issue by ensuring `dout_valid` is correctly set and detected by the testbench.

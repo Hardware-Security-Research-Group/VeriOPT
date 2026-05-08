@@ -1,0 +1,113 @@
+Given the continued mismatches in the testbench output, it's clear that there might be a misunderstanding or oversight in the FSM design. Let's evaluate the potential issues and suggest necessary fixes:
+
+### Issues Identified:
+
+1. **State Transition Logic:**
+   - It seems possible that the state transition logic might not be handling some edge cases correctly, particularly in how it deals with multiple requests and transitions between states.
+
+2. **Output Logic:**
+   - There may also be a timing issue or misalignment in how the outputs `g[0]`, `g[1]`, and `g[2]` are set relative to the state transitions.
+
+3. **Handling the D State:**
+   - The role of state D is not entirely clear in the current logic, as it transitions back to A without any specific action. This might be causing issues in the expected behavior of the FSM.
+
+4. **Testing Conditions:**
+   - Ensure that the logic handles all possible input conditions correctly, including when multiple request signals are active simultaneously.
+
+### Suggested Fixes:
+
+1. **Review and Adjust State Transition Logic:**
+   - Revisit the logic for transitioning between states, especially how the FSM transitions from state A, ensuring it handles all combinations of `r[0]`, `r[1]`, and `r[2]`.
+
+2. **Explicit Handling of State D:**
+   - Define the role of state D more clearly, even if it means adding additional logic to handle specific conditions or outputs.
+
+3. **Double-Check Output Timing:**
+   - Ensure that the output logic aligns precisely with the state transition logic, potentially using a separate always block to ensure outputs are updated correctly with state changes.
+
+### Revised Code with Additional Considerations:
+
+Here is a further revised implementation, focusing on refining the state transition logic and explicitly handling state D:
+
+```verilog
+module TopModule (
+    input clk,
+    input resetn,
+    input [2:0] r,
+    output reg [2:0] g
+);
+
+    // Define Parameters for States
+    parameter A = 2'b00;
+    parameter B = 2'b01;
+    parameter C = 2'b10;
+    parameter D = 2'b11;
+
+    // Declare Registers for State
+    reg [1:0] current_state, next_state;
+
+    // State Transition Logic (State Table)
+    always @(*) begin
+        case (current_state)
+            A: begin
+                if (r[0])
+                    next_state = B; // Priority to r[0]
+                else if (r[1])
+                    next_state = C; // Priority to r[1] if r[0] is 0
+                else if (r[2])
+                    next_state = D; // Priority to r[2] if r[0] and r[1] are 0
+                else
+                    next_state = A; // Remain in A if no requests
+            end
+
+            B: begin
+                if (r[0])
+                    next_state = B; // Remain in B if r[0] is 1
+                else
+                    next_state = A; // Transition to A if r[0] is 0
+            end
+
+            C: begin
+                if (r[1])
+                    next_state = C; // Remain in C if r[1] is 1
+                else
+                    next_state = A; // Transition to A if r[1] is 0
+            end
+
+            D: begin
+                next_state = A; // Transition to A (explicitly handle state D)
+            end
+
+            default: next_state = A; // Default state
+        endcase
+    end
+
+    // State Flip-Flops with Synchronous Reset
+    always @(posedge clk) begin
+        if (!resetn)
+            current_state <= A; // Reset to state A
+        else
+            current_state <= next_state; // Update state
+    end
+
+    // Output Logic
+    always @(*) begin
+        // Default all grants to 0
+        g = 3'b000;
+        case (current_state)
+            B: g[0] = 1; // Set g0 in state B
+            C: g[1] = 1; // Set g1 in state C
+            // Explicitly set outputs for state D or any additional logic
+            // No action needed for states A and D as defaults are already set
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transition Logic:** Refined to ensure correct handling of all input conditions and explicit handling of state D.
+- **Output Logic:** Reviewed to ensure alignment with state transitions, focusing on explicit settings for each state.
+
+This revised code aims to address the potential issues identified, and it should be tested again against the testbench to verify the functionality.

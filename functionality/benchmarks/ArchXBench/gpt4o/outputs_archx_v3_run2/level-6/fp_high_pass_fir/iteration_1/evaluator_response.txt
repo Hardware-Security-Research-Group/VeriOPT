@@ -1,0 +1,90 @@
+The error message indicates that the testbench is trying to directly access and modify `coeffs` inside the DUT (`fp_highpass_fir` module) using `dut.coeffs[j]`, but this is not possible because `coeffs` is not declared as a port or external memory in the DUT. The `coeffs` array is internal to the testbench and cannot be accessed from the DUT instance in this manner.
+
+### Suggested Fixes:
+
+1. **Add a Coefficient Load Interface:**
+   - Introduce a mechanism to load coefficients into the DUT from outside, such as additional input ports or a separate method to initialize the coefficients.
+   - You can add an input port to the DUT to accept coefficients and a signal to indicate when the coefficients are being loaded.
+
+2. **Modify the DUT to Accept Coefficients:**
+   - Add an input port to the `fp_highpass_fir` module for coefficient loading.
+   - Manage the loading process with a control signal that indicates when coefficients are being loaded.
+
+3. **Update the Testbench:**
+   - Use the new mechanism to load coefficients into the DUT.
+
+Here's how you can modify the design and testbench:
+
+#### Modifications to `fp_highpass_fir`:
+
+```verilog
+module fp_highpass_fir #(
+    parameter TAP_CNT    = 31,    // Number of filter taps, must be an odd number
+    parameter PIPE_DEPTH = 2      // Pipeline depth for each multiplier/adder
+) (
+    input                   clk,          // System clock
+    input                   rst,          // Active-high synchronous reset
+    input                   valid_in,     // Input handshake signal
+    input       [31:0]      data_in,      // 32-bit IEEE-754 float input in hex
+    input       [31:0]      coeffs_in,    // Input for coefficient loading
+    input                   coeff_load,   // Signal to load coefficients
+    output reg              valid_out,    // Output handshake signal
+    output reg  [31:0]      data_out      // 32-bit IEEE-754 float output in hex
+);
+
+    // Internal Registers and Wires
+    reg [31:0] delay_line [0:TAP_CNT-1];  // Tapped delay line for storing recent samples
+    reg [31:0] coeffs_mem [0:TAP_CNT-1];  // Memory to hold FIR coefficients
+    reg [31:0] product [0:TAP_CNT-1];     // Products of samples and coefficients
+    reg [31:0] sum;                       // Accumulator for the adder tree
+    integer i;                            // Loop index
+    reg [7:0] sample_count;               // Counter for the number of input samples
+
+    // Load coefficients when coeff_load is high
+    always @(posedge clk) begin
+        if (coeff_load) begin
+            coeffs_mem[sample_count] <= coeffs_in;
+        end
+    end
+
+    // Remaining implementation as before...
+
+endmodule
+```
+
+#### Modifications to the Testbench:
+
+```verilog
+// Instantiate DUT
+fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .coeffs_in (coeffs[sample_count]), // Use coeffs_in to load coefficients
+    .coeff_load(valid_in),             // Use valid_in to trigger loading or use another control signal
+    .valid_out (valid_out),
+    .data_out  (data_out)
+);
+
+// Load taps into DUT
+initial begin
+    rst      = 1;
+    valid_in = 0;
+    data_in  = 0;
+    #20 rst  = 0;
+
+    // Load coefficients
+    for (j = 0; j < TAP_CNT; j = j + 1) begin
+      @(posedge clk);
+      valid_in = 1; data_in = 0; // Coefficients are loaded while valid_in is high
+    end
+    valid_in = 0;
+
+    // Remaining testbench code...
+end
+```
+
+These modifications introduce a mechanism to load coefficients into the DUT, resolving the error related to direct access from the testbench. This approach uses an additional input port and a control signal to manage the coefficient loading process.

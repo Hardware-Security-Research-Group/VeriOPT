@@ -1,0 +1,105 @@
+Given the significant number of mismatches and their early occurrence, it appears that the current implementation is not aligning with the expected 2's complement logic for a serial input. Here’s a detailed evaluation and suggested fixes:
+
+### Potential Issues:
+1. **State Machine Logic**: The logic for managing state transitions and handling the input stream is likely incorrect, especially for the 2's complement operation.
+2. **Output Logic**: The logic for calculating the output `z` may not accurately represent the 2's complement of the input sequence.
+3. **Misunderstanding of 2's Complement in Serial Processing**: The current design may not correctly implement the serial nature of 2's complement calculation.
+
+### Suggested Fixes:
+1. **Re-evaluate State Machine Logic**:
+   - The state machine should clearly manage when to start flipping bits and when to pass them.
+   - Consider introducing a separate state or logic to handle the initial '1' detection and subsequent flipping.
+
+2. **Correct Output Calculation**:
+   - Ensure that the output `z` accurately reflects the 2's complement of the input sequence. This typically involves inverting all bits after the first '1' and handling the carry.
+
+3. **Add Carry Management Mechanism**:
+   - Implement a mechanism to correctly add '1' after inverting the bits, which is crucial for obtaining the 2's complement.
+
+### Revised Code Proposal:
+Let's adjust the logic with these considerations in mind. Here’s a revised version of the code:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input x,
+    output reg z
+);
+
+// Define states for the state machine
+parameter IDLE = 2'b00;
+parameter FLIP = 2'b01;
+parameter PASS = 2'b10;
+
+// Registers to hold the current and next state
+reg [1:0] state, next_state;
+reg flip_started; // Flag to indicate if flipping has started
+reg carry; // Carry bit for 2's complement
+
+// Asynchronous Reset Logic
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Reset state to IDLE, output z to 0, reset flip_started, and carry
+        state <= IDLE;
+        z <= 0;
+        flip_started <= 0;
+        carry <= 0;
+    end else begin
+        // Update state with next_state
+        state <= next_state;
+    end
+end
+
+// State Transition Logic and Output Logic
+always @(posedge clk) begin
+    case (state)
+        IDLE: begin
+            if (x == 1) begin
+                // Start flipping bits after the first '1'
+                next_state <= FLIP;
+                flip_started <= 1;
+                carry <= 1; // Set carry to 1 for 2's complement
+                z <= 0; // Output initial '0' before flipping starts
+            end else begin
+                next_state <= IDLE;
+                flip_started <= 0;
+                z <= x;
+            end
+        end
+        FLIP: begin
+            if (flip_started) begin
+                // Flip bits and add carry
+                z <= ~x ^ carry;
+                carry <= carry & ~x; // Manage carry for next bit
+                next_state <= PASS;
+            end else begin
+                z <= x;
+                next_state <= FLIP;
+            end
+        end
+        PASS: begin
+            // Pass the input x as it is after flipping
+            z <= x;
+            // Stay in PASS state or go back to FLIP based on input
+            if (x == 1) begin
+                flip_started <= 1;
+                carry <= 1; // Reset carry for new sequence
+                next_state <= FLIP;
+            end else begin
+                next_state <= PASS;
+            end
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transition and Output Logic**: The logic ensures flipping starts at the first '1', continues with flipping and carry management, and then passes the bits.
+- **Handling of Input Stream**: Adjusted logic to better handle the continuous input stream.
+- **Reset Handling**: Ensured that reset conditions are properly addressed.
+
+Re-run the testbench with these changes and verify the output to see if the mismatches are resolved. Further adjustments may be necessary based on specific functional insights from the testbench.

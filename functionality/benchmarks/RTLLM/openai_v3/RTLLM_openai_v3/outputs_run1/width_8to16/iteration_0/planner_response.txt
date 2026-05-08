@@ -1,0 +1,81 @@
+To implement the data width conversion circuit, we will design a module called `width_8to16`. The module will convert two 8-bit input data words into one 16-bit output data word, ensuring the validity of the output data with a `valid_out` signal. Below is the planning with detailed implementation steps:
+
+### Parameters, Registers, and Wires
+
+1. **Parameters:**
+   - None required for this specific implementation.
+
+2. **Registers and Wires:**
+   - `reg [15:0] data_out;` - To store the 16-bit converted output data.
+   - `reg valid_out;` - To indicate the validity of the `data_out`.
+   - `reg [7:0] data_lock;` - To temporarily store the first 8-bit input data until the second data arrives.
+   - `reg flag;` - A flag to track whether the first 8-bit data has been received.
+
+### Implementation Steps
+
+1. **Declare the Module:**
+   - Create a module named `width_8to16` with the specified input and output ports.
+
+2. **Reset Logic:**
+   - When `rst_n` is low (active reset), clear the `data_out` and `valid_out` registers to 0.
+   - Clear the `flag` register to 0 to indicate no data is locked yet.
+
+3. **Data Locking and Concatenation Logic:**
+   - Use an always block sensitive to the positive edge of `clk` or the negative edge of `rst_n`.
+   - Check if `valid_in` is high:
+     - If `flag` is 0:
+       - Store the `data_in` in `data_lock`.
+       - Set `flag` to 1, indicating the first 8-bit data has been received and stored.
+     - If `flag` is 1:
+       - Concatenate `data_lock` with `data_in` to form `data_out`.
+       - Set `valid_out` to 1, indicating the output data is valid.
+       - Reset `flag` to 0 after completing the data concatenation.
+
+4. **Output Logic:**
+   - Ensure that `valid_out` is only asserted when a complete 16-bit word is formed from two 8-bit inputs.
+
+Here's the complete Verilog code implementing the above plan:
+
+```verilog
+module width_8to16 (
+    input clk,
+    input rst_n,
+    input valid_in,
+    input [7:0] data_in,
+    output reg valid_out,
+    output reg [15:0] data_out
+);
+
+    reg [7:0] data_lock; // Register to hold the first 8-bit data
+    reg flag;            // Flag to track the first data word reception
+
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            // Reset all registers
+            data_out <= 16'b0;
+            valid_out <= 1'b0;
+            data_lock <= 8'b0;
+            flag <= 1'b0;
+        end else begin
+            if (valid_in) begin
+                if (!flag) begin
+                    // Store the first 8-bit word and set the flag
+                    data_lock <= data_in;
+                    flag <= 1'b1;
+                end else begin
+                    // Concatenate the second 8-bit word with the first
+                    data_out <= {data_lock, data_in};
+                    valid_out <= 1'b1; // Set valid_out high
+                    flag <= 1'b0; // Reset flag after concatenation
+                end
+            end else begin
+                // Keep valid_out low if no valid input
+                valid_out <= 1'b0;
+            end
+        end
+    end
+
+endmodule
+```
+
+This code ensures that the first 8-bit data gets stored until the second 8-bit data arrives, after which they are concatenated to produce the 16-bit output. The `valid_out` signal is asserted only when both 8-bit data inputs are successfully concatenated.

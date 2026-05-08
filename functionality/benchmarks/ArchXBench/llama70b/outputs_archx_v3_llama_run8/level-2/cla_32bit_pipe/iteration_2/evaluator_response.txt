@@ -1,0 +1,53 @@
+The error message indicates that all 50 test cases failed, which suggests that there is a fundamental issue with the implementation of the pipelined CLA adder.
+
+Upon reviewing the code, I notice that the issue lies in the way the sum and cout signals are being assigned. The code is using non-blocking assignments (<=) to assign values to the sum and cout signals, but it is not using the correct values.
+
+To fix this issue, we need to modify the code to correctly calculate the sum and cout signals. We can do this by using the following equations:
+
+sum = A + B + cin
+cout = (A[31] && B[31]) || (A[31] && cin) || (B[31] && cin)
+
+We also need to make sure that the sum and cout signals are being assigned correctly in the always block. We can do this by using the following code:
+
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        sum <= 32'd0;
+        cout <= 1'd0;
+    end else begin
+        sum <= stage4_sum_reg;
+        cout <= stage4_cout_reg;
+    end
+end
+
+Additionally, we need to make sure that the stage4_sum_reg and stage4_cout_reg signals are being calculated correctly. We can do this by using the following code:
+
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        stage1_sum_reg <= 8'd0;
+        stage1_cout_reg <= 1'd0;
+        stage2_sum_reg <= 8'd0;
+        stage2_cout_reg <= 1'd0;
+        stage3_sum_reg <= 8'd0;
+        stage3_cout_reg <= 1'd0;
+        stage4_sum_reg <= 8'd0;
+        stage4_cout_reg <= 1'd0;
+    end else begin
+        // Stage 1
+        stage1_sum_reg <= stage1_p + (cin ? 1'd1 : 1'd0);
+        stage1_cout_reg <= (stage1_g[0] && stage1_p[0]) || (stage1_p[0] && cin);
+        
+        // Stage 2
+        stage2_sum_reg <= stage2_p + stage1_cout_reg;
+        stage2_cout_reg <= (stage2_g[0] && stage2_p[0]) || (stage2_p[0] && stage1_cout_reg);
+        
+        // Stage 3
+        stage3_sum_reg <= stage3_p + stage2_cout_reg;
+        stage3_cout_reg <= (stage3_g[0] && stage3_p[0]) || (stage3_p[0] && stage2_cout_reg);
+        
+        // Stage 4
+        stage4_sum_reg <= stage4_p + stage3_cout_reg;
+        stage4_cout_reg <= (stage4_g[0] && stage4_p[0]) || (stage4_p[0] && stage3_cout_reg);
+    end
+end
+
+With these modifications, the code should correctly calculate the sum and cout signals, and the test cases should pass.

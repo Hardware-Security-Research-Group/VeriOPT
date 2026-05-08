@@ -1,0 +1,41 @@
+The simulation output shows that there are 203 mismatches in the `predict_taken` output and 434 mismatches in the `predict_history` output. The first mismatch occurred at time 20 for `predict_taken` and at time 30 for `predict_history`.
+
+The hint message "Hint: Your reset doesn't seem to be working" suggests that the reset logic is not functioning correctly.
+
+After analyzing the code, I suspect that the issue is due to the fact that the `predict_taken` and `predict_history` signals are not being updated correctly during the reset phase.
+
+To fix these issues, I suggest the following modifications:
+
+1. **Reset logic**: The reset logic should be modified to correctly reset the `predict_taken` and `predict_history` signals. This can be done by adding a reset condition to the always blocks that update these signals.
+2. **Predicted branch direction update**: The `predict_taken` signal should be updated based on the `predict_pht` signal and the `train_valid` and `train_taken` signals. However, during the reset phase, the `predict_taken` signal should be reset to a default value (e.g., 0).
+3. **Global history register update**: The global history register should be updated based on the `predict_valid_sync` signal and the `predict_taken` signal. However, during the reset phase, the global history register should be reset to a default value (e.g., 0).
+
+Here is an example of how the modified code could look:
+```verilog
+// Reset logic
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        predict_taken <= 1'b0;
+        predict_history <= 7'b0;
+    end else begin
+        // Update predict_taken and predict_history signals
+        // ...
+    end
+end
+
+// Predicted branch direction update
+assign predict_taken = (train_valid) ? train_taken : (predict_pht == 2'b11 || predict_pht == 2'b10);
+
+// Global history register update
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        global_history <= 7'b0;
+    end else if (predict_valid_sync && !train_valid) begin
+        // Update global history register
+        // ...
+    end else if (train_valid && train_mispredicted) begin
+        global_history <= train_history;
+    end
+end
+```
+These modifications should fix the issues and ensure that the `predict_taken` and `predict_history` signals are updated correctly during the reset phase.

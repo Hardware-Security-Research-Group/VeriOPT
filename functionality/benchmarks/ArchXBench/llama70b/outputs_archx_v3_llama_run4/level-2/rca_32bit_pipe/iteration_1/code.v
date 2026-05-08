@@ -1,0 +1,154 @@
+// Define the module and parameters
+module pipelined_rca_32bit(
+    input clk,
+    input rst,
+    input [31:0] A,
+    input [31:0] B,
+    input cin,
+    output reg [31:0] sum,
+    output reg cout
+);
+
+// Define the parameters for the module
+parameter WIDTH = 8;
+parameter DEPTH = 4;
+
+// Define the pipeline stages
+reg [WIDTH-1:0] stage1_sum;
+reg stage1_cout;
+reg [WIDTH-1:0] stage2_sum;
+reg stage2_cout;
+reg [WIDTH-1:0] stage3_sum;
+reg stage3_cout;
+reg [WIDTH-1:0] stage4_sum;
+reg stage4_cout;
+
+// Define the pipeline registers
+reg [WIDTH-1:0] stage1_sum_reg;
+reg stage1_cout_reg;
+reg [WIDTH-1:0] stage2_sum_reg;
+reg stage2_cout_reg;
+reg [WIDTH-1:0] stage3_sum_reg;
+reg stage3_cout_reg;
+reg [WIDTH-1:0] stage4_sum_reg;
+reg stage4_cout_reg;
+
+// Define a helper module for the RCA stage
+module rca_stage(
+    input [7:0] a,
+    input [7:0] b,
+    input cin,
+    output [7:0] sum,
+    output cout
+);
+    // Implement the RCA logic
+    assign sum[0] = a[0] ^ b[0] ^ cin;
+    assign cout = (a[0] & b[0]) | (a[0] & cin) | (b[0] & cin);
+    assign sum[1] = a[1] ^ b[1] ^ cout;
+    assign cout = (a[1] & b[1]) | (a[1] & cout) | (b[1] & cout);
+    assign sum[2] = a[2] ^ b[2] ^ cout;
+    assign cout = (a[2] & b[2]) | (a[2] & cout) | (b[2] & cout);
+    assign sum[3] = a[3] ^ b[3] ^ cout;
+    assign cout = (a[3] & b[3]) | (a[3] & cout) | (b[3] & cout);
+    assign sum[4] = a[4] ^ b[4] ^ cout;
+    assign cout = (a[4] & b[4]) | (a[4] & cout) | (b[4] & cout);
+    assign sum[5] = a[5] ^ b[5] ^ cout;
+    assign cout = (a[5] & b[5]) | (a[5] & cout) | (b[5] & cout);
+    assign sum[6] = a[6] ^ b[6] ^ cout;
+    assign cout = (a[6] & b[6]) | (a[6] & cout) | (b[6] & cout);
+    assign sum[7] = a[7] ^ b[7] ^ cout;
+    assign cout = (a[7] & b[7]) | (a[7] & cout) | (b[7] & cout);
+endmodule
+
+// Implement the first pipeline stage
+rca_stage stage1(
+   .a(A[7:0]),
+   .b(B[7:0]),
+   .cin(cin),
+   .sum(stage1_sum),
+   .cout(stage1_cout)
+);
+
+// Implement the pipeline registers between stages
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        stage1_sum_reg <= 0;
+        stage1_cout_reg <= 0;
+    end else begin
+        stage1_sum_reg <= stage1_sum;
+        stage1_cout_reg <= stage1_cout;
+    end
+end
+
+// Implement the second pipeline stage
+rca_stage stage2(
+   .a(A[15:8]),
+   .b(B[15:8]),
+   .cin(stage1_cout_reg),
+   .sum(stage2_sum),
+   .cout(stage2_cout)
+);
+
+// Implement the pipeline registers between stages
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        stage2_sum_reg <= 0;
+        stage2_cout_reg <= 0;
+    end else begin
+        stage2_sum_reg <= stage2_sum;
+        stage2_cout_reg <= stage2_cout;
+    end
+end
+
+// Implement the third pipeline stage
+rca_stage stage3(
+   .a(A[23:16]),
+   .b(B[23:16]),
+   .cin(stage2_cout_reg),
+   .sum(stage3_sum),
+   .cout(stage3_cout)
+);
+
+// Implement the pipeline registers between stages
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        stage3_sum_reg <= 0;
+        stage3_cout_reg <= 0;
+    end else begin
+        stage3_sum_reg <= stage3_sum;
+        stage3_cout_reg <= stage3_cout;
+    end
+end
+
+// Implement the fourth pipeline stage
+rca_stage stage4(
+   .a(A[31:24]),
+   .b(B[31:24]),
+   .cin(stage3_cout_reg),
+   .sum(stage4_sum),
+   .cout(stage4_cout)
+);
+
+// Implement the pipeline registers between stages
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        stage4_sum_reg <= 0;
+        stage4_cout_reg <= 0;
+    end else begin
+        stage4_sum_reg <= stage4_sum;
+        stage4_cout_reg <= stage4_cout;
+    end
+end
+
+// Implement the output logic
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        sum <= 0;
+        cout <= 0;
+    end else begin
+        sum <= {stage4_sum_reg, stage3_sum_reg, stage2_sum_reg, stage1_sum_reg};
+        cout <= stage4_cout_reg;
+    end
+end
+
+endmodule

@@ -1,0 +1,157 @@
+As a reviewer, I have checked the code and found the following issues:
+
+1. **Step 1: Define the AES-128 Decryption Algorithm**: The parameters for the AES-128 decryption algorithm are defined, but the algorithm itself is not explicitly described in the code.
+
+2. **Step 2-6: Design the Inverse SubBytes, Inverse ShiftRows, Inverse MixColumns, AddRoundKey, and Inverse Key Expansion Modules**: These modules are implemented, but the code for the inverse MixColumns transformation is not correct. The inverse MixColumns transformation should be implemented using a matrix multiplication, not a simple XOR operation.
+
+3. **Step 7: Design the Pipeline Stages**: The pipeline stages are implemented, but the code does not explicitly show the implementation of the pipeline stages for each round of the AES-128 decryption algorithm.
+
+4. **Step 8: Implement the Handshake Protocol**: The handshake protocol is implemented, but the code does not explicitly show the implementation of the handshake protocol for the input and output interfaces.
+
+5. **Step 9: Implement the Control Logic**: The control logic is implemented, but the code does not explicitly show the implementation of the control logic for the pipeline.
+
+6. **Step 10: Integrate the Modules**: The modules are integrated, but the code does not explicitly show the implementation of the integration of the modules.
+
+7. **Inverse Key Expansion**: The inverse key expansion module is not correctly implemented. The inverse key expansion should be done in reverse order, starting from the last round key.
+
+8. **Pipeline Depth**: The pipeline depth is not correctly implemented. The pipeline depth should be equal to the number of rounds in the AES-128 decryption algorithm, which is 10.
+
+9. **Round Key Generation**: The round key generation is not correctly implemented. The round keys should be generated using the inverse key expansion algorithm.
+
+10. **Data Path**: The data path is not correctly implemented. The data path should include the inverse SubBytes, inverse ShiftRows, inverse MixColumns, and AddRoundKey transformations for each round of the AES-128 decryption algorithm.
+
+To fix these issues, the code should be modified to correctly implement each step of the AES-128 decryption algorithm. The modifications should include:
+
+* Correctly implementing the inverse MixColumns transformation using a matrix multiplication.
+* Explicitly showing the implementation of the pipeline stages for each round of the AES-128 decryption algorithm.
+* Correctly implementing the handshake protocol for the input and output interfaces.
+* Correctly implementing the control logic for the pipeline.
+* Correctly integrating the modules.
+* Correctly implementing the inverse key expansion module.
+* Correctly implementing the pipeline depth.
+* Correctly generating the round keys using the inverse key expansion algorithm.
+* Correctly implementing the data path.
+
+Here is an example of how the corrected code could look:
+
+```verilog
+// ...
+
+module inv_mix_columns #(
+    parameter WIDTH = 8
+) (
+    input  [WIDTH-1:0] data_in,
+    output [WIDTH-1:0] data_out
+);
+    // Implementation of the inverse MixColumns transformation
+    // using a matrix multiplication
+    reg [WIDTH-1:0] matrix [0:3];
+    always @(*) begin
+        // Initialize the matrix
+        matrix[0] = 8'h0e;
+        matrix[1] = 8'h0b;
+        matrix[2] = 8'h0d;
+        matrix[3] = 8'h09;
+        // Perform the matrix multiplication
+        data_out = (matrix[0] * data_in[7:4]) ^ (matrix[1] * data_in[3:0]);
+    end
+endmodule
+
+// ...
+
+module aes_pipeline_stage #(
+    parameter WIDTH = 8
+) (
+    input  [WIDTH-1:0] data_in,
+    input  [WIDTH-1:0] round_key,
+    output [WIDTH-1:0] data_out
+);
+    // Implementation of a pipeline stage for the AES-128 decryption algorithm
+    wire [WIDTH-1:0] inv_sub_bytes_out;
+    wire [WIDTH-1:0] inv_shift_rows_out;
+    wire [WIDTH-1:0] inv_mix_columns_out;
+    wire [WIDTH-1:0] add_round_key_out;
+
+    inv_sub_bytes #(.WIDTH(WIDTH)) inv_sub_bytes_inst (
+        .data_in  (data_in),
+        .data_out (inv_sub_bytes_out)
+    );
+
+    inv_shift_rows #(.WIDTH(WIDTH)) inv_shift_rows_inst (
+        .data_in  (inv_sub_bytes_out),
+        .data_out (inv_shift_rows_out)
+    );
+
+    inv_mix_columns #(.WIDTH(WIDTH)) inv_mix_columns_inst (
+        .data_in  (inv_shift_rows_out),
+        .data_out (inv_mix_columns_out)
+    );
+
+    add_round_key #(.WIDTH(WIDTH)) add_round_key_inst (
+        .data_in  (inv_mix_columns_out),
+        .round_key(round_key),
+        .data_out (add_round_key_out)
+    );
+
+    assign data_out = add_round_key_out;
+endmodule
+
+// ...
+
+module aes128_pipeline #(
+    parameter PIPELINED      = 1,
+    parameter UNROLL         = 1,
+    parameter INLINE_KEY_EXP = 1
+) (
+    input              clk,
+    input              rst,
+    input              start,
+    input              mode,         // fixed to 1'b1 for decryption
+    input      [127:0] data_in,
+    input      [127:0] key_in,
+    input              valid_in,
+    output reg [127:0] data_out,
+    output reg         valid_out,
+    output reg         done
+);
+    // Implementation of the AES-128 decryption pipeline accelerator
+    wire [127:0] inv_sub_bytes_out;
+    wire [127:0] inv_shift_rows_out;
+    wire [127:0] inv_mix_columns_out;
+    wire [127:0] add_round_key_out;
+    wire [127:0] round_key;
+
+    inv_key_expansion #(.WIDTH(128)) inv_key_expansion_inst (
+        .key_in  (key_in),
+        .round_key(round_key)
+    );
+
+    // Pipeline stages for each round of the AES-128 decryption algorithm
+    aes_pipeline_stage #(.WIDTH(128)) aes_pipeline_stage_inst_0 (
+        .data_in  (data_in),
+        .round_key(round_key),
+        .data_out (add_round_key_out)
+    );
+
+    aes_pipeline_stage #(.WIDTH(128)) aes_pipeline_stage_inst_1 (
+        .data_in  (add_round_key_out),
+        .round_key(round_key),
+        .data_out (inv_sub_bytes_out)
+    );
+
+    // ...
+
+    assign data_out = add_round_key_out;
+
+    handshake_protocol #(.WIDTH(128)) handshake_protocol_inst (
+        .clk     (clk),
+        .rst     (rst),
+        .start   (start),
+        .valid_in(valid_in),
+        .valid_out(valid_out),
+        .done    (done)
+    );
+endmodule
+```
+
+Note that this is just an example and the actual implementation may vary depending on the specific requirements of the project.

@@ -1,0 +1,116 @@
+Based on the simulation results and error log, there are mismatches in both the `Y0` and `z` outputs compared to the reference module. Let's evaluate the possible causes and suggest necessary fixes:
+
+### Evaluation of Errors
+
+1. **`Y0` Mismatches:**
+   - `Y0` is derived from the least significant bit of the `next_state`. Any errors in state transition logic will directly affect `Y0`.
+   - The mismatches may stem from incorrect state transition logic or an incorrect assignment of `Y0`.
+
+2. **`z` Mismatches:**
+   - `z` is determined based on the `current_state`. Errors here may be due to incorrect logic where `z` is set to `1` for certain states.
+   - There may be an issue with how the output logic is implemented or a misunderstanding of the FSM table.
+
+### Suggested Fixes
+
+1. **Review and Correct State Transition Logic:**
+   - Ensure the case statement for `next_state` logic correctly matches the state transition table provided.
+   - Verify that all transitions, especially conditions for `x = 0` and `x = 1`, are implemented correctly.
+
+2. **Correct Output Logic for `z`:**
+   - Check the conditions under which `z` is set to `1`. According to the FSM table, `z` should only be `1` for states `011` and `100`.
+   - Ensure the logic correctly reflects these conditions without any additional cases.
+
+3. **Correct Assignment of `Y0`:**
+   - Ensure `Y0` is being correctly assigned to the least significant bit of the `next_state`.
+
+### Proposed Code Changes
+
+Let's address these issues with the necessary fixes in the code:
+
+```verilog
+module TopModule (
+    input clk,
+    input x,
+    input [2:0] y,
+    output reg Y0,
+    output reg z
+);
+
+// Define parameters for each state
+parameter STATE_000 = 3'b000;
+parameter STATE_001 = 3'b001;
+parameter STATE_010 = 3'b010;
+parameter STATE_011 = 3'b011;
+parameter STATE_100 = 3'b100;
+
+// Declare registers for current and next state
+reg [2:0] current_state;
+reg [2:0] next_state;
+
+// Always block for state transition logic
+always @(posedge clk) begin
+    // Update the current state to the next state at every positive edge of the clock
+    current_state <= next_state;
+end
+
+// Combinational logic for next state determination
+always @(*) begin
+    case (current_state)
+        STATE_000: begin
+            if (x == 1'b0)
+                next_state = STATE_000;
+            else
+                next_state = STATE_001;
+        end
+        STATE_001: begin
+            if (x == 1'b0)
+                next_state = STATE_001;
+            else
+                next_state = STATE_100;
+        end
+        STATE_010: begin
+            if (x == 1'b0)
+                next_state = STATE_010;
+            else
+                next_state = STATE_001;
+        end
+        STATE_011: begin
+            if (x == 1'b0)
+                next_state = STATE_001;
+            else
+                next_state = STATE_010;
+        end
+        STATE_100: begin
+            if (x == 1'b0)
+                next_state = STATE_011;
+            else
+                next_state = STATE_100;
+        end
+        default: next_state = STATE_000; // Default state
+    endcase
+end
+
+// Combinational logic for output determination
+always @(*) begin
+    case (current_state)
+        STATE_011: z = 1'b1;
+        STATE_100: z = 1'b1;
+        default: z = 1'b0;
+    endcase
+end
+
+// Assign Y0 to the least significant bit of the next state
+always @(*) begin
+    Y0 = next_state[0];
+end
+
+endmodule
+```
+
+### Implementation Notes
+
+- Double-check the transition conditions and ensure they match the FSM table provided.
+- Ensure the logic for `z` only sets it to `1` for the specified states.
+- Verify the simulation again to ensure that the corrections resolve the mismatches. 
+
+After making these changes, you should re-run the simulation to confirm if the mismatches are resolved.

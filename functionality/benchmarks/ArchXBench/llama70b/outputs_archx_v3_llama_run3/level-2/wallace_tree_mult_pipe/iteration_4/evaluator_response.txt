@@ -1,0 +1,94 @@
+The errors are due to the fact that the code I provided earlier is not a valid Verilog module. The testbench is trying to instantiate a module called `wallace_tree_mult`, but the code I provided earlier does not define such a module correctly.
+
+To fix the errors, we need to define a valid Verilog module for the `wallace_tree_mult` design. Here is the corrected code:
+
+```verilog
+module wallace_tree_mult #(
+    parameter WIDTH = 16,
+    parameter PIPELINED = 1
+) (
+    input clk,
+    input rst,
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    input valid_in,
+    output [2*WIDTH-1:0] product,
+    output valid_out,
+    output done
+);
+
+    reg [WIDTH-1:0] partial_products [0:WIDTH-1];
+    always @(*) begin
+        for (int i = 0; i < WIDTH; i++) begin
+            partial_products[i] = a[i]? b : '0;
+        end
+    end
+
+    wire [WIDTH-1:0] csa_outputs [0:WIDTH-1];
+    reg [WIDTH-1:0] csa_registers [0:WIDTH-1];
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            for (int i = 0; i < WIDTH; i++) begin
+                csa_registers[i] <= '0;
+            end
+        end else begin
+            for (int i = 0; i < WIDTH; i++) begin
+                if (i == 0) begin
+                    csa_registers[i] <= partial_products[i];
+                end else begin
+                    csa_registers[i] <= csa_outputs[i-1] + partial_products[i];
+                end
+            end
+        end
+    end
+    assign csa_outputs[0] = csa_registers[0];
+    for (int i = 1; i < WIDTH; i++) begin
+        assign csa_outputs[i] = csa_registers[i] + csa_outputs[i-1];
+    end
+
+    reg [WIDTH-1:0] pipeline_registers [0:WIDTH-1];
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            for (int i = 0; i < WIDTH; i++) begin
+                pipeline_registers[i] <= '0;
+            end
+        end else begin
+            if (PIPELINED) begin
+                for (int i = 0; i < WIDTH; i++) begin
+                    pipeline_registers[i] <= csa_outputs[i];
+                end
+            end
+        end
+    end
+
+    wire [2*WIDTH-1:0] final_product;
+    reg [2*WIDTH-1:0] final_register;
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            final_register <= '0;
+        end else begin
+            final_register <= {pipeline_registers[WIDTH-1], pipeline_registers[WIDTH-2]};
+        end
+    end
+    assign final_product = final_register;
+
+    reg valid_out_reg;
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            valid_out_reg <= 1'b0;
+        end else begin
+            valid_out_reg <= valid_in;
+        end
+    end
+    assign valid_out = valid_out_reg;
+    assign product = final_product;
+    assign done = valid_out_reg;
+
+endmodule
+```
+
+However, the testbench code you provided seems to be correct and should work with the corrected design code. Make sure to check the testbench code for any syntax errors or incorrect instantiations.
+
+Also, make sure to check the design code for any syntax errors or incorrect implementations. The design code should be a valid Verilog module that implements the pipelined Wallace tree multiplier correctly.
+
+If you are still experiencing issues, try to isolate the problem by commenting out parts of the code and checking if the issue persists. This can help you identify the source of the problem and make the necessary corrections.

@@ -1,0 +1,111 @@
+Based on the testbench output, the following issues have been identified in the implementation of the `TopModule`:
+
+1. **Mismatch in `out_byte`:** There are 34 mismatches in `out_byte`, indicating that the data being captured is incorrect.
+2. **Mismatch in `done`:** There are 90 mismatches in `done`, suggesting that the `done` signal is not being asserted correctly.
+
+### Potential Issues and Fixes
+
+#### 1. Incorrect Transition or Capture Logic
+
+- **Issue:** The `done` signal may be asserted incorrectly, either too early or too late, causing it to mismatch with the expected behavior.
+- **Fix:** Ensure that the `done` signal is only asserted after a full byte has been correctly received, including the verification of the stop bit.
+
+#### 2. Incorrect Data Capture
+
+- **Issue:** The `shift_reg` might not be capturing the data bits correctly or at the correct timing.
+- **Fix:** Ensure the data is shifted correctly, keeping in mind that the least significant bit is received first. The data should be captured within the `DATA` state and stored in the `shift_reg`.
+
+#### 3. State Transition Logic
+
+- **Issue:** The FSM may not be transitioning correctly between states, especially between `DATA` and `STOP` states.
+- **Fix:** Double-check the conditions for state transitions to ensure they align with the expected serial protocol logic.
+
+### Suggested Fixes
+
+I will now provide an updated version of the `TopModule` incorporating these fixes:
+
+```verilog
+module TopModule (
+    input clk,
+    input in,
+    input reset,
+    output reg [7:0] out_byte, // 8-bit output for the received byte
+    output reg done // Indicates a byte has been correctly received
+);
+
+// Parameter Definitions for States
+parameter IDLE = 2'b00;  // Idle state
+parameter START = 2'b01; // Start bit detected
+parameter DATA = 2'b10;  // Receiving data bits
+parameter STOP = 2'b11;  // Stop bit verification
+
+// Register Declarations
+reg [1:0] state, next_state; // Current and next state of the FSM
+reg [2:0] bit_count; // Counter for number of data bits received
+reg [7:0] shift_reg; // Shift register to store incoming data bits
+
+// Step 2: State Machine Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Initialize state and registers on reset
+        state <= IDLE;
+        bit_count <= 3'b000;
+        shift_reg <= 8'b00000000;
+        out_byte <= 8'b00000000;
+        done <= 1'b0;
+    end else begin
+        // Transition to the next state
+        state <= next_state;
+    end
+end
+
+// Step 2: State Transitions and Output Logic
+always @(*) begin
+    // Default assignments
+    next_state = state;
+    done = 1'b0;
+    
+    case (state)
+        IDLE: begin
+            // Wait for start bit (0)
+            if (in == 1'b0) begin
+                next_state = START;
+            end
+        end
+        
+        START: begin
+            // Transition to DATA state, reset bit count
+            next_state = DATA;
+            bit_count = 3'b000;
+        end
+        
+        DATA: begin
+            // Shift in data bits
+            shift_reg = {in, shift_reg[7:1]};
+            bit_count = bit_count + 1;
+            if (bit_count == 3'b111) begin // After 8 data bits
+                next_state = STOP;
+            end else begin
+                next_state = DATA;
+            end
+        end
+        
+        STOP: begin
+            // Verify stop bit (1)
+            if (in == 1'b1) begin
+                out_byte = shift_reg; // Update output byte
+                done = 1'b1;          // Indicate done
+                next_state = IDLE;    // Go back to IDLE state
+            end else begin
+                next_state = STOP;    // Stay in STOP until in becomes 1
+            end
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Changes Made:
+- Ensure that `done` and `out_byte` are only updated in the `STOP` state when the stop bit is verified as 1.
+- Verify that state transitions occur correctly based on the received bits and conditions.

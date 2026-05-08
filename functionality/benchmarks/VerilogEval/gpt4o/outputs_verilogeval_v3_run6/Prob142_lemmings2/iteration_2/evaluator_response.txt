@@ -1,0 +1,118 @@
+To address the mismatches in the `walk_left` and `walk_right` outputs, it's essential to ensure that the state transitions and output assignments correctly reflect the problem requirements. The fact that `aaah` has no mismatches suggests that the handling of the falling state is correct. The issues likely stem from the transition logic or the output logic when the Lemming is walking.
+
+### Possible Causes and Fixes:
+
+1. **Simultaneous Bumps Handling**:
+   - Ensure that when both `bump_left` and `bump_right` are high, the Lemming correctly toggles its walking direction.
+   - The current logic only changes direction if either bump is detected, which should be verified against the desired behavior.
+
+2. **Output Logic**:
+   - Double-check that `walk_left` and `walk_right` are mutually exclusive. Only one of these should be high at any given time.
+
+3. **State Transition Logic**:
+   - Verify that the logic handles edge cases correctly, such as transitioning between walking and falling states.
+
+### Suggested Code Fixes:
+
+Let's adjust the state transition and output logic to ensure that the behavior aligns with expectations.
+
+```verilog
+// Verilog code implementing the Lemmings game behavior using a Moore state machine
+
+// Module Definition
+module TopModule (
+    input clk,        // Clock signal
+    input areset,     // Asynchronous reset signal (active high)
+    input bump_left,  // Bump on the left side
+    input bump_right, // Bump on the right side
+    input ground,     // Ground presence signal
+    output reg walk_left,  // Walk left output
+    output reg walk_right, // Walk right output
+    output reg aaah        // Falling output
+);
+
+    // State Definitions
+    typedef enum logic [1:0] {
+        LEFT = 2'b00,      // Walking left
+        RIGHT = 2'b01,     // Walking right
+        FALL_LEFT = 2'b10, // Falling while walking left
+        FALL_RIGHT = 2'b11 // Falling while walking right
+    } state_t;
+
+    // State Register
+    state_t current_state, next_state;
+
+    // State Transition Logic
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Asynchronous reset to go to the LEFT state
+            current_state <= LEFT;
+        end else begin
+            // Update state on clock edge
+            current_state <= next_state;
+        end
+    end
+
+    // Next State Logic
+    always @(*) begin
+        // Ensure proper handling of simultaneous bumps
+        case (current_state)
+            LEFT: begin
+                if (!ground) begin
+                    next_state = FALL_LEFT; // Fall if no ground
+                end else if (bump_left || bump_right) begin
+                    next_state = RIGHT; // Change direction if either bump occurs
+                end else begin
+                    next_state = LEFT; // Continue walking left
+                end
+            end
+            RIGHT: begin
+                if (!ground) begin
+                    next_state = FALL_RIGHT; // Fall if no ground
+                end else if (bump_left || bump_right) begin
+                    next_state = LEFT; // Change direction if either bump occurs
+                end else begin
+                    next_state = RIGHT; // Continue walking right
+                end
+            end
+            FALL_LEFT: begin
+                if (ground) begin
+                    next_state = LEFT; // Resume walking left when ground appears
+                end else begin
+                    next_state = FALL_LEFT; // Continue falling
+                end
+            end
+            FALL_RIGHT: begin
+                if (ground) begin
+                    next_state = RIGHT; // Resume walking right when ground appears
+                end else begin
+                    next_state = FALL_RIGHT; // Continue falling
+                end
+            end
+            default: next_state = LEFT; // Default state
+        endcase
+    end
+
+    // Output Logic
+    always @(*) begin
+        // Ensure only one of walk_left or walk_right is high
+        walk_left = 1'b0;
+        walk_right = 1'b0;
+        aaah = 1'b0;
+
+        case (current_state)
+            LEFT: walk_left = 1'b1;
+            RIGHT: walk_right = 1'b1;
+            FALL_LEFT, FALL_RIGHT: aaah = 1'b1;
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- Adjusted the handling of simultaneous bumps to ensure direction changes appropriately.
+- Ensured that only one of `walk_left` or `walk_right` is high at any time, maintaining mutual exclusivity.
+- Retained the correct logic for falling behavior, as `aaah` was already functioning correctly.
+
+Re-test the updated module to confirm these changes resolve the mismatches.

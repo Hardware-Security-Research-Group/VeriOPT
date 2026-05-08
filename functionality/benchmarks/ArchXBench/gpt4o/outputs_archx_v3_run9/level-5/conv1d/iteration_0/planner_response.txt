@@ -1,0 +1,56 @@
+To implement the `conv1d_streaming` module for 1-D convolution, the planner needs to break down the problem into manageable parts. Here are the implementation steps:
+
+### Parameters and Registers:
+1. **Parameters**:
+   - `DATA_W`: Width of the input data.
+   - `KERNEL_SIZE`: Number of taps in the convolution kernel.
+   - `GAIN_W`: Additional bits to accommodate bit growth.
+   - `COEFFS[KERNEL_SIZE]`: Array to store the convolution coefficients.
+
+2. **Registers and Wires**:
+   - `shift_reg[KERNEL_SIZE-1:0]`: Shift register array to hold the samples for the sliding window.
+   - `coeffs[KERNEL_SIZE-1:0]`: Register array for the kernel coefficients.
+   - `accum`: Accumulator to sum the products of the input samples and coefficients.
+   - `output_reg`: Register to hold the final convolved output.
+   - `valid_pipeline[KERNEL_SIZE-1:0]`: Pipeline registers to delay the valid signal.
+
+### Implementation Steps:
+
+**Step 1: Module Declaration**
+- Declare the `conv1d` module with the input and output ports as specified.
+
+**Step 2: Shift Register for Sliding Window**
+- Implement a shift register of length `KERNEL_SIZE` to hold the current window of input samples.
+- On each clock cycle when `valid_in` is high, shift the new `data_in` sample into the register.
+
+**Step 3: Coefficient Multiplication**
+- For each stage of the shift register, multiply the stored sample by its corresponding coefficient from `COEFFS`.
+- Use sign extension to ensure proper arithmetic with fixed-point numbers.
+
+**Step 4: Accumulation of Products**
+- Accumulate the results of the multiplications to form the convolved output.
+- Ensure the accumulator width is `DATA_W + GAIN_W + ⌈log2(KERNEL_SIZE)⌉` to avoid overflow.
+
+**Step 5: Output Calculation**
+- Once the pipeline is full, latch the accumulated result into `output_reg`.
+- Truncate or round the result as necessary to fit within the specified output width.
+
+**Step 6: Valid Output Signal**
+- Use a pipeline of registers to delay the `valid_in` signal by `KERNEL_SIZE-1` cycles.
+- Set `valid_out` when the pipeline indicates that the output is valid.
+
+**Step 7: Optional Coefficient Loading**
+- Provide a separate interface for loading coefficients at runtime, if required.
+- Implement a mechanism to update the `coeffs` array based on external configuration inputs.
+
+**Step 8: Reset Logic**
+- Implement synchronous reset logic to clear the shift register, accumulator, and any pipeline registers.
+
+**Step 9: Enable Signal for Power Gating**
+- Use an enable signal to disable operations when the module is idle, conserving power.
+
+**Step 10: Final Connections**
+- Connect the calculated `output_reg` to the `data_out` port.
+- Ensure all signals are properly synchronized with the clock.
+
+These steps provide a structured approach to implementing the convolution module, ensuring each aspect of the design is addressed systematically.

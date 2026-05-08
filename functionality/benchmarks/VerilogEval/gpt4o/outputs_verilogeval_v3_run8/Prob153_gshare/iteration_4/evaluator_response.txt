@@ -1,0 +1,126 @@
+The testbench results indicate a significant number of mismatches between the `TopModule` outputs and the expected outputs defined in the reference model. Specifically, there are errors in both `predict_taken` and `predict_history` outputs, suggesting issues with the logic or synchronization within the module.
+
+### Evaluation of the Errors:
+
+1. **Mismatch in `predict_taken`:**
+   - This suggests that the logic used to determine whether a branch is taken or not is not aligning with the reference model. The decision to set `predict_taken` based on the PHT counter might not be implemented correctly or may not be synchronized properly with the reference model's operations.
+
+2. **Mismatch in `predict_history`:**
+   - The `predict_history` mismatches suggest that the global history register is not being updated correctly, leading to incorrect values being output.
+
+### Suggested Fixes:
+
+1. **Review and Correct Counter Logic:**
+   - Ensure that the logic for determining `predict_taken` based on the PHT counter is correctly implemented. Double-check that the counter values are being read and compared appropriately.
+
+2. **Check Global History Update Logic:**
+   - Review how `global_history` is updated after predictions and training. Ensure that the history update aligns with the expected behavior during both prediction and training phases.
+
+3. **Ensure Proper Handling of Training and Prediction:**
+   - Verify that training updates the PHT and global history correctly, especially in cases of misprediction. Ensure that the PHT is trained to reflect the true outcome of the branch.
+
+4. **Synchronize Prediction and Training Operations:**
+   - Ensure that there is no race condition between prediction and training operations. Training should take precedence when both operations occur simultaneously, as specified.
+
+5. **Debug and Compare with Reference Model:**
+   - Use additional debugging outputs or logging to compare intermediate values between the `TopModule` and the reference model to identify specific points of deviation.
+
+### Corrected Code with Fixes:
+
+```verilog
+module TopModule (
+    input wire clk,
+    input wire areset,
+    input wire predict_valid,
+    input wire [6:0] predict_pc,
+    output reg predict_taken,
+    output reg [6:0] predict_history,
+    input wire train_valid,
+    input wire train_taken,
+    input wire train_mispredicted,
+    input wire [6:0] train_history,
+    input wire [6:0] train_pc
+);
+
+    // Parameters and Constants
+    parameter PHT_SIZE = 128;
+    parameter HISTORY_WIDTH = 7;
+
+    // Registers and Wires
+    reg [HISTORY_WIDTH-1:0] global_history;
+    reg [1:0] pht [0:PHT_SIZE-1];
+    wire [HISTORY_WIDTH-1:0] index;
+    reg [1:0] counter;
+    reg [HISTORY_WIDTH-1:0] updated_history;
+    reg [HISTORY_WIDTH-1:0] train_index;
+
+    // Step 2: Index Calculation
+    assign index = predict_pc ^ global_history;
+
+    // Step 3: Predict Logic
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Reset global_history and prediction outputs on asynchronous reset
+            global_history <= 0;
+            predict_taken <= 0;
+            predict_history <= 0;
+        end else if (predict_valid) begin
+            // Access the PHT using the index and update the counter
+            counter = pht[index]; // Use blocking assignment for combinational logic
+            
+            // Determine predict_taken based on the counter value
+            predict_taken <= (counter >= 2'b10);
+            
+            // Update the updated_history
+            updated_history <= {global_history[HISTORY_WIDTH-2:0], predict_taken};
+        end
+    end
+
+    // Step 4: Train Logic
+    always @(posedge clk) begin
+        if (train_valid) begin
+            // Calculate the train_index using XOR directly in the always block
+            train_index = train_pc ^ train_history; // Use blocking assignment for procedural assignment
+            
+            // Update the PHT entry based on train_taken
+            if (train_taken && pht[train_index] < 2'b11) begin
+                pht[train_index] <= pht[train_index] + 1;
+            end else if (!train_taken && pht[train_index] > 2'b00) begin
+                pht[train_index] <= pht[train_index] - 1;
+            end
+            
+            // Update global_history
+            if (train_mispredicted) begin
+                global_history <= train_history; // Recover history on misprediction
+            end else begin
+                global_history <= updated_history; // Update history otherwise
+            end
+        end
+    end
+
+    // Step 5: Output Connections
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            predict_history <= 0; // Reset predict_history on asynchronous reset
+        end else begin
+            predict_history <= global_history; // Update the output history
+        end
+    end
+
+    // Step 6: Reset Logic handled in always block with areset
+    integer i;
+    always @(posedge areset) begin
+        for (i = 0; i < PHT_SIZE; i = i + 1) begin
+            pht[i] <= 2'b01; // Initialize PHT to weakly not taken on reset
+        end
+    end
+
+endmodule
+```
+
+### Key Adjustments:
+- **Synchronization**: Ensure synchronization between prediction and training, particularly when they occur in the same cycle.
+- **History Management**: Confirm the global history update logic reflects the expected behavior for prediction and training.
+- **Debugging**: Integrate temporary debug signals if needed to trace values during simulation and identify specific discrepancies with the reference model.
+
+These adjustments should improve the module's alignment with the expected behavior of the branch predictor.

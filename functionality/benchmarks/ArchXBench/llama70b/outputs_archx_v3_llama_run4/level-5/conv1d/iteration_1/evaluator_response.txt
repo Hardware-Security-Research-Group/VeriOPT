@@ -1,0 +1,62 @@
+The error messages indicate that there are syntax errors in the code. 
+
+The first error message points to line 86 of the code, which is likely the line where the `coeff_in` port is being used in the `coefficient_loader` module. The error message suggests that there is a syntax error on this line.
+
+The second error message points to line 90 of the code, which is likely the line where the `coeff_out` port is being used in the `coefficient_loader` module. The error message suggests that the statement on this line is malformed.
+
+To fix these errors, we need to modify the `coefficient_loader` module to correctly handle the `coeff_in` and `coeff_out` ports.
+
+Here is the corrected `coefficient_loader` module:
+
+```verilog
+module coefficient_loader #(
+    parameter KERNEL_SIZE = 5,
+    parameter DATA_W = 8
+) (
+    input clk,
+    input rst,
+    input [DATA_W-1:0] coeff_in,
+    output [DATA_W-1:0] coeff_out [KERNEL_SIZE-1:0]
+);
+    reg [DATA_W-1:0] coeff [KERNEL_SIZE-1:0];
+    integer i;
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            for (i = 0; i < KERNEL_SIZE; i++) begin
+                coeff[i] <= 0;
+            end
+        end else begin
+            coeff[0] <= coeff_in;
+            for (i = 1; i < KERNEL_SIZE; i++) begin
+                coeff[i] <= coeff[i-1];
+            end
+        end
+    end
+    for (i = 0; i < KERNEL_SIZE; i++) begin
+        assign coeff_out[i] = coeff[i];
+    end
+endmodule
+```
+
+In this corrected version, the `coeff_in` port is used to load the coefficients into the `coeff` register array. The `coeff_out` port is then used to output the coefficients from the `coeff` register array.
+
+Additionally, the `conv1d` module needs to be modified to correctly handle the `coeff_in` port. Here is the corrected `conv1d` module:
+
+```verilog
+module conv1d #(
+    parameter DATA_W = 8,
+    parameter KERNEL_SIZE = 5,
+    parameter GAIN_W = 4
+) (
+    input clk,
+    input rst,
+    input valid_in,
+    input [DATA_W-1:0] data_in,
+    output valid_out,
+    output [DATA_W+GAIN_W-1:0] data_out
+);
+    // ...
+    coefficient_loader #(.KERNEL_SIZE(KERNEL_SIZE), .DATA_W(DATA_W)) u_coefficient_loader (
+        .clk(clk),
+        .rst(rst),
+        .coeff_in(

@@ -1,0 +1,134 @@
+Let's evaluate each of the errors reported by the testbench and suggest the necessary fixes.
+
+### Error 1:
+**Error Message:** `Error: port ``res_ready'' is not a port of uut.`
+
+**Analysis:** The testbench is trying to connect to a port named `res_ready` on the `radix2_div` module, but this port does not exist in the module definition. 
+
+**Fix:** Remove the `res_ready` connection from the testbench or add `res_ready` as a port in the module if it is intended to be used for handshaking or flow control.
+
+### Error 2:
+**Error Message:** `subtraction_result is not a valid l-value in radix2_div_tb.uut.`
+
+**Analysis:** The variable `subtraction_result` is declared as a `wire`, which cannot be assigned a value using a blocking assignment (`=`). Wires can only be driven by continuous assignments (using the `assign` statement) or driven by module outputs.
+
+**Fix:** Change `subtraction_result` to a `reg` type if you intend to assign values to it within an always block. This allows you to use blocking assignments.
+
+### Error 3:
+**Error Message:** `carry_out is not a valid l-value in radix2_div_tb.uut.`
+
+**Analysis:** Similar to the previous error, `carry_out` is declared as a `wire`, and it cannot be driven using a blocking assignment.
+
+**Fix:** Change `carry_out` to a `reg` type if you intend to assign values to it within an always block. Alternatively, calculate `carry_out` using a continuous assignment (`assign` statement) if possible.
+
+### Suggested Fixes in the Code:
+Let's apply these fixes to the Verilog code. 
+
+1. Remove the `res_ready` port from the testbench instantiation or add it to your module if needed for flow control.
+2. Change the type of `subtraction_result` and `carry_out` from `wire` to `reg`.
+
+Here's the updated Verilog code:
+
+```verilog
+`timescale 1ns/1ns
+
+module radix2_div (
+    input clk,
+    input rst,
+    input sign,
+    input [7:0] dividend,
+    input [7:0] divisor,
+    input opn_valid,
+    output reg res_valid,
+    output reg [15:0] result
+);
+
+    // Parameters
+    parameter WIDTH = 8;
+    parameter RESULT_WIDTH = 16;
+    
+    // Internal Registers and Wires
+    reg [WIDTH-1:0] dividend_reg, divisor_reg;
+    reg [RESULT_WIDTH-1:0] SR;
+    reg [WIDTH:0] NEG_DIVISOR;
+    reg [3:0] cnt;
+    reg start_cnt;
+    reg res_valid_reg;
+    reg [WIDTH:0] subtraction_result;  // Changed to reg
+    reg carry_out;  // Changed to reg
+    
+    // 2's Complement Helper Function
+    function [WIDTH:0] twos_complement;
+        input [WIDTH-1:0] value;
+        begin
+            twos_complement = {1'b0, ~value} + 1'b1;
+        end
+    endfunction
+    
+    // Step 2: Input Latch
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            dividend_reg <= 0;
+            divisor_reg <= 0;
+            start_cnt <= 0;
+            res_valid_reg <= 0;
+        end else if (opn_valid && !res_valid_reg) begin
+            dividend_reg <= dividend;
+            divisor_reg <= divisor;
+            start_cnt <= 1;
+            // Step 3: Shift Register Initialization
+            SR <= {9'b0, dividend};
+            // Step 4: Negated Divisor Calculation
+            NEG_DIVISOR <= twos_complement(divisor);
+            // Step 5: Counter and Start Control
+            cnt <= 1;
+        end
+    end
+    
+    // Step 6: Division Process (Main Logic)
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            SR <= 0;
+            cnt <= 0;
+            start_cnt <= 0;
+            res_valid_reg <= 0;
+        end else if (start_cnt) begin
+            if (cnt == 4'd8) begin
+                // Division complete
+                res_valid_reg <= 1;
+                start_cnt <= 0;
+                cnt <= 0;
+            end else begin
+                // Subtraction and Multiplexing
+                subtraction_result = SR[15:7] + NEG_DIVISOR; // Add since NEG_DIVISOR is already negative
+                carry_out = ~subtraction_result[WIDTH];
+                SR <= {subtraction_result[WIDTH-1:0], SR[6:0], carry_out};
+                cnt <= cnt + 1;
+            end
+        end
+    end
+    
+    // Step 7: Result Validity Management
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            res_valid <= 0;
+        end else if (res_valid_reg && !opn_valid) begin
+            res_valid <= 1;
+        end else begin
+            res_valid <= 0;
+        end
+    end
+    
+    // Step 8: Output Assignments
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            result <= 0;
+        end else if (res_valid_reg) begin
+            result <= SR;
+        end
+    end
+
+endmodule
+```
+
+Ensure that the testbench is adjusted if `res_ready` is not being used or required by your module design. If `res_ready` is part of a handshaking mechanism, incorporate it into the module appropriately.

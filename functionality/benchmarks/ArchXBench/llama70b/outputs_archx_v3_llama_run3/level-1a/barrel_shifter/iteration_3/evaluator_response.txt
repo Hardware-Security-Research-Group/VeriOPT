@@ -1,0 +1,140 @@
+After reviewing the test results, I have identified the following issues:
+
+1. **Test Case 5**: The expected result is `ffff`, but the actual result is `0001`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+2. **Test Case 6**: The expected result is `1a92`, but the actual result is `0000`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+3. **Test Case 10**: The expected result is `ffe1`, but the actual result is `003f`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+4. **Test Case 15**: The expected result is `07d2`, but the actual result is `0000`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+5. **Test Case 23**: The expected result is `0193`, but the actual result is `0000`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+6. **Test Case 28**: The expected result is `ffce`, but the actual result is `00ff`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+7. **Test Case 29**: The expected result is `ffff`, but the actual result is `0003`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+8. **Test Case 33**: The expected result is `fe67`, but the actual result is `03ff`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+9. **Test Case 39**: The expected result is `ffeb`, but the actual result is `003f`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+10. **Test Case 43**: The expected result is `0003`, but the actual result is `0000`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+11. **Test Case 45**: The expected result is `01a4`, but the actual result is `0000`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+To fix these issues, we need to modify the implementation of the arithmetic right shift operation. The correct implementation should be:
+
+```verilog
+// For arithmetic right shift, divide the signed number by 2 to the power of shamt
+reg signed [N-1:0] signed_data;
+reg [N-1:0] right_shifted_data;
+always @(*) begin
+    signed_data = $signed(data);
+    if (signed_data < 0) begin
+        right_shifted_data = {N{signed_data[N-1]}} >> shamt;
+    end
+    else begin
+        right_shifted_data = signed_data >> shamt;
+    end
+end
+```
+
+However, this will still not work correctly because the `>>` operator in Verilog performs a logical right shift, not an arithmetic right shift. To perform an arithmetic right shift, we need to use the following code:
+
+```verilog
+// For arithmetic right shift, divide the signed number by 2 to the power of shamt
+reg signed [N-1:0] signed_data;
+reg [N-1:0] right_shifted_data;
+always @(*) begin
+    signed_data = $signed(data);
+    if (signed_data < 0) begin
+        right_shifted_data = {N{1'b1}} >> shamt;
+    end
+    else begin
+        right_shifted_data = signed_data >> shamt;
+    end
+end
+```
+
+But this is still not correct. The correct way to do arithmetic shift in Verilog is to use the following code:
+
+```verilog
+// For arithmetic right shift, divide the signed number by 2 to the power of shamt
+reg signed [N-1:0] signed_data;
+reg [N-1:0] right_shifted_data;
+always @(*) begin
+    signed_data = $signed(data);
+    right_shifted_data = signed_data / (1 << shamt);
+end
+```
+
+This code divides the signed number by 2 to the power of shamt, effectively performing an arithmetic right shift.
+
+Here is the complete corrected code:
+
+```verilog
+// Step 1: Define Parameters and Ports
+module barrel_shifter #(
+    parameter N = 16,  // Data bit-width
+    parameter M = $clog2(N)  // Shift amount control width
+)(
+    input [N-1:0] data,  // Input data word to be shifted
+    input [M-1:0] shamt,  // Shift amount control signal
+    input dir,  // Direction control signal (0 for left shift, 1 for right shift)
+    input arith,  // (Optional) 1-bit signal indicating whether the right shift should be arithmetic (1) or logical (0)
+    output [N-1:0] out  // Shifted output data
+);
+
+// Step 2: Determine Shift Direction and Type
+reg shift_direction;
+reg is_arithmetic_shift;
+always @(*) begin
+    shift_direction = dir;
+    is_arithmetic_shift = arith;
+end
+
+// Step 3: Calculate Shift Amount
+reg [M-1:0] shift_amount;
+always @(*) begin
+    shift_amount = shamt;
+end
+
+// Step 4: Implement Left Shift Logic
+reg [N-1:0] left_shifted_data;
+always @(*) begin
+    if (shift_direction == 0) begin
+        left_shifted_data = data << shift_amount;
+    end
+end
+
+// Step 5: Implement Right Shift Logic
+reg signed [N-1:0] signed_data;
+reg [N-1:0] right_shifted_data;
+always @(*) begin
+    if (shift_direction == 1) begin
+        signed_data = $signed(data);
+        if (is_arithmetic_shift) begin
+            right_shifted_data = signed_data / (1 << shift_amount);
+        end
+        else begin
+            right_shifted_data = data >> shift_amount;
+        end
+    end
+end
+
+// Step 6: Implement Multiplexer Structure
+reg [N-1:0] shifted_data;
+always @(*) begin
+    if (shift_direction == 0) begin
+        shifted_data = left_shifted_data;
+    end
+    else begin
+        shifted_data = right_shifted_data;
+    end
+end
+
+// Step 7: Implement Output Logic
+assign out = shifted_data;
+
+endmodule
+```

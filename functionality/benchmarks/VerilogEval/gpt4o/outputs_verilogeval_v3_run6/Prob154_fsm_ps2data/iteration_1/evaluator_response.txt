@@ -1,0 +1,115 @@
+The simulation output indicates significant mismatches in both the `out_bytes` and `done` signals, with discrepancies occurring early in the simulation. Let's analyze the potential causes of these errors and suggest fixes:
+
+### Potential Issues:
+1. **State Transition Timing:**
+   - The current implementation transitions through states but does not account for synchronous resetting of the `done` signal immediately after it is asserted. This might cause mismatches if the `done` signal stays high for more than one cycle.
+
+2. **Output Logic for `out_bytes`:**
+   - The `out_bytes` register is updated only in the `BYTE3` state, but it should represent the entire message upon the assertion of `done`. The current logic may be causing `out_bytes` to be incorrect if `done` is not being reliably asserted at the appropriate times.
+
+3. **Reset Logic:**
+   - The synchronous reset logic in the FSM might not be correctly resetting all internal registers, causing unexpected behavior when `reset` is asserted.
+
+4. **Message Buffer Logic:**
+   - There might be an issue with how the message bytes are stored and shifted in the `buffer`, leading to incorrect assembly of the message in `out_bytes`.
+
+### Proposed Fixes:
+1. **Refine State Transition Logic:**
+   - Ensure that the transition out of `BYTE3` to `IDLE` correctly clears the `done` signal in the next cycle. This can be achieved by setting `done` to 0 explicitly in the `IDLE` and `BYTE1` states.
+
+2. **Buffer Update Logic:**
+   - Verify that each state correctly shifts and stores the incoming byte in the `buffer` so that the three bytes are concatenated properly.
+
+3. **Ensure Proper Resetting:**
+   - Make sure that all registers, including `buffer`, `done`, and `out_bytes`, are correctly reset when `reset` is asserted.
+
+4. **Parallel Updates:**
+   - Update the `done` and `out_bytes` signals in parallel to ensure they are always consistent with each other.
+
+### Updated Verilog Code:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+// Step 2: State Encoding
+localparam IDLE = 2'b00;  // Waiting for the start of a message
+localparam BYTE1 = 2'b01; // First byte of the message
+localparam BYTE2 = 2'b10; // Second byte of the message
+localparam BYTE3 = 2'b11; // Third byte of the message
+
+// Step 3: State Register Logic
+reg [1:0] state, next_state;
+
+// Step 4: Next State Logic
+always @(*) begin
+    case (state)
+        IDLE: begin
+            if (in[3] == 1'b1)
+                next_state = BYTE1;
+            else
+                next_state = IDLE;
+        end
+        BYTE1: begin
+            next_state = BYTE2;
+        end
+        BYTE2: begin
+            next_state = BYTE3;
+        end
+        BYTE3: begin
+            next_state = IDLE;
+        end
+        default: begin
+            next_state = IDLE;
+        end
+    endcase
+end
+
+// Step 5: Output and Buffer Logic
+reg [23:0] buffer; // Register to store the received message
+
+always @(posedge clk) begin
+    if (reset) begin
+        state <= IDLE;
+        buffer <= 24'b0;
+        done <= 1'b0;
+        out_bytes <= 24'b0;
+    end else begin
+        state <= next_state;
+
+        // Manage the buffer and outputs based on the current state
+        case (state)
+            BYTE1: begin
+                buffer[23:16] <= in; // Store first byte
+                done <= 1'b0;        // Clear done signal
+            end
+            BYTE2: begin
+                buffer[15:8] <= in; // Store second byte
+                done <= 1'b0;       // Clear done signal
+            end
+            BYTE3: begin
+                buffer[7:0] <= in;  // Store third byte
+                done <= 1'b1;       // Signal that the message is complete
+                out_bytes <= {buffer[23:8], in}; // Output the complete message
+            end
+            default: begin
+                done <= 1'b0;       // Reset done signal in other states
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **State Transition Timing:** The `done` signal is now explicitly cleared in the `IDLE`, `BYTE1`, and `BYTE2` states to ensure it is asserted for only one cycle when a message is complete.
+- **Buffer Update Logic:** The `buffer` is updated to store each byte correctly, and `out_bytes` is updated with the complete message in the `BYTE3` state.
+- **Reset Logic:** All relevant registers are reset properly to ensure a clean start when the `reset` signal is asserted.
+
+Test the updated code to verify if the discrepancies are resolved.

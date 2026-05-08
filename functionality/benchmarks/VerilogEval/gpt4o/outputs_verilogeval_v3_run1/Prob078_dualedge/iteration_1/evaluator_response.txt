@@ -1,0 +1,66 @@
+The simulation output indicates that the module `TopModule` has mismatches with the reference module `RefModule` for 113 out of 224 samples. The first mismatch occurred at time 10 ps. This suggests that the implementation of `TopModule` is not correctly emulating the behavior of a dual-edge triggered flip-flop.
+
+### Analysis of the Problem
+
+1. **XOR Logic Error:** 
+   - The current implementation uses an XOR operation to combine `q_pos` and `q_neg`. This logic is incorrect for emulating a dual-edge triggered flip-flop. The XOR operation will produce an incorrect output unless both `q_pos` and `q_neg` are the same, which is not the intended behavior. 
+
+2. **Dual-edge Behavior:**
+   - The goal is to update the output `q` on both the rising and falling edges of the clock. XOR logic does not inherently provide this behavior.
+
+### Suggested Fixes
+
+To fix the issue, we need to ensure that the output `q` is updated to the input `d` on both the positive and negative edges of the clock. We can achieve this by using a simple combinational logic approach, where we select between the two registers based on the clock value.
+
+Here's how we can fix the code:
+
+- Instead of using XOR logic, the output `q` should be directly driven by `d` on both edges of the clock.
+- Use a multiplexer to select between `q_pos` and `q_neg` based on the clock signal.
+
+### Revised Implementation
+
+Let's revise the implementation to address these issues:
+
+```verilog
+module TopModule (
+    input  clk,
+    input  d,
+    output reg q
+);
+
+    // Step 2a: Declare internal register to capture input on positive edge
+    reg q_pos;
+
+    // Step 2b: Declare internal register to capture input on negative edge
+    reg q_neg;
+
+    // Step 3: Implement Positive Edge Triggering
+    // Step 3a: Create an always block sensitive to the positive edge of the clock
+    always @(posedge clk) begin
+        // Step 3b: Capture input 'd' into the q_pos register
+        q_pos <= d;
+    end
+
+    // Step 4: Implement Negative Edge Triggering
+    // Step 4a: Create an always block sensitive to the negative edge of the clock
+    always @(negedge clk) begin
+        // Step 4b: Capture input 'd' into the q_neg register
+        q_neg <= d;
+    end
+
+    // Step 5: Combine Outputs
+    // Use combinational logic to determine the output
+    always @(*) begin
+        // If clock is high, output from q_pos; if low, output from q_neg
+        q = clk ? q_pos : q_neg;
+    end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Combinational Logic for Output:** The output `q` is now correctly chosen based on the current value of the clock (`clk`). If the clock is high, `q` takes the value from `q_pos`; if low, it takes the value from `q_neg`.
+- This ensures that `q` gets updated correctly on both edges of the clock, effectively mimicking a dual-edge triggered flip-flop.
+
+Please try simulating this revised code with the testbench to verify if the mismatches are resolved.

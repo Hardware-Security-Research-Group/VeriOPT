@@ -1,0 +1,89 @@
+The error message indicates that the module "butterfly" is not defined. This is because the "butterfly" module is defined inside the "fft16_iterative" module, but it should be defined at the top level.
+
+To fix this error, you need to move the "butterfly" module definition to the top level, outside the "fft16_iterative" module. Here is the corrected code:
+
+```verilog
+module butterfly #(
+    parameter DATA_W = 12,
+    parameter COEFF_W = 16
+) (
+    input signed [DATA_W-1:0] real_in1,
+    input signed [DATA_W-1:0] imag_in1,
+    input signed [DATA_W-1:0] real_in2,
+    input signed [DATA_W-1:0] imag_in2,
+    input signed [COEFF_W-1:0] twiddle_real,
+    input signed [COEFF_W-1:0] twiddle_imag,
+    output signed [DATA_W-1:0] real_out1,
+    output signed [DATA_W-1:0] imag_out1,
+    output signed [DATA_W-1:0] real_out2,
+    output signed [DATA_W-1:0] imag_out2
+);
+    // Compute sum and difference of two complex inputs
+    wire signed [DATA_W-1:0] sum_real = real_in1 + real_in2;
+    wire signed [DATA_W-1:0] sum_imag = imag_in1 + imag_in2;
+    wire signed [DATA_W-1:0] diff_real = real_in1 - real_in2;
+    wire signed [DATA_W-1:0] diff_imag = imag_in1 - imag_in2;
+
+    // Apply complex rotation using twiddle factor
+    reg signed [DATA_W-1:0] rotated_real;
+    reg signed [DATA_W-1:0] rotated_imag;
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            rotated_real <= 0;
+            rotated_imag <= 0;
+        end else begin
+            rotated_real <= diff_real * twiddle_real - diff_imag * twiddle_imag;
+            rotated_imag <= diff_real * twiddle_imag + diff_imag * twiddle_real;
+        end
+    end
+
+    // Assign outputs
+    assign real_out1 = sum_real;
+    assign imag_out1 = sum_imag;
+    assign real_out2 = rotated_real;
+    assign imag_out2 = rotated_imag;
+endmodule
+
+module fft16_iterative #(
+    parameter N = 16,
+    parameter DATA_W = 12,
+    parameter COEFF_W = 16,
+    parameter GAIN_W = 4
+) (
+    input clk,
+    input rst,
+    input start,
+    input mode, // 0: FFT, 1: IFFT
+    input signed [DATA_W-1:0] data_real_in [0:N-1],
+    input signed [DATA_W-1:0] data_imag_in [0:N-1],
+    output signed [DATA_W+GAIN_W-1:0] data_real_out [0:N-1],
+    output signed [DATA_W+GAIN_W-1:0] data_imag_out [0:N-1],
+    output done
+);
+    // ... rest of the code ...
+endmodule
+```
+
+Additionally, the "butterfly" module is using the "clk" signal, but it is not defined as an input. You need to add "clk" as an input to the "butterfly" module:
+
+```verilog
+module butterfly #(
+    parameter DATA_W = 12,
+    parameter COEFF_W = 16
+) (
+    input clk,
+    input rst,
+    input signed [DATA_W-1:0] real_in1,
+    input signed [DATA_W-1:0] imag_in1,
+    input signed [DATA_W-1:0] real_in2,
+    input signed [DATA_W-1:0] imag_in2,
+    input signed [COEFF_W-1:0] twiddle_real,
+    input signed [COEFF_W-1:0] twiddle_imag,
+    output signed [DATA_W-1:0] real_out1,
+    output signed [DATA_W-1:0] imag_out1,
+    output signed [DATA_W-1:0] real_out2,
+    output signed [DATA_W-1:0] imag_out2
+);
+    // ... rest of the code ...
+endmodule
+```

@@ -1,0 +1,58 @@
+The persistent mismatches in the simulation output suggest that the current implementation is still not capturing the transitions from `1` to `0` correctly for each bit in the 32-bit input. Let's evaluate the issues and suggest potential fixes:
+
+### Problem Analysis
+1. **Transition Detection Logic:**
+   - The task is to detect a `1 -> 0` transition on each bit independently and keep the corresponding output bit set to `1` until reset.
+
+2. **Output Persistence:**
+   - Once a transition is detected and the output bit is set to `1`, it should remain `1` until a reset occurs.
+
+### Issues Identified
+1. **Bit Transition Capture:**
+   - The current logic attempts to capture the transitions using a bitwise operation, but it may not be correctly identifying transitions for all bits.
+
+2. **Misalignment between Detection and Update:**
+   - The updating of `out` and `prev_in` might not be aligned with the expected behavior, resulting in incorrect state capture.
+
+### Suggested Fixes
+1. **Refine Transition Logic:**
+   - Ensure the `1 -> 0` transition detection is correctly implemented for each bit without interference from subsequent cycles.
+
+2. **Separate Update and Capture Logic:**
+   - Clearly separate the logic for detecting transitions from the logic for updating the output to avoid any unintended behavior.
+
+### Fix Implementation
+
+Below is an updated version of the Verilog code with the suggested enhancements:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [31:0] in,
+    output reg [31:0] out
+);
+
+// Register to store the previous state of input 'in'
+reg [31:0] prev_in;
+
+// Sequential logic for detection and capture
+always @(posedge clk) begin
+    if (reset) begin
+        out <= 32'b0;      // Reset the output register to 0
+        prev_in <= 32'b0;  // Reset the prev_in to 0
+    end else begin
+        // Refined Logic: Update 'out' based on transitions detected from 'prev_in' to 'in'
+        out <= out | ((prev_in & ~in) & ~out);  // Ensure only new transitions set 'out'
+        prev_in <= in;  // Update 'prev_in' with the current value of 'in'
+    end
+end
+
+endmodule
+```
+
+### Explanation
+- **Refined Bitwise Logic:** The `out` register is updated using a refined bitwise operation to ensure that only new transitions are captured, avoiding interference from previously set bits.
+- **Preserve State:** This change ensures that once a bit in `out` is set, it remains set until a reset is applied, and only new transitions update the output.
+
+This should address the mismatches and ensure the transition detection behaves as expected. Please rerun the simulation to verify the effectiveness of these changes.

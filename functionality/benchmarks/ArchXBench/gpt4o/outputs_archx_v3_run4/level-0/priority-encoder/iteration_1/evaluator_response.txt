@@ -1,0 +1,50 @@
+The error message indicates that the test case for `in = 4'bxxxx` failed. The expected behavior is for the output `out` to be `2'bxx` and `valid` to be `1'bx` due to the unknown state of the inputs, but the actual output was `2'b00` for `out` and `valid` was `1'bx`.
+
+### Analysis:
+- In Verilog, when the input is unknown (`x`), we expect the output to also reflect an unknown state if the logic is purely combinational.
+- The current implementation likely defaults to `2'b00` for `out` when no condition matches, which doesn't propagate the unknown state (`x`).
+
+### Suggested Fixes:
+1. **Modify the Priority Encoding Logic**:
+   - Update the logic to handle unknown input states by setting the output to a default unknown state (`2'bxx`) when any input is unknown.
+
+2. **Update the Default Case**:
+   - Ensure that when none of the specific conditions (`in[3]`, `in[2]`, `in[1]`, or `in[0]`) are met, `out` should be set to `2'bxx` if any input is `x`.
+
+Here's the modified code with the suggested changes:
+
+```verilog
+module priority_encoder_4to2 (
+    input  [3:0] in,   // Step 1: Declare module with input and output ports
+    output reg [1:0] out,  // 2-bit output indicating the highest-priority active input
+    output reg valid  // Output indicating if any input is active
+);
+
+    // Step 2: Combinational Logic for Priority Encoding
+    always @(*) begin
+        if (^in === 1'bx) begin
+            out = 2'bxx; // Handle unknown inputs by setting out to an unknown state
+        end else if (in[3]) begin
+            out = 2'b11;  // Highest priority if in[3] is active
+        end else if (in[2]) begin
+            out = 2'b10;  // Next priority if in[2] is active
+        end else if (in[1]) begin
+            out = 2'b01;  // Next priority if in[1] is active
+        end else if (in[0]) begin
+            out = 2'b00;  // Lowest priority if in[0] is active
+        end else begin
+            out = 2'b00;  // Default case for all-zero input
+        end
+    end
+
+    // Step 3: Valid Signal Logic
+    always @(*) begin
+        valid = |in;  // Check if any input is active; if yes, valid is set to 1
+    end
+
+endmodule
+```
+
+### Explanation of Changes:
+- **Unknown Input Handling**: Added a check for unknown inputs using `^in === 1'bx` to detect if any bit in `in` is unknown. If true, set `out` to `2'bxx`.
+- This ensures that any unknown inputs are properly propagated to the output, matching the expected behavior in the testbench for `in = 4'bxxxx`.

@@ -1,0 +1,78 @@
+Based on the error message, it seems that there is a syntax error in the code. After reviewing the code, I found that the error is likely due to the fact that the `gaussian_blur` module is not properly defined.
+
+The `gaussian_blur` module is defined inside the `unsharp_mask` module, which is not allowed in Verilog. In Verilog, modules must be defined at the top level, not inside other modules.
+
+To fix this error, you can define the `gaussian_blur` module at the top level, outside of the `unsharp_mask` module. Here is an example of how you can define the `gaussian_blur` module:
+```verilog
+module gaussian_blur #(
+    parameter IMG_WIDTH = 256,
+    parameter IMG_HEIGHT = 256,
+    parameter PIXEL_W = 8
+) (
+    input clk,
+    input rst,
+    input [PIXEL_W-1:0] pixel_in,
+    input valid_in,
+    output [PIXEL_W-1:0] blurred_pixel
+);
+    // implementation of gaussian_blur module
+endmodule
+```
+You will also need to define the other helper modules (`pointwise_subtraction`, `pointwise_scaling`, `reconstruction`, and `pixel_clamping`) at the top level, outside of the `unsharp_mask` module.
+
+Additionally, you may need to modify the `unsharp_mask` module to instantiate the helper modules correctly. For example:
+```verilog
+module unsharp_mask #(
+    parameter IMG_WIDTH = 256,
+    parameter IMG_HEIGHT = 256,
+    parameter PIXEL_W = 8,
+    parameter GAIN_W = 8
+) (
+    input clk,
+    input rst,
+    input [PIXEL_W-1:0] pixel_in,
+    input valid_in,
+    input [GAIN_W-1:0] gain,
+    output [PIXEL_W-1:0] pixel_out,
+    output valid_out
+);
+    wire [PIXEL_W-1:0] blurred_pixel;
+    wire [PIXEL_W-1:0] high_freq_pixel;
+    wire [PIXEL_W-1:0] scaled_high_freq_pixel;
+    wire [PIXEL_W-1:0] reconstructed_pixel;
+
+    gaussian_blur gaussian_blur_inst (
+        .clk(clk),
+        .rst(rst),
+        .pixel_in(pixel_in),
+        .valid_in(valid_in),
+        .blurred_pixel(blurred_pixel)
+    );
+
+    pointwise_subtraction pointwise_subtraction_inst (
+        .pixel_in(pixel_in),
+        .blurred_pixel(blurred_pixel),
+        .high_freq_pixel(high_freq_pixel)
+    );
+
+    pointwise_scaling pointwise_scaling_inst (
+        .high_freq_pixel(high_freq_pixel),
+        .gain(gain),
+        .scaled_high_freq_pixel(scaled_high_freq_pixel)
+    );
+
+    reconstruction reconstruction_inst (
+        .pixel_in(pixel_in),
+        .scaled_high_freq_pixel(scaled_high_freq_pixel),
+        .reconstructed_pixel(reconstructed_pixel)
+    );
+
+    pixel_clamping pixel_clamping_inst (
+        .pixel_in(reconstructed_pixel),
+        .clamped_pixel(pixel_out)
+    );
+
+    assign valid_out = valid_in;
+endmodule
+```
+I hope this helps! Let me know if you have any further questions or if you'd like more specific guidance on how to fix the errors.

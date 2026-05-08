@@ -1,0 +1,27 @@
+module binary_encoder_8to3 (
+    input  [7:0] in,
+    output reg [2:0] out
+);
+
+always @(*) begin
+    // Fix: Check for any 'X' or 'Z' in the input
+    // If any input bit is 'X', propagate 'X' to the output
+    if (^in === 1'bx) begin
+        out = 3'bxxx;
+    end else begin
+        // Mapping one-hot Inputs to Binary Outputs
+        case (in)
+            8'b00000001: out = 3'b000;
+            8'b00000010: out = 3'b001;
+            8'b00000100: out = 3'b010;
+            8'b00001000: out = 3'b011;
+            8'b00010000: out = 3'b100;
+            8'b00100000: out = 3'b101;
+            8'b01000000: out = 3'b110;
+            8'b10000000: out = 3'b111;
+            default: out = 3'b000; // For any other case, set output to 0
+        endcase
+    end
+end
+
+endmodule

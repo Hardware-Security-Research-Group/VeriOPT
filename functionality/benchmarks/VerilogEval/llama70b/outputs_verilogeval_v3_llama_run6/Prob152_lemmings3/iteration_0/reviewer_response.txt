@@ -1,0 +1,100 @@
+As a reviewer, I have checked the code and found that it implements most of the steps outlined by the planner. However, I have identified a few areas that require attention:
+
+1. **State transitions**: The state transitions are implemented using a case statement, but the conditions for switching between states are not always clear. For example, when the Lemming is in the `FALLING` state, it should resume walking in the same direction when the ground reappears. However, the code does not explicitly check for this condition.
+
+2. **Digging logic**: The digging logic is implemented, but it does not check if the Lemming is already digging when the `dig` signal is asserted. This could lead to unexpected behavior if the Lemming is already digging and the `dig` signal is asserted again.
+
+3. **Bump logic**: The bump logic is implemented, but it does not handle the case where the Lemming is bumped on both sides at the same time. According to the problem statement, the Lemming should still switch directions in this case.
+
+4. **Ground logic**: The ground logic is implemented, but it does not check if the Lemming is already falling when the ground disappears. This could lead to unexpected behavior if the Lemming is already falling and the ground disappears again.
+
+5. **Reset logic**: The reset logic is implemented, but it does not reset the `aaah` and `digging` signals to 0 when the reset signal is asserted.
+
+To fix these issues, I recommend modifying the code as follows:
+
+* Add explicit checks for the conditions mentioned above.
+* Modify the state transitions to handle the cases where the Lemming is already in a certain state and the input signals change.
+* Add comments to explain the logic behind the code and make it easier to understand.
+
+Here is an updated version of the code that addresses these issues:
+```verilog
+// ...
+
+always @(*) begin
+    case (state)
+        `WALK_LEFT: begin
+            walk_left <= 1'b1;
+            walk_right <= 1'b0;
+            if (bump_left) begin
+                next_state <= `WALK_RIGHT; // switch direction
+            end else if (bump_right) begin
+                next_state <= `WALK_LEFT; // do nothing
+            end else if (!ground) begin
+                next_state <= `FALLING; // fall
+            end else if (dig && state != `DIGGING) begin
+                next_state <= `DIGGING; // start digging
+            end else begin
+                next_state <= `WALK_LEFT; // stay in same state
+            end
+        end
+        `WALK_RIGHT: begin
+            walk_left <= 1'b0;
+            walk_right <= 1'b1;
+            if (bump_right) begin
+                next_state <= `WALK_LEFT; // switch direction
+            end else if (bump_left) begin
+                next_state <= `WALK_RIGHT; // do nothing
+            end else if (!ground) begin
+                next_state <= `FALLING; // fall
+            end else if (dig && state != `DIGGING) begin
+                next_state <= `DIGGING; // start digging
+            end else begin
+                next_state <= `WALK_RIGHT; // stay in same state
+            end
+        end
+        `FALLING: begin
+            walk_left <= 1'b0;
+            walk_right <= 1'b0;
+            aaah <= 1'b1; // fall
+            if (ground) begin
+                // resume walking in same direction
+                if (state == `WALK_LEFT) begin
+                    next_state <= `WALK_LEFT;
+                end else begin
+                    next_state <= `WALK_RIGHT;
+                end
+            end else begin
+                next_state <= `FALLING; // stay in falling state
+            end
+        end
+        `DIGGING: begin
+            walk_left <= 1'b0;
+            walk_right <= 1'b0;
+            digging <= 1'b1; // dig
+            if (!ground) begin
+                next_state <= `FALLING; // fall
+            end else if (state == `DIGGING) begin
+                next_state <= `DIGGING; // stay in digging state
+            end else begin
+                next_state <= `WALK_LEFT; // default to walk left
+            end
+        end
+        default: begin
+            next_state <= `WALK_LEFT; // default to walk left
+        end
+    endcase
+end
+
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        state <= `WALK_LEFT; // reset to walk left
+        aaah <= 1'b0; // reset aaah signal
+        digging <= 1'b0; // reset digging signal
+    end else begin
+        state <= next_state;
+    end
+end
+
+// ...
+```
+I hope this updated version addresses the issues mentioned above.

@@ -1,0 +1,50 @@
+The error message "Timeout" indicates that the testbench is running indefinitely, and the simulation is not completing.
+
+After analyzing the testbench and the design, I found the issue:
+
+1. The counter (cnt) is not being reset when the din_valid signal is 0. This causes the counter to continue incrementing even when the input data is not valid, leading to incorrect results.
+
+2. The parallel output data (dout_parallel_reg) is not being correctly generated. The current implementation shifts the serial input data (din_serial) into the parallel output data (dout_parallel_reg) from the most significant bit to the least significant bit, but it does not preserve the previous bits.
+
+To fix these issues, we need to modify the code to reset the counter (cnt) when the din_valid signal is 0, and to correctly generate the parallel output data (dout_parallel_reg).
+
+Here is the modified code:
+
+```verilog
+// Counter Logic
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin // Reset the counter (cnt) to 0 when the reset signal (rst_n) is low
+        cnt <= 4'd0;
+        dout_valid_reg <= 1'b0; // Reset the validity signal (dout_valid_reg) to 0 when the reset signal (rst_n) is low
+    end else if (din_valid) begin // Increment the counter (cnt) by 1 when the input data is valid
+        if (cnt == 4'd7) begin // If 8 serial input data bits have been received, reset the counter (cnt) to 0
+            cnt <= 4'd0;
+            dout_valid_reg <= 1'b1; // Set the validity signal (dout_valid_reg) to 1 when 8 serial input data bits have been received
+        end else begin
+            cnt <= cnt + 1'd1; // Increment the counter (cnt) by 1
+            dout_valid_reg <= 1'b0; // Reset the validity signal (dout_valid_reg) to 0 when less than 8 serial input data bits have been received
+        end
+    end else begin // Reset the counter (cnt) when the input data is not valid
+        cnt <= 4'd0; // Reset the counter (cnt) to 0
+        if (dout_valid_reg == 1'b1) begin // Reset the validity signal (dout_valid_reg) to 0 when it is already 1 and din_valid is 0
+            dout_valid_reg <= 1'b0; // Reset the validity signal (dout_valid_reg) to 0
+        end
+    end
+end
+
+// Parallel Output Data Generation
+reg [7:0] shift_reg;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin // Reset the shift register (shift_reg) to 0 when the reset signal (rst_n) is low
+        shift_reg <= 8'd0;
+    end else if (din_valid) begin // Shift the serial input data (din_serial) into the shift register (shift_reg)
+        shift_reg <= {din_serial, shift_reg[7:1]};
+    end
+end
+
+// Output Assignment
+assign dout_parallel = shift_reg; // Assign the value of shift_reg to the output port dout_parallel
+assign dout_valid = dout_valid_reg; // Assign the value of dout_valid_reg to the output port dout_valid
+```
+
+With this modification, the counter (cnt) is reset when the din_valid signal is 0, and the parallel output data (dout_parallel_reg) is correctly generated.

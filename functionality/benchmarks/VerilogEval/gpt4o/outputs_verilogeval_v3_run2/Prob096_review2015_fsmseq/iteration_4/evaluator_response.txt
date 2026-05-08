@@ -1,0 +1,103 @@
+The persistent mismatches suggest that there may still be a fundamental issue with how the FSM is detecting the sequence "1101" or how the `start_shifting` signal is being set. Here are some strategies to address these issues:
+
+### Potential Issues and Fixes
+
+1. **State Transition Logic:**
+   - Re-evaluate the logic for transitioning between states, especially from `STATE_3` to `STATE_4`.
+   - Ensure that all possible state transitions are covered, including edge cases where the sequence might be partially detected and not reset correctly.
+
+2. **Output Signal Timing:**
+   - Ensure that `start_shifting` is asserted and remains high at the correct clock cycle when the sequence "1101" is completed.
+   - Double-check the conditions under which `start_shifting` is set to ensure it aligns with the reference model.
+
+3. **Reset Logic:**
+   - Confirm the reset logic is functioning correctly throughout the simulation, ensuring the FSM and `start_shifting` are reset as expected.
+
+### Suggested Fixes
+
+- **Refine Transition Conditions:** Adjust the conditions for state transitions to ensure they precisely match the sequence "1101".
+- **Add Debugging Outputs:** Use additional debug signals or print statements to trace state transitions and output changes during simulation for better insight into where mismatches occur.
+
+### Updated Verilog Code with Fixes
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input data,
+    output reg start_shifting
+);
+
+// Step 1: Define parameters for FSM states
+parameter STATE_0 = 3'b000;  // Initial state
+parameter STATE_1 = 3'b001;  // Detected first '1'
+parameter STATE_2 = 3'b010;  // Detected '11'
+parameter STATE_3 = 3'b011;  // Detected '110'
+parameter STATE_4 = 3'b100;  // Detected '1101'
+
+// Step 2: Declare registers for current and next state
+reg [2:0] state, next_state;
+
+// Step 2: State register logic with synchronous reset
+always @(posedge clk) begin
+    if (reset) begin
+        state <= STATE_0;
+        start_shifting <= 1'b0;
+    end else begin
+        state <= next_state;
+    end
+end
+
+// Step 3: Next state logic based on current state and input data
+always @(*) begin
+    case (state)
+        STATE_0: begin
+            if (data) 
+                next_state = STATE_1; // Transition to STATE_1 on data = 1
+            else 
+                next_state = STATE_0; // Remain in STATE_0
+        end
+        STATE_1: begin
+            if (data) 
+                next_state = STATE_2; // Transition to STATE_2 on data = 1
+            else 
+                next_state = STATE_0; // Transition back to STATE_0
+        end
+        STATE_2: begin
+            if (~data) 
+                next_state = STATE_3; // Transition to STATE_3 on data = 0
+            else 
+                next_state = STATE_2; // Remain in STATE_2
+        end
+        STATE_3: begin
+            if (data) 
+                next_state = STATE_4; // Transition to STATE_4 on data = 1
+            else 
+                next_state = STATE_0; // Transition back to STATE_0
+        end
+        STATE_4: begin
+            next_state = STATE_4; // Remain in STATE_4 once sequence is detected
+        end
+        default: begin
+            next_state = STATE_0; // Default to STATE_0
+        end
+    endcase
+end
+
+// Step 4: Output logic with fix
+always @(posedge clk) begin
+    if (reset) begin
+        start_shifting <= 1'b0;
+    end else if (state == STATE_4) begin
+        start_shifting <= 1'b1;
+    end else begin
+        start_shifting <= start_shifting; // Hold the current state of output
+    end
+end
+
+endmodule
+```
+
+### Summary
+
+This version maintains the FSM structure and output logic. If issues persist, consider using waveform analysis or additional debug outputs to understand the exact nature of mismatches and adjust the FSM accordingly.

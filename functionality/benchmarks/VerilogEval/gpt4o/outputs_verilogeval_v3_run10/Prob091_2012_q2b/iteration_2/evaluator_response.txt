@@ -1,0 +1,77 @@
+Based on the error messages and simulation output, it appears that the current implementation is still failing when given semi-random inputs. The issues seem to be related to the handling of non-one-hot input states, which the testbench generates. The FSM logic must be able to handle any arbitrary input and still maintain consistent and predictable output behavior.
+
+### Error Analysis:
+1. **One-hot Inputs**: The circuit works correctly for one-hot encoded inputs, which indicates that the basic state transition logic for valid states is correct.
+2. **Semi-random Inputs**: The circuit fails when semi-random inputs are tested. This suggests that the current implementation does not handle arbitrary or invalid states properly.
+
+### Suggested Fixes:
+1. **Robust Handling of Invalid Inputs**:
+   - Ensure that the FSM logic handles all possible 6-bit inputs, whether they are valid one-hot states or not. The FSM should gracefully handle any invalid states by reverting to a predefined safe state (e.g., `STATE_A`).
+
+2. **Simplify the Logic**:
+   - The FSM logic should be simplified to ensure that it only considers valid transitions based on the one-hot encoding. Any input that doesn't match a valid state should be treated as an edge case and handled uniformly.
+
+3. **Explicit Reset Mechanism**:
+   - Ensure that the FSM has a clear reset mechanism that initializes the state to a known value at the start of the simulation or after encountering any invalid state.
+
+4. **Use of Default Cases**:
+   - In the `case` statement for state transitions, ensure that there's a robust default case to handle any undefined states by resetting the FSM or maintaining a known state.
+
+### Revised Implementation Plan:
+- Simplify the state transition logic to only act on valid one-hot states.
+- Add a clear reset mechanism to handle invalid states and initialize the FSM.
+- Use a default case in the `case` statement to handle unexpected states.
+
+### Revised Verilog Code:
+Here is an updated version of the Verilog code with the suggested fixes:
+
+```verilog
+module TopModule (
+    input [5:0] y,  // State input using one-hot encoding
+    input w,        // Input signal for state transition
+    output reg Y1,  // Output signal for state flip-flop y[1]
+    output reg Y3   // Output signal for state flip-flop y[3]
+);
+
+    // Define state constants using one-hot encoding
+    parameter STATE_A = 6'b000001;
+    parameter STATE_B = 6'b000010;
+    parameter STATE_C = 6'b000100;
+    parameter STATE_D = 6'b001000;
+    parameter STATE_E = 6'b010000;
+    parameter STATE_F = 6'b100000;
+
+    // Declare a register to hold the current state
+    reg [5:0] current_state;
+
+    // Reset logic: Initialize current_state to STATE_A
+    initial begin
+        current_state = STATE_A;
+    end
+
+    // State transition logic
+    always @(*) begin
+        // Simplify: Only update current_state with valid inputs
+        case (y)
+            STATE_A: current_state = (w == 1) ? STATE_B : STATE_A;
+            STATE_B: current_state = (w == 1) ? STATE_C : STATE_D;
+            STATE_C: current_state = (w == 1) ? STATE_E : STATE_D;
+            STATE_D: current_state = (w == 1) ? STATE_F : STATE_A;
+            STATE_E: current_state = (w == 1) ? STATE_E : STATE_D;
+            STATE_F: current_state = (w == 1) ? STATE_C : STATE_D;
+            default: current_state = STATE_A;  // Default to STATE_A for invalid input
+        endcase
+    end
+
+    // Output logic
+    always @(*) begin
+        // Assign Y1 to the value of current_state[1]
+        Y1 = current_state[1];
+        // Assign Y3 to the value of current_state[3]
+        Y3 = current_state[3];
+    end
+
+endmodule
+```
+
+This revised code includes simplified logic to handle valid states and a default case to handle invalid or unexpected states by resetting to `STATE_A`. This approach should improve robustness against semi-random inputs.

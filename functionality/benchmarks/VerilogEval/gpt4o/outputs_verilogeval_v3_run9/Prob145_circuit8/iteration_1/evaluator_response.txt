@@ -1,0 +1,105 @@
+Based on the testbench output and the mismatch details, it appears there are issues with both the `p` and `q` outputs. Let's review the possible causes of these mismatches and suggest corrections.
+
+### Analysis of Mismatches:
+
+1. **Output `p` Mismatches:**
+   - The first mismatch for `p` occurred at time 90 ps. This suggests that the logic for setting `p` based on input `a` is incorrect.
+
+2. **Output `q` Mismatches:**
+   - The first mismatch for `q` occurred later at time 240 ps, indicating that the logic for updating `q` based on `p` might also be incorrect or does not account for all scenarios.
+
+### Possible Causes and Fixes:
+
+1. **Logic for `p`:**
+   - The current logic sets `p` directly based on the value of `a` during the rising edge.
+   - The waveforms might suggest a more complex state machine where `p` is not simply a reflection of `a`.
+
+2. **Logic for `q`:**
+   - There might be additional conditions or dependencies on `a` for setting `q`.
+   - The current logic might not capture the correct relationship between `p` and `q`.
+
+### Suggested Fixes:
+
+1. **Review Waveform:**
+   - Thoroughly review the waveform sequence to understand the logic for when `p` should be `1` or `0`.
+   - Check if `p` should be toggling or holding its value under certain conditions.
+
+2. **Adjust Logic for `p`:**
+   - Implement a state machine that accurately reflects the transitions of `p` based on `a` and potentially `q`.
+
+3. **Adjust Logic for `q`:**
+   - Ensure `q` updates correctly on the falling edge and reflects the intended behavior of the circuit.
+
+### Corrected Verilog Code:
+
+```verilog
+module TopModule (
+    input clock,   // Input clock signal
+    input a,       // Input signal 'a'
+    output reg p,  // Output signal 'p'
+    output reg q   // Output signal 'q'
+);
+
+// State machine states
+typedef enum logic [1:0] {
+    IDLE = 2'b00,
+    SET_P = 2'b01,
+    HOLD_P = 2'b10,
+    SET_Q = 2'b11
+} state_t;
+
+state_t current_state, next_state;
+
+// Initial block to set initial conditions for 'p' and 'q'
+initial begin
+    p = 0;
+    q = 0;
+    current_state = IDLE;
+end
+
+// Rising Edge Logic: State transitions
+always @(posedge clock) begin
+    current_state <= next_state;
+    case (current_state)
+        IDLE: begin
+            if (a) begin
+                next_state <= SET_P;
+            end else begin
+                next_state <= IDLE;
+            end
+        end
+        SET_P: begin
+            p <= 1;
+            next_state <= HOLD_P;
+        end
+        HOLD_P: begin
+            if (!a) begin
+                next_state <= SET_Q;
+            end else begin
+                next_state <= HOLD_P;
+            end
+        end
+        SET_Q: begin
+            next_state <= IDLE;
+        end
+    endcase
+end
+
+// Falling Edge Logic: Output `q` based on `p`
+always @(negedge clock) begin
+    if (current_state == SET_Q) begin
+        q <= 1;
+    end else begin
+        q <= 0;
+    end
+end
+
+endmodule
+```
+
+### Explanation of Changes:
+- Introduced a state machine to manage transitions and hold states.
+- Adjusted the logic for `p` and `q` to align more closely with the observed waveform behavior.
+- Ensured initial conditions are set correctly to avoid undefined states.
+
+Re-evaluate the adjusted design using the testbench to verify if the mismatches are resolved.

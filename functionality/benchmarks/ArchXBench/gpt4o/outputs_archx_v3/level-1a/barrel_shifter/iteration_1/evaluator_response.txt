@@ -1,0 +1,60 @@
+The provided error messages indicate that there are issues with the parameter binding and conditional expression evaluation in the generate blocks of the Verilog code. 
+
+Here are the necessary fixes:
+
+1. The `shift_amount` variable should be a parameter or a constant, not a wire. This is because the generate block is evaluated during elaboration, and wires are not yet defined at this stage.
+
+2. The conditional expression `(i) < (shift_amount)` should be evaluated to a constant value during elaboration. However, since `shift_amount` is a wire, it cannot be evaluated to a constant value.
+
+To fix these issues, we can modify the code as follows:
+
+```verilog
+module barrel_shifter(
+    input [N-1:0] data,
+    input [M-1:0] shamt,
+    input dir,
+    input arith, 
+    output [N-1:0] out
+);
+
+// Step 1: Define parameters and ports
+parameter N = 16; 
+parameter M = $clog2(N); 
+
+// Step 2: Determine shift amount
+reg [M-1:0] shift_amount;
+assign shift_amount = shamt;
+
+// Step 3: Implement left shift
+reg [N-1:0] left_shifted_data;
+always @(*) begin
+    left_shifted_data = 0;
+    for (int i = 0; i < N; i++) begin
+        if (i < shift_amount) begin
+            left_shifted_data[i] = 1'b0; 
+        end else begin
+            left_shifted_data[i] = data[i - shift_amount];
+        end
+    end
+end
+
+// Step 4: Implement right shift
+reg [N-1:0] right_shifted_data;
+always @(*) begin
+    right_shifted_data = 0;
+    for (int i = 0; i < N; i++) begin
+        if (i >= (N - shift_amount)) begin
+            right_shifted_data[i] = arith ? data[N-1] : 1'b0; 
+        end else begin
+            right_shifted_data[i] = data[i + shift_amount];
+        end
+    end
+end
+
+// Step 6: Optimize for low propagation delay
+assign out = dir ? right_shifted_data : left_shifted_data;
+
+endmodule
+```
+
+In the modified code, I have replaced the generate blocks with always blocks and for loops. This way, the conditional expressions are evaluated during simulation, not during elaboration, and the code should compile without errors.

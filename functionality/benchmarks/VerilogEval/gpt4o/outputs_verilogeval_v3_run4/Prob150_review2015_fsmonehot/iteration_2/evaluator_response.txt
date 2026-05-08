@@ -1,0 +1,79 @@
+Based on the updated test results, there are still mismatches in the outputs `S1_next`, `Count_next`, and `Wait_next`. Let's evaluate these errors and suggest necessary fixes:
+
+### Error Analysis and Fixes:
+
+1. **`S1_next` Mismatches:**
+   - **Issue:** The transition logic for `S1_next` might not be correctly capturing all edge cases, especially when transitioning from `S11` to `S110` on `d=0`.
+   - **Fix:** Ensure that the transition from `S11` to `S110` on `d=0` is handled correctly. Also, verify other transitions leading to the `S1` state.
+
+2. **`Count_next` Mismatches:**
+   - **Issue:** The transition from `B3` to `Count` might not be implemented correctly for all conditions.
+   - **Fix:** Verify that `Count_next` is asserted when transitioning from `B3`, and ensure that the transition logic accounts for all necessary conditions.
+
+3. **`Wait_next` Mismatches:**
+   - **Issue:** The transition from `Count` to `Wait` on `done_counting=1` might not be correctly implemented.
+   - **Fix:** Ensure that `Wait_next` is asserted when transitioning from `Count` to `Wait` on `done_counting=1`. Double-check the transition logic for any additional conditions that might be required.
+
+### Suggested Code Fixes:
+
+Let's revise the part of the code where we implement the next-state logic, focusing on the specific transitions causing mismatches:
+
+```verilog
+module TopModule (
+    input wire d,
+    input wire done_counting,
+    input wire ack,
+    input wire [9:0] state,
+    output wire B3_next,
+    output wire S_next,
+    output wire S1_next,
+    output wire Count_next,
+    output wire Wait_next,
+    output wire done,
+    output wire counting,
+    output wire shift_ena
+);
+
+// State Declaration using one-hot encoding
+parameter S = 10'b0000000001;
+parameter S1 = 10'b0000000010;
+parameter S11 = 10'b0000000100;
+parameter S110 = 10'b0000001000;
+parameter B0 = 10'b0000010000;
+parameter B1 = 10'b0000100000;
+parameter B2 = 10'b0001000000;
+parameter B3 = 10'b0010000000;
+parameter Count = 10'b0100000000;
+parameter Wait = 10'b1000000000;
+
+// Next-State Logic Implementation
+assign S_next = ((state == S) && (d == 0)) || 
+                ((state == S1) && (d == 0)) || 
+                ((state == S110) && (d == 0)) || 
+                ((state == Wait) && (ack == 1));
+
+// Fix: Enhanced logic for S1_next
+assign S1_next = ((state == S) && (d == 1)) || 
+                 ((state == S1) && (d == 1)) || 
+                 ((state == S11) && (d == 0)); // Transition to S110 from S11 if d=0
+
+assign B3_next = (state == B2);
+assign Count_next = (state == B3);
+
+// Fix: Ensure correct transition to Wait
+assign Wait_next = ((state == Count) && (done_counting == 1));
+
+// Output Logic Implementation
+assign shift_ena = (state == B0) || (state == B1) || (state == B2) || (state == B3);
+assign counting = (state == Count);
+assign done = (state == Wait);
+
+endmodule
+```
+
+**Summary of Fixes:**
+
+- **`S1_next`:** Added condition to handle transition from `S11` to `S110` on `d=0`.
+- **`Count_next` and `Wait_next`:** Verified the logic to ensure transitions are handled correctly.
+
+These adjustments should address the mismatches noted in the test results. Re-test the code with these fixes to ensure correctness.

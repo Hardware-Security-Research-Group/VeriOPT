@@ -1,0 +1,104 @@
+The test results indicate that the Booth Multiplier is consistently producing an output of zero for all test cases except for the trivial (0 * 0) case. This suggests a fundamental issue with the logic that prevents the multiplication process from proceeding correctly. Here's a step-by-step evaluation and proposed fixes:
+
+### Error Evaluation
+
+1. **Initial Setup in IDLE State:**
+   - The `accumulator` is not initialized with both operands correctly. The Booth algorithm requires setting the `accumulator` to include the `multiplier`, but it's currently being improperly initialized.
+
+2. **Booth Algorithm Execution:**
+   - The Booth recoding logic and the shift operations need to ensure correct partial product accumulation and shift operations. There might be an issue with how the operations are performed and how data is shifted in the `accumulator`.
+
+3. **State Transition Logic:**
+   - The transition from `MULTIPLY` to `DONE` should be carefully checked to ensure that the necessary number of iterations (N) are completed.
+
+### Proposed Fixes
+
+1. **Initialization of the Accumulator:**
+   - Update the accumulator initialization to correctly include the multiplier:
+     ```verilog
+     accumulator <= {1'b0, B, 1'b0}; // Initialize with the multiplier and an implicit zero for Booth's encoding
+     ```
+
+2. **Booth Algorithm Logic:**
+   - Review the Booth's algorithm logic to ensure correct operations are performed based on the `booth_bits`:
+     - Ensure that the `accumulator` is updated correctly with arithmetic operations and shifts:
+       ```verilog
+       case (booth_bits[1:0])
+           2'b01: accumulator[PRODUCT_WIDTH-1:N] <= accumulator[PRODUCT_WIDTH-1:N] + multiplicand;
+           2'b10: accumulator[PRODUCT_WIDTH-1:N] <= accumulator[PRODUCT_WIDTH-1:N] - multiplicand;
+           // No operation for 2'b00 and 2'b11
+       endcase
+       accumulator <= {accumulator[PRODUCT_WIDTH-1], accumulator[PRODUCT_WIDTH:1]}; // Arithmetic right shift
+       ```
+
+3. **Ensure Correct Shift and Counter Logic:**
+   - Validate the shift operation and ensure the `counter` decrements correctly:
+     ```verilog
+     booth_bits <= {accumulator[1:0], booth_bits[N:2]}; // Correctly update booth_bits
+     ```
+
+4. **State Transition and Output Logic:**
+   - Ensure the output `product` is correctly assigned when the operation is completed:
+     ```verilog
+     if (counter == 0) begin
+         product <= accumulator[PRODUCT_WIDTH-1:0];
+         state <= DONE;
+     end
+     ```
+
+### Implementation Update
+
+Here's an updated version of the key sections with the proposed fixes:
+
+```verilog
+always @(posedge clk) begin
+    if (rst) begin
+        // Reset all internal registers
+        accumulator <= 0;
+        product <= 0;
+        ready <= 0;
+        state <= IDLE;
+        counter <= 0;
+        multiplicand <= 0;
+        multiplier <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                ready <= 0;
+                if (start) begin
+                    multiplicand <= A;
+                    accumulator <= {1'b0, B, 1'b0}; // Fix: Correct initialization
+                    booth_bits <= {B, 1'b0};
+                    counter <= N;
+                    state <= MULTIPLY;
+                end
+            end
+
+            MULTIPLY: begin
+                case (booth_bits[1:0])
+                    2'b01: accumulator[PRODUCT_WIDTH-1:N] <= accumulator[PRODUCT_WIDTH-1:N] + multiplicand;
+                    2'b10: accumulator[PRODUCT_WIDTH-1:N] <= accumulator[PRODUCT_WIDTH-1:N] - multiplicand;
+                endcase
+                accumulator <= {accumulator[PRODUCT_WIDTH-1], accumulator[PRODUCT_WIDTH:1]}; // Arithmetic right shift
+                booth_bits <= {accumulator[1:0], booth_bits[N:2]}; // Update booth_bits
+                counter <= counter - 1;
+
+                if (counter == 0) begin
+                    product <= accumulator[PRODUCT_WIDTH-1:0]; // Correctly assign product
+                    ready <= 1;
+                    state <= DONE;
+                end
+            end
+
+            DONE: begin
+                ready <= 1;
+                if (start) begin
+                    state <= IDLE; // Transition to IDLE for new cycle
+                end
+            end
+        endcase
+    end
+end
+```
+
+These changes should address the issues identified in the test results by ensuring proper setup, execution, and termination of the Booth multiplication process.

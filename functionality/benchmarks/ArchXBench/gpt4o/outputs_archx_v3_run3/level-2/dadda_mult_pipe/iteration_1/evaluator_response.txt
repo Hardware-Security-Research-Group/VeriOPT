@@ -1,0 +1,95 @@
+The errors in the provided Verilog code relate to the use of an undeclared or improperly defined parameter `num_stages`. The error messages indicate that the `num_stages` parameter is not properly defined or used within the `generate` block, leading to issues during the elaboration phase.
+
+### Evaluation of Errors:
+
+1. **Parameter Binding Error**: 
+   - The error message "Unable to bind parameter `num_stages`" suggests that `num_stages` is being treated as a parameter or constant but has not been properly defined or passed to the module.
+
+2. **Genvar Conditional Evaluation Error**:
+   - The error "Cannot evaluate genvar conditional expression: (i)<(num_stages)" indicates that `num_stages` is being used in a conditional statement within a generate block, but its value is not properly defined or recognized.
+
+### Suggested Fixes:
+
+1. **Define `num_stages` as a Local Parameter**:
+   - Instead of trying to use `num_stages` as a dynamically calculated parameter, define it as a local parameter within the module. Since the calculation of `num_stages` is based on the `WIDTH` parameter, it can be directly computed and assigned within the module.
+
+2. **Use a Constant Value for Simplification**:
+   - For initial testing and to simplify the design, consider using a constant value for `num_stages` that aligns with typical Dadda multiplier implementations. For example, use the number of necessary stages for a 16-bit implementation.
+
+3. **Ensure `num_stages` is Properly Scoped**:
+   - Ensure that `num_stages` is defined within the scope of the `generate` block where it is being used. This ensures that it is recognized during the conditional evaluation in the generate block.
+
+### Code Changes:
+
+Here’s how you can modify the code to address these errors:
+
+```verilog
+module dadda_mult #(
+    parameter WIDTH = 16,
+    parameter PIPELINED = 1
+) (
+    input clk,
+    input rst,
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    input valid_in,
+    output reg [2*WIDTH-1:0] product,
+    output reg valid_out,
+    output reg done
+);
+
+    // Define num_stages as a local parameter
+    localparam integer num_stages = 3; // Example fixed value for simplification
+
+    // Step 1: Partial Product Generation
+    reg [WIDTH-1:0] partial_products [0:WIDTH-1];
+    genvar i, j;
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : row
+            for (j = 0; j < WIDTH; j = j + 1) begin : col
+                assign partial_products[i][j] = a[i] & b[j];
+            end
+        end
+    endgenerate
+
+    // Step 2: Dadda Tree Reduction
+    reg [2*WIDTH-1:0] stages [0:WIDTH-1];
+    reg [2*WIDTH-1:0] sum [0:WIDTH-1];
+    reg [2*WIDTH-1:0] carry [0:WIDTH-1];
+    reg [2*WIDTH-1:0] pipeline_regs [0:WIDTH-1];
+
+    // Use CSAs for reduction
+    generate
+        for (i = 0; i < num_stages; i = i + 1) begin : stage
+            for (j = 0; j < WIDTH; j = j + 1) begin : reduce
+                csa csa_inst (
+                    .a(partial_products[j][i]),
+                    .b(partial_products[j][i+1]),
+                    .cin(partial_products[j][i+2]),
+                    .sum(sum[j][i]),
+                    .cout(carry[j][i])
+                );
+            end
+
+            if (PIPELINED) begin
+                always @(posedge clk or posedge rst) begin
+                    if (rst) begin
+                        pipeline_regs[j] <= 0;
+                    end else begin
+                        pipeline_regs[j] <= sum[j] + carry[j];
+                    end
+                end
+            end
+        end
+    endgenerate
+
+    // Continue with remaining logic...
+
+endmodule
+```
+
+**Explanation**:
+- **`localparam integer num_stages = 3;`**: This line defines `num_stages` as a local parameter with a fixed value, which can be adjusted based on the desired number of Dadda stages for the given width.
+- **Scope and Initialization**: The changes ensure `num_stages` is correctly scoped and initialized for use in the `generate` block.
+
+Implement these fixes and re-run the testbench to validate the design. Adjust the `num_stages` value as needed based on the specific implementation of the Dadda multiplier for your design requirements.

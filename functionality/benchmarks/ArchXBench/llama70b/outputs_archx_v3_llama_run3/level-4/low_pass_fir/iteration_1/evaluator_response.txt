@@ -1,0 +1,69 @@
+The errors are occurring because the testbench is trying to assign values to `valid_out` and `data_out`, which are declared as `wire` outputs of the `lowpass_fir` module.
+
+The `wire` keyword in Verilog is used to declare a signal that is used to connect two or more drivers, but it cannot be assigned a value directly.
+
+To fix the errors, you should remove the assignments to `valid_out` and `data_out` from the testbench, as they are not necessary and are causing the errors.
+
+The corrected testbench should look like this:
+
+```verilog
+// ...
+
+// DUT instantiation
+lowpass_fir #(
+    .DATA_W(DATA_W),
+    .TAP_CNT(TAP_CNT),
+    .GAIN_W(GAIN_W)
+) dut (
+    .clk(clk), .rst(rst),
+    .valid_in(valid_in), .data_in(data_in),
+    .valid_out(valid_out), .data_out(data_out)
+);
+
+// ...
+
+// Stream input samples and capture valid outputs
+for (idx = 0; idx < N; idx = idx + 1) begin
+    @(posedge clk);
+    valid_in = 1;
+    data_in  = samples[idx];
+end
+
+// Stop feeding new samples
+@(posedge clk);
+valid_in = 0;
+
+// Flush pipeline outputs
+for (flush_cnt = 0; flush_cnt < TAP_CNT; flush_cnt = flush_cnt + 1) begin
+    @(posedge clk);
+    if (valid_out) begin
+        $fwrite(outfile, "  %0d", data_out);
+        if (flush_cnt < TAP_CNT-1)
+            $fwrite(outfile, ",\n");
+        else
+            $fwrite(outfile, "\n");
+    end
+end
+
+// ...
+```
+
+Additionally, you should also check the `lowpass_fir` module to ensure that it is correctly assigning values to `valid_out` and `data_out`. The assignments should be made within the `always` blocks or other procedural blocks, not as continuous assignments.
+
+In the `lowpass_fir` module, the following lines should be modified:
+
+```verilog
+// Step 6: Implement the output logic
+always @(posedge clk) begin
+    // Step 6: Implement the output logic
+    if (valid_in && pipeline[TAP_CNT-2] != 'd0) begin
+        valid_out <= 1'b1;
+        data_out <= pipeline[TAP_CNT-2];
+    end else begin
+        valid_out <= 1'b0;
+        data_out <= 'd0; // Add this line to avoid undefined output
+    end
+end
+```
+
+With these modifications, the testbench and the `lowpass_fir` module should work correctly and the errors should be resolved.

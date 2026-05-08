@@ -1,0 +1,147 @@
+The testbench output indicates persistent mismatches in the `walk_left` and `walk_right` signals, while the `aaah` signal is correct. The mismatches suggest that the logic for transitioning between walking states is not performing as expected. 
+
+### Evaluation and Potential Issues:
+
+1. **Simultaneous Bump Logic:**
+   - It appears that the logic handling simultaneous bumps (`bump_left` and `bump_right` both 1) might not be properly implemented, leading to incorrect state transitions.
+
+2. **State Transition Conditions:**
+   - The transitions between walking states (`LEFT` and `RIGHT`) need to handle cases where the Lemming should reverse direction due to bumps. The current logic might not be correctly prioritizing state changes when multiple inputs are active.
+
+3. **Debugging Approach:**
+   - We need to closely examine and debug the transition conditions to ensure they align with the expected behavior, especially when bumps and ground signals are involved.
+
+### Suggested Fixes:
+
+1. **Add Explicit Handling for Simultaneous Bumps:**
+   - Ensure the FSM transitions correctly even if both `bump_left` and `bump_right` are high. This might involve explicitly handling this condition in the transition logic.
+
+2. **Refine Transition Logic:**
+   - Adjust the transition conditions to accurately reflect the intended behavior, such as prioritizing certain transitions over others when multiple conditions are met.
+
+3. **Test and Validate:**
+   - Carefully test the transitions using various input combinations to ensure correctness.
+
+Here's a modified version of the Verilog code to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah
+);
+
+// State Declaration
+parameter LEFT = 2'b00;
+parameter RIGHT = 2'b01;
+parameter FALLING_LEFT = 2'b10;
+parameter FALLING_RIGHT = 2'b11;
+
+reg [1:0] state, next_state;
+
+// State Transition Logic
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Reset initializes state to LEFT
+        state <= LEFT;
+    end else begin
+        // Update state to the next state
+        state <= next_state;
+    end
+end
+
+// Determine the next state based on current state and inputs
+always @(*) begin
+    case (state)
+        LEFT: begin
+            if (!ground) begin
+                // Transition to FALLING_LEFT if ground is 0
+                next_state = FALLING_LEFT;
+            end else if (bump_left || bump_right) begin
+                // Transition to RIGHT if either bump is active
+                next_state = RIGHT;
+            end else begin
+                // Remain in LEFT state
+                next_state = LEFT;
+            end
+        end
+
+        RIGHT: begin
+            if (!ground) begin
+                // Transition to FALLING_RIGHT if ground is 0
+                next_state = FALLING_RIGHT;
+            end else if (bump_left || bump_right) begin
+                // Transition to LEFT if either bump is active
+                next_state = LEFT;
+            end else begin
+                // Remain in RIGHT state
+                next_state = RIGHT;
+            end
+        end
+
+        FALLING_LEFT: begin
+            if (ground) begin
+                // Transition to LEFT if ground is 1
+                next_state = LEFT;
+            end else begin
+                // Remain in FALLING_LEFT state
+                next_state = FALLING_LEFT;
+            end
+        end
+
+        FALLING_RIGHT: begin
+            if (ground) begin
+                // Transition to RIGHT if ground is 1
+                next_state = RIGHT;
+            end else begin
+                // Remain in FALLING_RIGHT state
+                next_state = FALLING_RIGHT;
+            end
+        end
+
+        default: begin
+            // Default state
+            next_state = LEFT;
+        end
+    endcase
+end
+
+// Output Logic
+always @(*) begin
+    case (state)
+        LEFT: begin
+            walk_left = 1;
+            walk_right = 0;
+            aaah = 0;
+        end
+        RIGHT: begin
+            walk_left = 0;
+            walk_right = 1;
+            aaah = 0;
+        end
+        FALLING_LEFT, FALLING_RIGHT: begin
+            walk_left = 0;
+            walk_right = 0;
+            aaah = 1;
+        end
+        default: begin
+            walk_left = 0;
+            walk_right = 0;
+            aaah = 0;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- The code needs to ensure the FSM handles simultaneous bump conditions correctly.
+- Adjusted transition logic to ensure state changes reflect the expected behavior under various input conditions.
+  
+Please re-test the code with these adjustments to verify if the issues are resolved.

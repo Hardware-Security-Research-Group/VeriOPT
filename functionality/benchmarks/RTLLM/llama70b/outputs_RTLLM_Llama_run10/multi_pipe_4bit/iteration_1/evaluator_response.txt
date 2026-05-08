@@ -1,0 +1,76 @@
+The error messages indicate that there are issues with the generate block in the code, specifically with the conditional statement `if (mul_b[i])`. The problem is that `mul_b[i]` is a runtime expression, but it's being used as a parameter in the generate block, which is evaluated at compile time.
+
+To fix this issue, we need to restructure the generate block to avoid using runtime expressions as parameters. One way to do this is to use a different approach to generate the partial products, such as using a for loop to iterate over the bits of `mul_b` and generating the partial products accordingly.
+
+Here's an updated version of the code with the necessary fixes:
+```verilog
+module multi_pipe_4bit #(
+    parameter size = 4
+)(
+    input clk,
+    input rst_n,
+    input [size-1:0] mul_a,
+    input [size-1:0] mul_b,
+    output [2*size-1:0] mul_out
+);
+
+// Step 1: Module Declaration
+// Declaring the module with the specified input and output ports
+// and defining the parameter size
+
+// Step 2: Input Signal Extension
+// Extending the input signals mul_a and mul_b by adding "size" number of zero bits at the most significant bit positions
+wire [2*size-1:0] mul_a_ext;
+wire [2*size-1:0] mul_b_ext;
+assign mul_a_ext = { {size{1'b0}}, mul_a }; // Extending mul_a
+assign mul_b_ext = { {size{1'b0}}, mul_b }; // Extending mul_b
+
+// Step 3: Partial Product Generation
+// Using a for loop to generate the partial products
+reg [2*size-1:0] partial_product [size];
+always @(mul_a, mul_b) begin
+    for (int i = 0; i < size; i++) begin
+        // For each bit position i from 0 to size-1, calculate the partial product as follows:
+        // If the corresponding bit in the multiplier is 1, left-shift the multiplicand by i positions
+        // If the corresponding bit in the multiplier is 0, set the partial product to 0 ('d0)
+        if (mul_b[i]) begin
+            partial_product[i] = { {size{1'b0}}, mul_a } << i; // Left-shifting mul_a
+        end else begin
+            partial_product[i] = 'd0; // Setting partial product to 0
+        end
+    end
+end
+
+// Step 4: Add of Partial Products
+// Using registers to store the intermediate sum values
+reg [2*size-1:0] sum [size-1:0];
+always @(posedge clk or negedge rst_n) begin
+    // If the reset signal (rst_n) is low, indicating a reset condition, set the registers to 0
+    if (!rst_n) begin
+        for (int i = 0; i < size; i++) begin
+            sum[i] <= 'd0; // Resetting sum registers
+        end
+    end else begin
+        // If the reset signal (rst_n) is high, update the registers with the sum of the corresponding partial products
+        sum[0] <= partial_product[0];
+        for (int i = 1; i < size; i++) begin
+            sum[i] <= sum[i-1] + partial_product[i];
+        end
+    end
+end
+
+// Step 5: Final Product Calculation
+// Calculating the final product by summing the elements of the sum array
+always @(posedge clk or negedge rst_n) begin
+    // If the reset signal (rst_n) is low, indicating a reset condition, set the product output (mul_out) to 0
+    if (!rst_n) begin
+        mul_out <= 'd0; // Resetting mul_out
+    end else begin
+        // If the reset signal (rst_n) is high, update the product output (mul_out) with the sum of registers
+        mul_out <= sum[size-1];
+    end
+end
+
+endmodule
+```
+This updated code should fix the errors and produce the correct output.

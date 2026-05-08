@@ -1,0 +1,66 @@
+The error messages indicate issues with the `busy` signal in the code. Specifically, the errors suggest that the `busy` signal is not properly resolved, which means it is likely being assigned or used incorrectly. Let's analyze the code snippets related to the `busy` signal and suggest necessary fixes:
+
+### Analysis and Fixes:
+
+1. **Definition of `busy`:**
+
+   The `busy` signal is declared as a `reg` type, which is correct since it is assigned within an always block. However, the issue arises when attempting to assign it outside of procedural blocks.
+
+2. **Assignment of `busy`:**
+
+   In the provided code, there is an attempt to use the `assign` statement for `busy`:
+   ```verilog
+   assign busy = (state != IDLE);
+   ```
+   This is incorrect because `busy` is already declared as a `reg`, and you cannot assign a `reg` type using an `assign` statement. The assignment should be done inside a procedural block instead.
+
+3. **Correcting the `busy` Assignment:**
+
+   To fix this, the `busy` signal should be updated within the always block that handles the state transitions. Here's how you can correct this:
+
+   - Remove the `assign` statement for `busy`.
+   - Update `busy` inside the always block based on the `state`:
+
+   ```verilog
+   always @(posedge clk or posedge rst) begin
+       if (rst) begin
+           state <= IDLE;
+           valid_out <= 0;
+           done <= 0;
+           busy <= 0; // Initialize busy to 0 on reset
+       end else begin
+           case (state)
+               IDLE: begin
+                   if (start && valid_in) begin
+                       busy <= 1; // Set busy when starting
+                       counter <= 0;
+                       accumulator <= 0;
+                       state <= LOAD;
+                   end else begin
+                       busy <= 0; // Not busy in IDLE unless starting
+                   end
+               end
+               LOAD: begin
+                   state <= SHIFT_ADD;
+               end
+               SHIFT_ADD: begin
+                   busy <= 1; // Remain busy during SHIFT_ADD
+                   // Shift-and-add logic...
+                   if (counter == (WIDTH / PARALLEL_OPS) - 1) begin
+                       state <= DONE;
+                   end
+               end
+               DONE: begin
+                   busy <= 0; // Clear busy when done
+                   state <= IDLE;
+               end
+           endcase
+       end
+   end
+   ```
+
+4. **Ensure Consistency:**
+
+   Finally, ensure that the `busy` signal is consistently updated in all states to reflect whether the module is actively performing operations.
+
+By applying these fixes, the `busy` signal should be correctly resolved, and the errors related to unresolved wires should be eliminated. Once fixed, the code can be re-tested to ensure correct functionality.

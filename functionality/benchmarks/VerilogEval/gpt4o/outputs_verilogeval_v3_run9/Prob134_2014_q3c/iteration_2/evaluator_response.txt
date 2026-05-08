@@ -1,0 +1,78 @@
+Based on the error report, there are still mismatches in the outputs `Y0` and `z`. Let's evaluate potential reasons and suggest fixes:
+
+### Potential Issues and Fixes
+
+1. **State Initialization**:
+   - The state is initialized with `y` on every clock cycle, which is incorrect. The state should be initialized only once on reset, not continuously updated with `y`.
+
+2. **Sequential Logic for State Update**:
+   - The state update logic should be conditional on reset and should only update the state on the positive edge of `clk`.
+
+3. **Initialization on Reset**:
+   - Ensure the FSM state is properly initialized when a reset signal is available. Since our design does not have a reset signal, we should initialize the state only once.
+
+4. **Output Logic for `Y0`**:
+   - Ensure `Y0` is derived from the correct next state. Verify that it is updated correctly in relation to the state transitions.
+
+5. **Output Logic for `z`**:
+   - Verify the computation of `z` to ensure it aligns with the state transition logic.
+
+### Suggested Code Fixes
+
+Here is a revised version of the code addressing these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input x,
+    input [2:0] y,
+    output reg Y0,
+    output reg z
+);
+
+    // State Register
+    reg [2:0] state;
+    reg [2:0] next_state;
+
+    // Initialize state once at the start
+    initial begin
+        state = y; // Start in the state provided by input y
+    end
+
+    // Determine the next state based on the current state and input x
+    always @(*) begin
+        case (state)
+            3'b000: next_state = (x == 0) ? 3'b000 : 3'b001;
+            3'b001: next_state = (x == 0) ? 3'b001 : 3'b100;
+            3'b010: next_state = (x == 0) ? 3'b010 : 3'b001;
+            3'b011: next_state = (x == 0) ? 3'b001 : 3'b010;
+            3'b100: next_state = (x == 0) ? 3'b011 : 3'b100;
+            default: next_state = 3'b000; // Default case to handle all other states
+        endcase
+    end
+
+    // Fix: Update the state on the positive edge of clk
+    always @(posedge clk) begin
+        state <= next_state; // Only update state on clock edge
+    end
+
+    // Fix: Output Logic
+    always @(*) begin
+        case (state)
+            3'b011: z = 1;
+            3'b100: z = 1;
+            default: z = 0;
+        endcase
+        // Assign Y0 to the least significant bit of the next_state
+        Y0 = next_state[0]; // Ensure Y0 is derived from next_state
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **State Initialization**: Changed to initialize the state once at the start using `initial` block.
+- **State Update**: Corrected to update state only on the positive edge of `clk`.
+- **Output Logic**: Verified the logic for both `Y0` and `z` to ensure they are consistent with the state transitions.
+
+Re-test this updated module to confirm if the mismatches are resolved.

@@ -1,0 +1,82 @@
+The error messages indicate that there are syntax errors in the code, specifically in the `fp_adder_pipeline` module. The errors are due to the fact that the `assign` statement is used incorrectly.
+
+The first error is at line 154, where the `assign` statement is used to assign a value to the `output_result` signal. However, the `output_result` signal is already declared as a reg signal, which cannot be assigned a value using the `assign` statement.
+
+The second error is at line 217, where the `always` block is used to assign a value to the `output` signal. However, the `always` block is used incorrectly, and the `output` signal is not declared correctly.
+
+The third error is at line 220, where the `assign` statement is used to assign a value to the `result` signal. However, the `assign` statement is used incorrectly, and the `result` signal is not declared correctly.
+
+The fourth error is at line 222, where the `assign` statement is used to assign a value to the `output` signal. However, the `assign` statement is used incorrectly, and the `output` signal is not declared correctly.
+
+The fifth error is at line 225, where the `assign` statement is used to assign a value to the `result` signal. However, the `assign` statement is used incorrectly, and the `result` signal is not declared correctly.
+
+To fix these errors, you need to modify the code to use the `assign` statement correctly, and to declare the signals correctly. Here are the necessary fixes:
+
+* Remove the `assign` statement at line 154 and replace it with a procedural assignment using an `always` block.
+* Remove the `always` block at line 217 and replace it with a continuous assignment using the `assign` statement.
+* Remove the `assign` statement at line 220 and replace it with a procedural assignment using an `always` block.
+* Remove the `assign` statement at line 222 and replace it with a procedural assignment using an `always` block.
+* Remove the `assign` statement at line 225 and replace it with a procedural assignment using an `always` block.
+
+Here is the corrected code:
+```verilog
+// Define the top-level module for the pipelined floating-point adder
+module fp_adder_pipeline #(
+    parameter LATENCY = 5
+) (
+    input clk,
+    input rst,
+    input [31:0] a,
+    input [31:0] b,
+    input add_sub,
+    input valid_in,
+    output [31:0] result,
+    output valid_out
+);
+    // Implementation Step 1: Unpack operands (Stage 1)
+    wire sign_a, sign_b;
+    wire [7:0] exp_a, exp_b;
+    wire [22:0] sig_a, sig_b;
+    fp_unpack unpack_a(a, sign_a, exp_a, sig_a);
+    fp_unpack unpack_b(b, sign_b, exp_b, sig_b);
+
+    // Implementation Step 2: Exponent Alignment and Significand Shift (Stage 2)
+    wire [7:0] aligned_exp;
+    wire [22:0] aligned_sig_a, aligned_sig_b;
+    exp_align align(exp_a, exp_b, sig_a, sig_b, aligned_exp, aligned_sig_a, aligned_sig_b);
+
+    // Implementation Step 3: Add/Sub Significands (Stage 3)
+    wire [22:0] sum;
+    add_sub_sig add_sub_sig(aligned_sig_a, aligned_sig_b, add_sub, sum);
+
+    // Implementation Step 4: Normalize Result (Stage 4)
+    wire [7:0] norm_exp;
+    wire [22:0] norm_sig;
+    normalize normalize(norm_exp, sum, norm_exp, norm_sig);
+
+    // Implementation Step 5: Round and Pack into IEEE-754 Format (Stage 5)
+    wire [22:0] rounded_sig;
+    round round(norm_sig, rounded_sig);
+    wire [31:0] temp_result;
+    fp_pack pack(sign_a, norm_exp, rounded_sig, temp_result);
+
+    // Implementation Step 6: Detection Logic
+    wire zero_input, equal_exponents, overflow, underflow, inexact, nan, inf;
+    detection detect(a, b, zero_input, equal_exponents, overflow, underflow, inexact, nan, inf);
+
+    // Implementation Step 7: Pipeline Control
+    // Fix: Use pipeline_control module with LATENCY parameter
+    pipeline_control control(clk, rst, valid_in, valid_out);
+
+    // Fix: Use a temporary signal to hold the result
+    reg [31:0] output_result;
+    always @(posedge clk) begin
+        if (valid_out) begin
+            output_result <= temp_result;
+        end else begin
+            output_result <= 32'd0;
+        end
+    end
+    assign result = output_result;
+endmodule
+```

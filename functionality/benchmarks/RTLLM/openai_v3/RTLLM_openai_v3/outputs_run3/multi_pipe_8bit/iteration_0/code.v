@@ -1,0 +1,101 @@
+`timescale 1ns/1ns
+
+// Step 1: Define the module and ports
+module multi_pipe_8bit (
+    input clk,                   // Clock signal
+    input rst_n,                 // Active-low reset signal
+    input mul_en_in,             // Input enable signal
+    input [7:0] mul_a,           // 8-bit multiplicand
+    input [7:0] mul_b,           // 8-bit multiplier
+    output reg mul_en_out,       // Output enable signal
+    output reg [15:0] mul_out    // 16-bit product output
+);
+
+    // Step 2: Define registers for input storage
+    reg [7:0] mul_a_reg, mul_b_reg;
+    reg mul_en_out_reg;
+
+    // Step 3: Define wires for partial products
+    wire [15:0] temp [7:0];
+
+    // Step 4: Define registers for partial sums
+    reg [15:0] sum_reg [7:0];
+
+    // Step 5: Define register for final product
+    reg [15:0] mul_out_reg;
+
+    // Step 6: Input Control Logic
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            mul_en_out_reg <= 0;
+        end else begin
+            mul_en_out_reg <= {mul_en_out_reg[6:0], mul_en_in};
+        end
+    end
+
+    // Step 7: Input Register Logic
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            mul_a_reg <= 0;
+            mul_b_reg <= 0;
+        end else if (mul_en_in) begin
+            mul_a_reg <= mul_a;
+            mul_b_reg <= mul_b;
+        end
+    end
+
+    // Step 8: Partial Product Generation
+    genvar i;
+    generate
+        for (i = 0; i < 8; i = i + 1) begin : partial_products
+            assign temp[i] = (mul_b_reg[i]) ? (mul_a_reg << i) : 16'b0;
+        end
+    endgenerate
+
+    // Step 9: Partial Sum Calculation
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            sum_reg[0] <= 0;
+            sum_reg[1] <= 0;
+            sum_reg[2] <= 0;
+            sum_reg[3] <= 0;
+            sum_reg[4] <= 0;
+            sum_reg[5] <= 0;
+            sum_reg[6] <= 0;
+            sum_reg[7] <= 0;
+        end else begin
+            sum_reg[0] <= temp[0];
+            sum_reg[1] <= temp[1] + sum_reg[0];
+            sum_reg[2] <= temp[2] + sum_reg[1];
+            sum_reg[3] <= temp[3] + sum_reg[2];
+            sum_reg[4] <= temp[4] + sum_reg[3];
+            sum_reg[5] <= temp[5] + sum_reg[4];
+            sum_reg[6] <= temp[6] + sum_reg[5];
+            sum_reg[7] <= temp[7] + sum_reg[6];
+        end
+    end
+
+    // Step 10: Final Product Calculation
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            mul_out_reg <= 0;
+        end else begin
+            mul_out_reg <= sum_reg[7];
+        end
+    end
+
+    // Step 11: Output Assignment
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            mul_out <= 0;
+            mul_en_out <= 0;
+        end else if (mul_en_out_reg[7]) begin
+            mul_out <= mul_out_reg;
+            mul_en_out <= 1;
+        end else begin
+            mul_out <= 0;
+            mul_en_out <= 0;
+        end
+    end
+
+endmodule

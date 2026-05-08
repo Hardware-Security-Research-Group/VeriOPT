@@ -1,0 +1,73 @@
+// Step 1: Define the Module Interface
+module TopModule(
+    input  clk, 
+    input  areset, 
+    input  in, 
+    output reg out
+);
+
+// Step 2: Define the State Encoding
+parameter A = 2'b00; // State A
+parameter B = 2'b01; // State B
+parameter C = 2'b10; // State C
+parameter D = 2'b11; // State D
+
+// Step 3: Implement the State Transition Logic
+reg [1:0] current_state; // Current state register
+reg [1:0] next_state; // Next state register
+
+// Step 4: Implement the Output Logic
+always @(*) begin
+    // Determine the output value based on the current state
+    case (current_state)
+        A: out = 1'b0;
+        B: out = 1'b0;
+        C: out = 1'b0;
+        D: out = 1'b1;
+        default: out = 1'b0;
+    endcase
+end
+
+// Step 5: Implement the Reset Logic and State Transition Logic
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin // Asynchronous reset
+        // Reset the state to A (2'b00)
+        current_state <= A;
+    end else begin
+        // Determine the next state based on the current state and input value
+        case (current_state)
+            A: begin
+                if (!in) begin
+                    next_state = A;
+                end else begin
+                    next_state = B;
+                end
+            end
+            B: begin
+                if (!in) begin
+                    next_state = C;
+                end else begin
+                    next_state = B;
+                end
+            end
+            C: begin
+                if (!in) begin
+                    next_state = A;
+                end else begin
+                    next_state = D;
+                end
+            end
+            D: begin
+                if (!in) begin
+                    next_state = C;
+                end else begin
+                    next_state = B;
+                end
+            end
+            default: next_state = A;
+        endcase
+        current_state <= next_state; // Update the current state
+    end
+end
+
+endmodule

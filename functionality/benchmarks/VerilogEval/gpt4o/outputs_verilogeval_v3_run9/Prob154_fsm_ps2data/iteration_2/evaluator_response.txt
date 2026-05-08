@@ -1,0 +1,98 @@
+Based on the error messages and simulation output, it seems that there are still issues with both `out_bytes` and `done` signals, although the number of mismatches has decreased. Let's evaluate potential issues and suggest necessary fixes:
+
+### Potential Issues
+
+1. **Timing of `done` Signal:**
+   - The `done` signal might not be correctly timed with respect to the completion of the message.
+   - It should be asserted for exactly one clock cycle immediately after the third byte is stored.
+
+2. **Handling of `in[3]`:**
+   - The condition for detecting the start of a message (`in[3]` being 1) might not be robust enough, leading to incorrect state transitions or byte capturing.
+
+3. **State Transition Logic:**
+   - The FSM might not correctly handle the transitions, especially when moving back to the `IDLE` state after asserting `done`.
+
+### Suggested Fixes
+
+1. **Ensure Correct Timing of `done`:**
+   - Make sure that the `done` signal is asserted only for one clock cycle after the third byte is received.
+
+2. **Review `in[3]` Handling:**
+   - Ensure that the transition into the `BYTE1` state is only triggered when `in[3]` is set and `done` is not still in the process of being asserted.
+
+3. **State Transition Robustness:**
+   - Double-check state transitions to ensure they are only triggered under the expected conditions and that the FSM returns to `IDLE` properly after asserting `done`.
+
+### Revised Code with Fixes
+
+Let's revise the Verilog code to incorporate these suggestions:
+
+```verilog
+module TopModule (
+    input clk,              // Clock input
+    input reset,            // Reset input (active high)
+    input [7:0] in,         // 8-bit input data stream
+    output reg [23:0] out_bytes, // 24-bit output for message
+    output reg done         // Output to signal message completion
+);
+
+// State Definitions
+localparam IDLE = 2'b00;
+localparam BYTE1 = 2'b01;
+localparam BYTE2 = 2'b10;
+localparam BYTE3 = 2'b11;
+
+// Registers
+reg [1:0] state;           // Current state of the FSM
+reg [7:0] byte1, byte2, byte3; // Registers to store each byte
+reg done_reg;              // Register to hold the done signal
+
+// State Transition Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Fix: Reset condition - Initialize all registers
+        state <= IDLE;
+        out_bytes <= 24'b0;
+        done_reg <= 0;
+        byte1 <= 8'b0;
+        byte2 <= 8'b0;
+        byte3 <= 8'b0;
+    end else begin
+        case (state)
+            IDLE: begin
+                done_reg <= 0; // Fix: Reset done signal in IDLE state
+                if (in[3]) begin
+                    state <= BYTE1; // Transition to BYTE1 state
+                    byte1 <= in; // Fix: Store the first byte correctly
+                end
+            end
+            BYTE1: begin
+                state <= BYTE2; // Transition to BYTE2 state
+                byte2 <= in; // Fix: Store the second byte correctly
+            end
+            BYTE2: begin
+                state <= BYTE3; // Transition to BYTE3 state
+                byte3 <= in; // Fix: Store the third byte correctly
+            end
+            BYTE3: begin
+                // Message complete
+                out_bytes <= {byte1, byte2, byte3}; // Fix: Concatenate bytes into out_bytes
+                done_reg <= 1; // Fix: Set done signal after third byte
+                state <= IDLE; // Return to IDLE state
+            end
+        endcase
+    end
+end
+
+// Output Logic
+always @(posedge clk) begin
+    done <= done_reg; // Output done signal
+end
+
+endmodule
+```
+
+In this revised code:
+- The `done` signal is reset in the `IDLE` state and asserted only after the third byte is received.
+- State transitions are carefully managed to ensure correctness.
+- The handling of `in[3]` is refined to ensure robust state transitions.

@@ -1,0 +1,87 @@
+To implement the data width conversion circuit specified in the problem statement, we need to carefully plan how to handle input data, manage internal states, and produce the correct output. Here is a structured plan with detailed implementation steps:
+
+### Parameters and Registers:
+1. **Registers:**
+   - `data_lock`: An 8-bit register to temporarily store the first valid input data until the second data arrives.
+   - `flag`: A 1-bit register to indicate whether the first 8-bit data is already stored and waiting for the second data.
+   - `data_out`: A 16-bit register for the output data.
+   - `valid_out`: A 1-bit register to indicate the validity of the output data.
+
+### Implementation Steps:
+
+**Step 1: Module Declaration**
+- Declare the module `width_8to16` with the specified input and output ports.
+
+**Step 2: Register Declarations**
+- Declare the internal registers `data_lock`, `flag`, `data_out`, and `valid_out`.
+
+**Step 3: Reset Logic**
+- In the always block triggered on the positive edge of the clock or the negative edge of the reset (`posedge clk or negedge rst_n`):
+  - If `!rst_n` (reset is active):
+    - Clear `data_out` to 0.
+    - Clear `data_lock` to 0.
+    - Set `flag` to 0.
+    - Set `valid_out` to 0.
+
+**Step 4: Data Processing Logic**
+- If `valid_in` is high (input data is valid):
+  - If `flag` is low:
+    - Store `data_in` in `data_lock`.
+    - Set `flag` to 1 to indicate the first data is received.
+    - Keep `valid_out` low as we need the second data to complete the pair.
+  - If `flag` is high:
+    - Concatenate `data_lock` and `data_in` to form a 16-bit `data_out`.
+    - Set `valid_out` high to indicate the output data is ready.
+    - Reset `flag` to 0 to wait for a new first data.
+
+**Step 5: Output Assignment**
+- Assign the `data_out` and `valid_out` to the output ports.
+
+### Code Implementation:
+
+```verilog
+`timescale 1ns/1ns
+
+module width_8to16 (
+    input clk,
+    input rst_n,
+    input valid_in,
+    input [7:0] data_in,
+    output reg valid_out,
+    output reg [15:0] data_out
+);
+
+reg [7:0] data_lock; // Register to hold the first 8-bit input
+reg flag; // Flag to indicate first data is stored
+
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        // Reset state
+        data_out <= 16'd0;
+        data_lock <= 8'd0;
+        flag <= 1'b0;
+        valid_out <= 1'b0;
+    end else begin
+        if (valid_in) begin
+            if (!flag) begin
+                // First valid data received, store it and set flag
+                data_lock <= data_in;
+                flag <= 1'b1;
+                valid_out <= 1'b0; // Wait for the second data
+            end else begin
+                // Second valid data received, concatenate and output
+                data_out <= {data_lock, data_in}; // Concatenate 8-bit data_lock and 8-bit data_in
+                valid_out <= 1'b1; // Output is now valid
+                flag <= 1'b0; // Reset flag for next set of inputs
+            end
+        end else begin
+            // If valid_in is low, keep valid_out low
+            valid_out <= 1'b0;
+        end
+    end
+end
+
+endmodule
+```
+
+This implementation ensures that the module correctly handles the conversion of 8-bit data to 16-bit output, manages the internal state for storing the first input, and produces valid output data only when two consecutive valid inputs are received.

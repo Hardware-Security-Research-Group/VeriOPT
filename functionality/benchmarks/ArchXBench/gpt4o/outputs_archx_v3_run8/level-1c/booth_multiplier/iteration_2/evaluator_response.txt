@@ -1,0 +1,136 @@
+The test results indicate that the Booth multiplier is still producing incorrect outputs for various test cases. Let's evaluate the potential issues and suggest necessary fixes:
+
+### Observations:
+1. **Product Calculation Errors:**
+   - Several test cases fail, showing incorrect product values.
+   - The results suggest issues with the handling of sign bits and the arithmetic operations.
+
+2. **Booth's Algorithm Logic:**
+   - The Booth encoding and arithmetic operations might not be implemented correctly, especially concerning how the sign is managed during calculations and shifts.
+
+3. **Sign Extension and Shifting:**
+   - The arithmetic right shift might not be preserving the sign bit correctly across all operations.
+
+### Key Issues:
+1. **Arithmetic Right Shift:**
+   - Ensure that the arithmetic right shift correctly propagates the sign bit. The right shift must maintain the sign of the `accumulator` after each operation.
+
+2. **Booth Encoding and Operations:**
+   - Double-check the Booth encoding logic to ensure the correct operations are performed based on the multiplier's least significant bits.
+   - Ensure that the multiplicand is correctly added or subtracted from the `accumulator`.
+
+3. **Initialization and State Machine Logic:**
+   - Verify the initialization of the `accumulator` and the management of states in the FSM.
+   - Ensure that the `ready` signal and state transitions are correctly managed.
+
+### Suggested Fixes:
+1. **Correct Arithmetic Right Shift:**
+   - Implement the arithmetic right shift to correctly propagate the sign bit.
+
+2. **Validate Booth Encoding:**
+   - Review the Booth encoding logic to ensure the proper interpretation of bit pairs and corresponding arithmetic operations.
+
+3. **Check Initialization and State Management:**
+   - Confirm that the `accumulator`, `multiplicand`, and `multiplier` are initialized and updated correctly.
+   - Ensure the state transitions are aligned with the expected operation flow.
+
+### Implementation Fix:
+The following code includes suggested corrections to address the identified issues:
+
+```verilog
+module booth_multiplier #(
+    parameter N = 8
+) (
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] A,
+    input signed [N-1:0] B,
+    output reg signed [2*N-1:0] product,
+    output reg ready
+);
+
+    // Derived Parameters
+    parameter PRODUCT_WIDTH = 2 * N;
+    parameter COUNTER_WIDTH = $clog2(N+1);
+
+    // Internal Registers and Signals
+    reg signed [PRODUCT_WIDTH:0] accumulator; // Extended accumulator for partial results
+    reg signed [N-1:0] multiplicand;          // Copy of input A
+    reg [N-1:0] multiplier;                   // Copy of input B
+    reg [COUNTER_WIDTH-1:0] counter;          // Iteration counter
+    reg [1:0] state;                          // FSM state
+
+    // State Definitions
+    localparam IDLE = 2'b00;
+    localparam MULTIPLY = 2'b01;
+    localparam DONE = 2'b10;
+
+    // State Machine
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Synchronous Reset: Clear all registers and set initial state
+            accumulator <= 'd0;
+            multiplicand <= 'd0;
+            multiplier <= 'd0;
+            counter <= 'd0;
+            state <= IDLE;
+            product <= 'd0;
+            ready <= 1'b0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    // Wait for 'start' signal
+                    if (start) begin
+                        // Load operands into multiplicand and multiplier
+                        multiplicand <= A;
+                        multiplier <= B;
+                        accumulator <= {B, 1'b0}; // Initialize with B and an implicit 0
+
+                        counter <= N;
+                        state <= MULTIPLY;
+                        ready <= 1'b0;
+                    end
+                end
+                
+                MULTIPLY: begin
+                    // Booth's algorithm: Check pairs of multiplier bits
+                    case ({accumulator[1:0]})
+                        2'b01: accumulator = accumulator + {multiplicand, {N{1'b0}}}; // Add multiplicand
+                        2'b10: accumulator = accumulator - {multiplicand, {N{1'b0}}}; // Subtract multiplicand
+                        default: /* No operation */ ;
+                    endcase
+                    
+                    // Arithmetic right shift
+                    accumulator = {accumulator[PRODUCT_WIDTH], accumulator[PRODUCT_WIDTH:1]}; // Ensure sign bit is maintained
+                    
+                    // Decrement counter and check if done
+                    counter <= counter - 1;
+                    if (counter == 0) begin
+                        state <= DONE;
+                    end
+                end
+
+                DONE: begin
+                    // Assert 'ready' signal and output result
+                    product <= accumulator[2*N:1]; // Extract the final result
+                    ready <= 1'b1;
+                    if (start == 1'b0) begin
+                        state <= IDLE;
+                    end
+                end
+
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Initialization**: The `accumulator` is initialized with the `multiplier` and an implicit 0 bit, ensuring the initial condition for Booth's algorithm.
+- **Booth Encoding**: Corrected the Booth encoding logic to ensure proper addition and subtraction operations based on the multiplier's least significant bits.
+- **Shifting**: The arithmetic right shift ensures that the sign bit is correctly maintained during shifts.
+- **Product Output**: Corrected the product assignment to properly extract the final result.
+
+These corrections should address the issues observed in the testbench, resulting in correct product calculations.

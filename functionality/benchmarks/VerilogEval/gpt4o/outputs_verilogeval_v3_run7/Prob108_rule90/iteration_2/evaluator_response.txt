@@ -1,0 +1,76 @@
+The testbench results indicate that there are still significant mismatches between the output of `TopModule` and the reference module. The first mismatch occurring at time 10 suggests that there might be an issue with how the initial state is handled or how the state transitions are computed. Let's evaluate the potential problems and suggest fixes:
+
+### Potential Issues:
+
+1. **Initialization of `current_state`:**
+   - The initial value of `current_state` might not be correctly initialized, leading to unexpected behavior during the first few cycles.
+
+2. **Boundary Conditions:**
+   - There might be a misunderstanding in handling boundary conditions when computing the next state, particularly how the leftmost and rightmost cells are treated.
+
+3. **Combinational Logic:**
+   - Ensure that the combinational logic for computing `next_state` is correctly implemented for all cells, especially at the boundaries.
+
+### Suggested Fixes:
+
+1. **Ensure Proper Initialization:**
+   - Verify that `current_state` is properly initialized on the first clock cycle when `load` is high. This ensures that the initial state is accurately loaded from `data`.
+
+2. **Re-evaluate Boundary Logic:**
+   - Double-check how the boundary conditions are handled to ensure no cells are incorrectly computed. Specifically, ensure `left_neighbor` and `right_neighbor` are correctly set for the first and last cells.
+
+3. **Correct Combinational Logic for All Cells:**
+   - Verify the combinational logic for each cell in the array to ensure that the transitions are calculated correctly according to Rule 90 specifications.
+
+### Revised Fixes in Code:
+
+Below is the revised code with explicit initialization handling and a review of boundary conditions:
+
+```verilog
+module TopModule (
+    input wire clk,
+    input wire load,
+    input wire [511:0] data,
+    output reg [511:0] q
+);
+
+// Internal register to hold the current state of the cellular automaton
+reg [511:0] current_state;
+
+// Wire to calculate the next state based on Rule 90
+wire [511:0] next_state;
+
+// Fix: Combinational Logic for Next State Calculation
+genvar i;
+generate
+    for (i = 0; i < 512; i = i + 1) begin : rule90_logic
+        wire left_neighbor, right_neighbor;
+
+        // Determine the left neighbor with boundary condition
+        assign left_neighbor = (i == 0) ? 1'b0 : current_state[i-1];
+
+        // Determine the right neighbor with boundary condition
+        assign right_neighbor = (i == 511) ? 1'b0 : current_state[i+1];
+
+        // Calculate next state using XOR of left and right neighbors
+        assign next_state[i] = left_neighbor ^ right_neighbor;
+    end
+endgenerate
+
+// Fix: Sequential Logic for State Update and Output Assignment
+always @(posedge clk) begin
+    if (load) begin
+        // Fix: Properly load the state with input data when load is high
+        current_state <= data;
+    end else begin
+        // Update the current state to the next state on each clock cycle
+        current_state <= next_state;
+    end
+    // Directly assign current_state to output q to ensure synchronization
+    q <= current_state;
+end
+
+endmodule
+```
+
+This updated code ensures that the initial state is correctly loaded when `load` is high and that the boundary logic is revisited to confirm correctness. Re-testing with the testbench should determine if these changes address the mismatches.

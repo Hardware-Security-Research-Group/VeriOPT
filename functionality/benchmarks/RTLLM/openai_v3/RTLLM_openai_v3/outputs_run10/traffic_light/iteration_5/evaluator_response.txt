@@ -1,0 +1,138 @@
+Based on the error messages and the testbench output, it appears there are issues with the state transitions and the counter handling, particularly when transitioning between states. Let's analyze the errors and suggest the necessary fixes:
+
+### Error Analysis:
+
+1. **State Transition Issues:**
+   - The transition from `s1_red` to `s3_green` is not occurring correctly. The testbench shows the red light remains on longer than expected.
+   - The transition from `s3_green` back to `s1_red` is occurring prematurely; the green light should last for 60 cycles.
+
+2. **Counter Logic:**
+   - The counter values do not align with the expected durations for each light, especially for the green light state.
+   - The counter seems to reset or wrap around incorrectly, causing unexpected state transitions.
+
+### Suggested Fixes:
+
+1. **State Transition Logic:**
+   - Ensure that state transitions occur strictly when the counter reaches zero.
+   - Use the correct initial counter values for each state to ensure the traffic lights maintain their durations accurately.
+
+2. **Counter Logic:**
+   - Ensure that the counter is initialized correctly for each state transition.
+   - Address any logic that might be causing premature state transitions or incorrect counter resets.
+
+### Code Modifications:
+
+Let's update the code to address these issues:
+
+```verilog
+`timescale 1ns/1ns
+
+module traffic_light (
+    input rst_n,            // Reset signal (active low)
+    input clk,              // Clock signal
+    input pass_request,     // Request signal for allowing vehicles to pass
+    output reg [7:0] clock, // 8-bit output representing the count value of the internal counter
+    output reg red,         // Output signal for red light
+    output reg yellow,      // Output signal for yellow light
+    output reg green        // Output signal for green light
+);
+
+// Parameters representing different states of the traffic light controller
+parameter idle = 2'd0,
+          s1_red = 2'd1,
+          s2_yellow = 2'd2,
+          s3_green = 2'd3;
+
+// Registers for state and counting logic
+reg [7:0] cnt;             // Internal counter for timing purposes
+reg [1:0] state;           // Current state of the traffic light controller
+reg p_red, p_yellow, p_green; // Registers for next values of the signals
+
+// Step 1: State Transition Logic
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        state <= idle;
+        p_red <= 1'b0;
+        p_green <= 1'b0;
+        p_yellow <= 1'b0;
+        cnt <= 8'd10; // Initialize counter during reset
+    end else begin
+        case (state)
+            idle: begin
+                // Initial state
+                p_red <= 1'b0;
+                p_green <= 1'b0;
+                p_yellow <= 1'b0;
+                state <= s1_red;
+                cnt <= 8'd10; // Initialize counter for red light duration
+            end
+            s1_red: begin
+                // Red light state
+                p_red <= 1'b1;
+                p_green <= 1'b0;
+                p_yellow <= 1'b0;
+                if (cnt == 0) begin
+                    state <= s3_green;
+                    cnt <= 8'd60; // Initialize counter for green light duration
+                end
+            end
+            s2_yellow: begin
+                // Yellow light state
+                p_red <= 1'b0;
+                p_green <= 1'b0;
+                p_yellow <= 1'b1;
+                if (cnt == 0) begin
+                    state <= s1_red;
+                    cnt <= 8'd10; // Initialize counter for red light duration
+                end
+            end
+            s3_green: begin
+                // Green light state
+                p_red <= 1'b0;
+                p_green <= 1'b1;
+                p_yellow <= 1'b0;
+                if (pass_request && cnt > 10) begin
+                    cnt <= 8'd10; // Shorten green light duration on pass_request
+                end
+                if (cnt == 0) begin
+                    state <= s2_yellow;
+                    cnt <= 8'd5; // Initialize counter for yellow light duration
+                end
+            end
+        endcase
+    end
+end
+
+// Step 2: Counter Logic
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n)
+        cnt <= 8'd10; // Ensure counter is reset
+    else if (state != idle && cnt > 0)
+        cnt <= cnt - 1; // Decrement counter normally if not idle and greater than zero
+end
+
+// Step 3: Assign Statement
+assign clock = cnt;
+
+// Step 4: Output Signals
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        red <= 1'b0;
+        yellow <= 1'b0;
+        green <= 1'b0;
+    end else begin
+        red <= p_red;
+        yellow <= p_yellow;
+        green <= p_green;
+    end
+end
+
+endmodule
+```
+
+### Explanation:
+- **Counter Initialization:** Each state now initializes the counter to the correct duration when transitioning.
+- **Counter Decrement Logic:** Fixed to decrement only when the counter is greater than zero.
+- **State Transition Conditions:** Fixed transition conditions to ensure states change only when the counter reaches zero.
+
+Re-run the testbench to verify the functionality. If there are further issues, please let me know!

@@ -1,0 +1,55 @@
+The error message "Timeout" suggests that the simulation is taking too long to complete. This is likely due to the fact that the `wait(ready == 1)` statement in the testbench is not being triggered, causing the simulation to run indefinitely.
+
+To fix this issue, we need to ensure that the `ready` signal is being asserted correctly in the `gauss_seidel_2x2_solver` module. 
+
+One possible reason for the `ready` signal not being asserted is that the `iteration` signal is not being reset to 0 when the `rst` signal is asserted. This can cause the `state` signal to remain in the `CALC` state indefinitely, preventing the `ready` signal from being asserted.
+
+To fix this issue, we need to modify the `gauss_seidel_2x2_solver` module to reset the `iteration` signal to 0 when the `rst` signal is asserted.
+
+Here's the modified code:
+```verilog
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Reset the internal registers
+        state <= IDLE;
+        x1 <= 0;
+        x2 <= 0;
+        ready_int <= 0;
+        inv_a11 <= 0;
+        inv_a22 <= 0;
+        x1_next <= 0;
+        x2_next <= 0;
+        temp_x1 <= 0;
+        temp_x2 <= 0;
+        iteration <= 0; // Reset iteration to 0
+    end else begin
+        // ...
+    end
+end
+```
+Additionally, we need to ensure that the `ready` signal is being asserted correctly when the `iteration` signal reaches the maximum value. We can do this by modifying the `CASE` statement in the `gauss_seidel_2x2_solver` module:
+```verilog
+case (state)
+    IDLE: begin
+        // ...
+    end
+    CALC: begin
+        // Perform the Gauss-Seidel iteration
+        temp_x1_next = (b1 - mult(a12, x2)) * inv_a11;
+        temp_x2_next = (b2 - mult(a21, temp_x1_next)) * inv_a22;
+        x1 <= temp_x1_next;
+        x2 <= temp_x2_next;
+        iteration <= iteration + 1;
+        if (iteration == 4'd15) begin
+            // Finish the iteration
+            state <= DONE;
+            ready_int <= 1; // Assert ready signal
+        end
+    end
+    DONE: begin
+        // Output the final solution
+        // ready_int is already asserted in the CALC state
+    end
+endcase
+```
+With these modifications, the `ready` signal should be asserted correctly, and the simulation should complete without timing out.

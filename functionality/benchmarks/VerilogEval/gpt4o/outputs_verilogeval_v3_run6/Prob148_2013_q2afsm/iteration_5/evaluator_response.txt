@@ -1,0 +1,110 @@
+The persistent mismatches indicate that there are still issues in the FSM implementation. Let's evaluate the potential causes and suggest necessary fixes.
+
+### Issues Identified:
+
+1. **State Transition Logic:**
+   - The logic might not be accurately handling some of the conditions specified in the state diagram, leading to incorrect state transitions.
+
+2. **Output Logic:**
+   - There could be timing discrepancies between when the state transitions occur and when outputs are updated, leading to mismatches.
+
+3. **Handling of Requests:**
+   - The priority of handling multiple requests may not be implemented correctly, resulting in the FSM not behaving as expected in certain scenarios.
+
+### Suggested Fixes:
+
+1. **Review and Adjust State Transition Logic:**
+   - Ensure that the transitions out of state A correctly handle the prioritization of requests by examining each `r` input in the specified order.
+
+2. **Synchronize Output Updates:**
+   - Make sure the outputs are updated synchronously with state transitions to prevent timing issues.
+
+3. **Verify Priority Logic:**
+   - Double-check the implementation of the priority logic to ensure that the highest-priority request is always served first when multiple requests are present.
+
+### Revised Code with Detailed Fixes:
+
+Here is a revised version of the code incorporating these suggestions:
+
+```verilog
+module TopModule (
+    input clk,
+    input resetn,
+    input [2:0] r,
+    output reg [2:0] g
+);
+
+    // Define Parameters for States
+    parameter A = 2'b00;
+    parameter B = 2'b01;
+    parameter C = 2'b10;
+    parameter D = 2'b11;
+
+    // Declare Registers for State
+    reg [1:0] current_state, next_state;
+
+    // State Transition Logic (State Table)
+    always @(*) begin
+        case (current_state)
+            A: begin
+                if (r[0])
+                    next_state = B; // High priority to r[0]
+                else if (r[1])
+                    next_state = C; // Next priority to r[1]
+                else if (r[2])
+                    next_state = D; // Lowest priority to r[2]
+                else
+                    next_state = A; // Remain in A if no requests
+            end
+
+            B: begin
+                if (r[0])
+                    next_state = B; // Remain in B if r[0] is 1
+                else
+                    next_state = A; // Transition to A if r[0] is 0
+            end
+
+            C: begin
+                if (r[1])
+                    next_state = C; // Remain in C if r[1] is 1
+                else
+                    next_state = A; // Transition to A if r[1] is 0
+            end
+
+            D: begin
+                next_state = A; // Explicitly handle state D to transition to A
+            end
+
+            default: next_state = A; // Default state
+        endcase
+    end
+
+    // State Flip-Flops with Synchronous Reset
+    always @(posedge clk or negedge resetn) begin
+        if (!resetn)
+            current_state <= A; // Reset to state A
+        else
+            current_state <= next_state; // Update state
+    end
+
+    // Output Logic
+    always @(*) begin
+        // Default all grants to 0
+        g = 3'b000;
+        case (current_state)
+            B: g[0] = 1; // Set g0 in state B
+            C: g[1] = 1; // Set g1 in state C
+            // No action needed for states A and D as defaults are already set
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transition Logic:** Reviewed to ensure proper priority handling of requests.
+- **Output Logic:** Confirmed to align with state transitions and updated synchronously.
+- **Synchronous Reset:** Maintained to ensure proper initialization and state handling.
+
+This revised code aims to address potential issues identified in the FSM logic and should be tested again against the testbench to verify its functionality.

@@ -1,0 +1,113 @@
+The error logs indicate that there are still mismatches in both `out_byte` and `done` outputs. This suggests that there might be an issue with how the FSM transitions and outputs are managed, particularly in handling the timing and synchronization of the `done` signal and data byte output. Let's evaluate the potential causes and suggest necessary fixes:
+
+### Possible Issues
+
+1. **State Transition Timing:**
+   - The FSM transitions from `RECEIVE` to `STOP` and back to `IDLE` may not be correctly synchronized, which could affect the timing of the `done` signal and the `out_byte`.
+
+2. **Output Signal Timing:**
+   - The `done` signal may be asserted at the wrong time or for more than one clock cycle if it is not correctly managed.
+
+3. **Data Capture and Handling:**
+   - The logic for capturing and storing data bits in `data_byte` may need to be reviewed to ensure that bits are captured in the correct order.
+
+4. **Synchronization Issues:**
+   - Ensure that all state transitions and output assertions are correctly synchronized with the clock.
+
+### Suggested Fixes
+
+1. **Ensure Proper State Transitions:**
+   - Verify the conditions under which the FSM transitions between states, especially ensuring that the transition from `RECEIVE` to `STOP` and then back to `IDLE` is handled correctly.
+
+2. **Correct Output Signal Assertion:**
+   - Ensure that `done` is only asserted for a single clock cycle immediately after a valid stop bit is detected. Consider introducing a new state or intermediate register to control the timing of `done`.
+
+3. **Enhance Data Handling Logic:**
+   - Review the data shifting and storage logic to ensure that data is captured correctly and that the LSB is received first.
+
+4. **Add Debugging Statements:**
+   - Temporarily add debugging statements to monitor state transitions, `bit_count`, and data shifting to help identify where the process might be going wrong.
+
+Let's make the necessary changes to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input in,
+    input reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+// Define FSM states
+parameter IDLE = 2'b00, START = 2'b01, RECEIVE = 2'b10, STOP = 2'b11;
+
+// Declare necessary registers
+reg [1:0] state;
+reg [2:0] bit_count;
+reg [7:0] data_byte;
+reg done_next;
+
+// Implement the state machine with reset logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset all registers and outputs
+        state <= IDLE;
+        bit_count <= 3'd0;
+        data_byte <= 8'd0;
+        out_byte <= 8'd0;
+        done <= 1'b0;
+        done_next <= 1'b0;
+    end else begin
+        case (state)
+            IDLE: begin
+                done <= 1'b0; // Reset done signal
+                if (in == 1'b0) begin
+                    state <= START; // Transition to START state on start bit detection
+                end
+            end
+
+            START: begin
+                state <= RECEIVE; // Transition to RECEIVE state
+                bit_count <= 3'd0; // Initialize bit_count for receiving data
+            end
+
+            RECEIVE: begin
+                // Shift in data bits and increment bit count
+                data_byte <= {in, data_byte[7:1]};
+                if (bit_count == 3'd7) begin
+                    state <= STOP; // Transition to STOP state after 8 bits
+                end else begin
+                    bit_count <= bit_count + 1'b1;
+                end
+            end
+
+            STOP: begin
+                if (in == 1'b1) begin
+                    done_next <= 1'b1; // Prepare to assert done when stop bit is correct
+                    out_byte <= data_byte; // Update out_byte with received data
+                end
+                // Always transition back to IDLE state
+                state <= IDLE;
+            end
+
+        endcase
+
+        // Update done signal for one clock cycle
+        done <= done_next;
+        if (state == IDLE) begin
+            done_next <= 1'b0;
+        end
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Output Timing Logic:** Introduced `done_next` to control the timing of the `done` signal, ensuring it is asserted only for one clock cycle after the stop bit is validated.
+- **State and Data Handling:** Reviewed transitions and data handling to ensure proper sequencing and synchronization.
+- **Debugging and Monitoring:** Consider adding debugging tools to further monitor the state transitions and data handling during testing.
+
+These changes should help address the mismatches observed and ensure the module functions correctly according to the specification. Further testing with the provided testbench should confirm the effectiveness of these adjustments.

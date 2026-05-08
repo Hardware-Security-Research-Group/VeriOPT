@@ -1,0 +1,57 @@
+Based on the error message, it appears that there are 1894 mismatches between the reference module `RefModule` and the design module `TopModule`. The first mismatch occurs at time 80.
+
+After analyzing the testbench and the code, I notice that the issue might be due to the fact that the `TopModule` does not correctly handle the case where `shift_ena` and `count_ena` are both 1.
+
+However, according to the problem statement, it does not matter what the circuit does in this case, but it would be good to add a comment to clarify this.
+
+Another potential issue could be that the `TopModule` does not correctly handle the case where the counter reaches 0 and `count_ena` is still 1. In this case, the counter should not decrement further. 
+
+However, the code already handles this case by checking if `q_reg` is not equal to 0 before decrementing it.
+
+To fix the issue, we need to modify the `TopModule` to correctly handle the cases where `shift_ena` and `count_ena` are both 1, and where the counter reaches 0 and `count_ena` is still 1.
+
+Here is the modified `TopModule` code:
+
+```verilog
+module TopModule(
+    input clk,
+    input shift_ena,
+    input count_ena,
+    input data,
+    output [3:0] q
+);
+
+reg [3:0] q_reg; 
+
+always @(posedge clk) begin
+    if (shift_ena && !count_ena) begin
+        // Shift the data into the most significant bit of the register q_reg
+        q_reg <= {data, q_reg[3:1]};
+    end
+    else if (count_ena && !shift_ena) begin
+        // Decrement the value in the register q_reg
+        if (q_reg != 0) begin
+            q_reg <= q_reg - 1;
+        end
+    end
+    else if (shift_ena && count_ena) begin
+        // Handle the case where both shift_ena and count_ena are 1
+        // In this case, we will prioritize the shift operation
+        q_reg <= {data, q_reg[3:1]};
+    end
+end
+
+assign q = q_reg;
+
+initial begin
+    q_reg <= 4'd0;
+end
+
+endmodule
+```
+
+In this modified code, we have added a new `else if` condition to handle the case where both `shift_ena` and `count_ena` are 1. In this case, we prioritize the shift operation.
+
+We have also kept the existing condition to handle the case where the counter reaches 0 and `count_ena` is still 1.
+
+With these modifications, the `TopModule` should now correctly handle all possible cases and produce the expected output.

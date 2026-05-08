@@ -1,0 +1,148 @@
+To solve this problem, I will break down the implementation into the following steps:
+
+**Step 1: Define the module and parameters**
+
+* Define the module name as `asyn_fifo` with input and output ports as specified in the problem statement.
+* Define the parameters `WIDTH` and `DEPTH` with default values of 8 and 16, respectively.
+
+**Step 2: Instantiate the dual-port RAM module**
+
+* Instantiate a dual-port RAM module named `dual_port_RAM` with configurable depth and width.
+* Define the ports of the RAM module, including `wclk`, `wenc`, `waddr`, `wdata`, `rclk`, `renc`, `raddr`, and `rdata`.
+
+**Step 3: Define the write and read pointers**
+
+* Define binary registers `waddr_bin` and `raddr_bin` to represent the write and read pointers, respectively.
+* Increment the write and read pointers based on the write and read increment signals (`winc` and `rinc`), respectively.
+* Reset the write and read pointers to 0 on write and read reset (`~wrstn` and `~rrstn`), respectively.
+
+**Step 4: Convert the write and read pointers to Gray code**
+
+* Use XOR operations with right-shifted values to convert the write and read pointers to Gray code.
+* Store the converted write and read pointers in registers `wptr` and `rptr`, respectively.
+
+**Step 5: Define the pointer buffers**
+
+* Define buffer registers `wptr_buff` and `rptr_buff` to hold the previous values of the write and read pointers.
+* Update the buffer registers on the positive edge of the respective clocks and reset to 0 on the respective resets (`~wrstn` and `~rrstn`), respectively.
+
+**Step 6: Determine the full and empty conditions**
+
+* Compare the current write and read pointers (`wptr` and `rptr_syn`) to determine if the FIFO is full or empty.
+* Set the `wfull` output to 1 when the write pointer is equal to the bitwise negation of the most significant bit of the read pointer concatenated with the remaining bits of the read pointer.
+* Set the `rempty` output to 1 when the read pointer is equal to the write pointer.
+
+**Step 7: Connect the input and output signals to the dual-port RAM module**
+
+* Connect the input and output signals to the dual-port RAM module based on the control signals and pointer values.
+* Control the write and read enable signals of the RAM module using the `wen` and `ren` signals, respectively.
+* Connect the `wdata` input to the write data input of the RAM module.
+* Connect the `rdata` output to the read data output of the RAM module.
+
+Here is the complete code:
+```verilog
+module asyn_fifo #(
+    parameter WIDTH = 8,
+    parameter DEPTH = 16
+)(
+    input wclk,
+    input rclk,
+    input wrstn,
+    input rrstn,
+    input winc,
+    input rinc,
+    input [WIDTH-1:0] wdata,
+    output wire wfull,
+    output wire rempty,
+    output wire [WIDTH-1:0] rdata
+);
+
+// Dual-port RAM module
+module dual_port_RAM #(
+    parameter DEPTH = 16,
+    parameter WIDTH = 8
+)(
+    input wclk,
+    input wenc,
+    input [$clog2(DEPTH)-1:0] waddr,
+    input [WIDTH-1:0] wdata,
+    input rclk,
+    input renc,
+    input [$clog2(DEPTH)-1:0] raddr,
+    output reg [WIDTH-1:0] rdata
+);
+    reg [WIDTH-1:0] RAM_MEM [0:DEPTH-1];
+    always @(posedge wclk) begin
+        if (wenc) RAM_MEM[waddr] <= wdata;
+    end
+    always @(posedge rclk) begin
+        if (renc) rdata <= RAM_MEM[raddr];
+    end
+endmodule
+
+// Write and read pointers
+reg [ADDR_WIDTH:0] waddr_bin;
+reg [ADDR_WIDTH:0] raddr_bin;
+always @(posedge wclk or negedge wrstn) begin
+    if (!wrstn) waddr_bin <= 'd0;
+    else if (!wfull && winc) waddr_bin <= waddr_bin + 1'd1;
+end
+always @(posedge rclk or negedge rrstn) begin
+    if (!rrstn) raddr_bin <= 'd0;
+    else if (!rempty && rinc) raddr_bin <= raddr_bin + 1'd1;
+end
+
+// Gray code conversion
+wire [ADDR_WIDTH:0] waddr_gray;
+wire [ADDR_WIDTH:0] raddr_gray;
+reg [ADDR_WIDTH:0] wptr;
+reg [ADDR_WIDTH:0] rptr;
+assign waddr_gray = waddr_bin ^ (waddr_bin >> 1);
+assign raddr_gray = raddr_bin ^ (raddr_bin >> 1);
+always @(posedge wclk or negedge wrstn) begin
+    if (!wrstn) wptr <= 'd0;
+    else wptr <= waddr_gray;
+end
+always @(posedge rclk or negedge rrstn) begin
+    if (!rrstn) rptr <= 'd0;
+    else rptr <= raddr_gray;
+end
+
+// Pointer buffers
+reg [ADDR_WIDTH:0] wptr_buff;
+reg [ADDR_WIDTH:0] rptr_buff;
+always @(posedge wclk or negedge wrstn) begin
+    if (!wrstn) rptr_buff <= 'd0;
+    else rptr_buff <= rptr;
+end
+always @(posedge rclk or negedge rrstn) begin
+    if (!rrstn) wptr_buff <= 'd0;
+    else wptr_buff <= wptr;
+end
+
+// Full and empty conditions
+assign wfull = (wptr == {~rptr[ADDR_WIDTH], rptr[ADDR_WIDTH-1:0]});
+assign rempty = (rptr == wptr);
+
+// Input and output connections
+wire wen;
+wire ren;
+assign wen = winc & !wfull;
+assign ren = rinc & !rempty;
+assign waddr = waddr_bin[ADDR_WIDTH-1:0];
+assign raddr = raddr_bin[ADDR_WIDTH-1:0];
+
+dual_port_RAM #(.DEPTH(DEPTH), .WIDTH(WIDTH)) dual_port_RAM_inst (
+    .wclk(wclk),
+    .wenc(wen),
+    .waddr(waddr),
+    .wdata(wdata),
+    .rclk(rclk),
+    .renc(ren),
+    .raddr(raddr),
+    .rdata(rdata)
+);
+
+endmodule
+```
+Note that I've used the `ADDR_WIDTH` parameter to define the width of the address bus, which is calculated as `$clog2(DEPTH)`. I've also used the `WIDTH` parameter to define the width of the data bus.

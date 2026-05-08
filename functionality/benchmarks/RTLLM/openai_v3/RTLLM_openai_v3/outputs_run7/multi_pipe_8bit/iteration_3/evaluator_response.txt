@@ -1,0 +1,73 @@
+Given the persistent error in the testbench results, we should consider a few key factors that might be contributing to the 100% failure rate. It's likely that the issue is not solely in the logic of the design but rather in the synchronization and timing aspects of the pipelining process. Here's a detailed plan to address the potential issues:
+
+### Potential Issues and Fixes:
+
+1. **Pipeline Synchronization:**
+   - **Issue:** The pipeline stages for both data and control signals might not be properly synchronized, causing the output to be misaligned with the expected results.
+   - **Fix:** Review the enable signal pipeline and ensure that the enable signal correctly propagates through all stages and aligns with the data output.
+
+2. **Testbench Pipeline Latency Handling:**
+   - **Issue:** The testbench might not be waiting for the correct number of cycles before checking the output, given the pipelined nature of the multiplier.
+   - **Fix:** Adjust the testbench to wait for the appropriate pipeline latency before checking the output. Since the design is a 3-stage pipeline, ensure that the testbench checks the output after 3 additional clock cycles from when `mul_en_in` is asserted.
+
+3. **Data Path Validation:**
+   - **Issue:** There may be an error in the manner the partial products and sums are calculated or accumulated.
+   - **Fix:** Double-check the partial product generation and accumulation logic to ensure correctness. Confirm that each stage is correctly forwarding its results to the next stage.
+
+4. **Enable Signal Handling:**
+   - **Issue:** The enable signal might not be correctly synchronizing with the data path, leading to premature or delayed output enablement.
+   - **Fix:** Ensure that the enable signal is maintained throughout the pipeline stages and is correctly used to gate the output assignment.
+
+### Suggested Fixes:
+
+- **Verify and Adjust the Pipeline Stages:**
+  - Ensure that each stage appropriately forwards its data and enables to the next stage.
+  - Correct any logic errors found in the partial product and sum accumulation processes.
+
+- **Synchronize the Testbench:**
+  - Modify the testbench to account for the 3-stage pipeline latency. This can be achieved by ensuring the testbench waits for the correct number of cycles after asserting `mul_en_in` before checking `mul_out`.
+
+Here's how you might adjust the testbench:
+
+```verilog
+// Modify to account for a 3-stage pipeline
+initial begin
+    // Other initializations
+    // ...
+    mul_a = 'd35;
+    mul_b = 'd20;
+    mul_en_in = 'd1;
+    repeat (100) begin
+        mul_en_in = 0;
+        #(`clk_period*20);
+        rst_n = 1;
+        #(`clk_period*10);
+        mul_a = $random;
+        mul_b = $random;
+        mul_en_in = 'd1;
+        #(`clk_period);
+        expected_product = mul_a * mul_b;
+        
+        // Wait for the pipeline latency
+        #(`clk_period*3);
+
+        while (mul_en_out == 0) begin
+            @(posedge clk);
+        end
+
+        error = (mul_out != expected_product) ? error+1 : error;
+    end
+
+    // Final status
+    if (error == 0) begin
+        $display("===========Your Design Passed===========");
+    end else begin
+        $display("===========Test completed with %d /100 failures===========", error);
+    end
+
+    $finish; 
+end
+```
+
+### Implementation:
+Once you have adjusted the testbench and verified the logic, re-test the design to ensure functionality aligns with expectations. This should address the synchronization and timing issues observed in the test results.

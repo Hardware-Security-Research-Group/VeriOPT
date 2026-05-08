@@ -1,0 +1,191 @@
+The error message indicates that the testbench is trying to access a variable `coeffs` inside the `fp_highpass_fir` module, but this variable does not exist.
+
+The issue is that the `fp_highpass_fir` module does not have a port or a variable named `coeffs`. Instead, it has a parameter `TAP_CNT` and an input `data_in`. The coefficients should be stored in a separate array or register inside the `fp_highpass_fir` module.
+
+To fix this error, you need to modify the `fp_highpass_fir` module to include a separate array or register to store the coefficients. Here's an updated version of the `fp_highpass_fir` module:
+
+```verilog
+module fp_highpass_fir #(
+    parameter TAP_CNT    = 31,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input   [31:0]          data_in,         // IEEE-754 float, hex
+    output                  valid_out,
+    output  [31:0]          data_out         // IEEE-754 float, hex
+);
+
+// Step 1: Define the Module and Parameters
+reg [31:0] coeffs [TAP_CNT-1:0]; // Declare an array to store the coefficients
+
+// ... rest of the module remains the same ...
+```
+
+Then, in the testbench, you need to modify the code that loads the coefficients into the `fp_highpass_fir` module. Instead of trying to access the `coeffs` array directly, you should use a separate input or interface to load the coefficients. Here's an updated version of the testbench:
+
+```verilog
+// Instantiate DUT
+fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .valid_out (valid_out),
+    .data_out  (data_out)
+);
+
+// ... rest of the testbench remains the same ...
+
+// Load taps into DUT
+initial begin
+    // Initialize taps
+    coeffs[ 0] = 32'ha1381601;
+    coeffs[ 1] = 32'hba9dbdb2;
+    coeffs[ 2] = 32'hbb36c8a9;
+    coeffs[ 3] = 32'hbb8ac191;
+    coeffs[ 4] = 32'hbb816a82;
+    coeffs[ 5] = 32'h22325551;
+    coeffs[ 6] = 32'h3c07824b;
+    coeffs[ 7] = 32'h3c987e0d;
+    coeffs[ 8] = 32'h3cd058cf;
+    coeffs[ 9] = 32'h3cae415b;
+    coeffs[10] = 32'ha2dd7a7a;
+    coeffs[11] = 32'hbd226db2;
+    coeffs[12] = 32'hbdbc821d;
+    coeffs[13] = 32'hbe14d580;
+    coeffs[14] = 32'hbe3da98f;
+    coeffs[15] = 32'h3f4ccccd;
+    coeffs[16] = 32'hbe3da98f;
+    coeffs[17] = 32'hbe14d580;
+    coeffs[18] = 32'hbdbc821d;
+    coeffs[19] = 32'hbd226db2;
+    coeffs[20] = 32'ha2dd7a7a;
+    coeffs[21] = 32'h3cae415b;
+    coeffs[22] = 32'h3cd058cf;
+    coeffs[23] = 32'h3c987e0d;
+    coeffs[24] = 32'h3c07824b;
+    coeffs[25] = 32'h22325551;
+    coeffs[26] = 32'hbb816a82;
+    coeffs[27] = 32'hbb8ac191;
+    coeffs[28] = 32'hbb36c8a9;
+    coeffs[ 29] = 32'hba9dbdb2;
+    coeffs[ 30] = 32'ha1381601;
+
+    // Initialize the DUT with the coefficients
+    // Since we can't directly access the coeffs array in the DUT,
+    // we need to add an initialization interface to the DUT.
+    // For simplicity, let's assume we have an initialization input
+    // that allows us to load the coefficients one by one.
+    // We'll add this interface to the DUT later.
+end
+```
+
+To load the coefficients into the `fp_highpass_fir` module, you can add an initialization input to the module. Here's an updated version of the `fp_highpass_fir` module with an initialization input:
+
+```verilog
+module fp_highpass_fir #(
+    parameter TAP_CNT    = 31,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input   [31:0]          data_in,         // IEEE-754 float, hex
+    input                   init,             // Initialization input
+    input   [31:0]          coeff_in,        // Coefficient input
+    input   [5:0]            coeff_addr,      // Coefficient address
+    output                  valid_out,
+    output  [31:0]          data_out         // IEEE-754 float, hex
+);
+
+// Step 1: Define the Module and Parameters
+reg [31:0] coeffs [TAP_CNT-1:0]; // Declare an array to store the coefficients
+
+// ... rest of the module remains the same ...
+
+// Load coefficients during initialization
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Initialize coefficients to zero
+        for (int i = 0; i < TAP_CNT; i++) begin
+            coeffs[i] <= 32'd0;
+        end
+    end else if (init) begin
+        // Load coefficient at specified address
+        coeffs[coeff_addr] <= coeff_in;
+    end
+end
+
+// ... rest of the module remains the same ...
+```
+
+With these changes, you can load the coefficients into the `fp_highpass_fir` module using the `init` input, `coeff_in`, and `coeff_addr` inputs. Here's an updated version of the testbench:
+
+```verilog
+// Instantiate DUT
+fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .init      (init),
+    .coeff_in  (coeff_in),
+    .coeff_addr(coeff_addr),
+    .valid_out (valid_out),
+    .data_out  (data_out)
+);
+
+// ... rest of the testbench remains the same ...
+
+// Load taps into DUT
+initial begin
+    // Initialize taps
+    coeffs[ 0] = 32'ha1381601;
+    coeffs[ 1] = 32'hba9dbdb2;
+    coeffs[ 2] = 32'hbb36c8a9;
+    coeffs[ 3] = 32'hbb8ac191;
+    coeffs[ 4] = 32'hbb816a82;
+    coeffs[ 5] = 32'h22325551;
+    coeffs[ 6] = 32'h3c07824b;
+    coeffs[ 7] = 32'h3c987e0d;
+    coeffs[ 8] = 32'h3cd058cf;
+    coeffs[ 9] = 32'h3cae415b;
+    coeffs[10] = 32'ha2dd7a7a;
+    coeffs[11] = 32'hbd226db2;
+    coeffs[12] = 32'hbdbc821d;
+    coeffs[13] = 32'hbe14d580;
+    coeffs[14] = 32'hbe3da98f;
+    coeffs[15] = 32'h3f4ccccd;
+    coeffs[16] = 32'hbe3da98f;
+    coeffs[17] = 32'hbe14d580;
+    coeffs[18] = 32'hbdbc821d;
+    coeffs[19] = 32'hbd226db2;
+    coeffs[20] = 32'ha2dd7a7a;
+    coeffs[21] = 32'h3cae415b;
+    coeffs[22] = 32'h3cd058cf;
+    coeffs[23] = 32'h3c987e0d;
+    coeffs[24] = 32'h3c07824b;
+    coeffs[25] = 32'h22325551;
+    coeffs[26] = 32'hbb816a82;
+    coeffs[27] = 32'hbb8ac191;
+    coeffs[28] = 32'hbb36c8a9;
+    coeffs[ 29] = 32'hba9dbdb2;
+    coeffs[ 30] = 32'ha1381601;
+
+    // Load coefficients into DUT
+    for (int i = 0; i < TAP_CNT; i++) begin
+        @(posedge clk);
+        init      = 1;
+        coeff_in  = coeffs[i];
+        coeff_addr = i;
+    end
+    @(posedge clk);
+    init = 0;
+end
+```

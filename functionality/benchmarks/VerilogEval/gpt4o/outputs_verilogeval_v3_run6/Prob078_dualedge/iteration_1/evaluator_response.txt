@@ -1,0 +1,58 @@
+The output indicates that there are mismatches between the output of the `TopModule` and the reference module `RefModule`. Specifically, there are 93 mismatches out of 224 samples, suggesting that the dual-edge flip-flop behavior is not fully meeting the expectations. Let's evaluate the potential issues and suggest fixes:
+
+### Issues and Suggestions
+
+1. **Multiplexer Logic Error**:
+   - The current implementation uses `assign q = clk ? q_neg : q_pos;`, which is incorrect. This logic selects `q_neg` when the clock is high and `q_pos` when the clock is low, which doesn't correctly represent the dual-edge behavior.
+
+2. **Correct Multiplexer Logic**:
+   - The correct approach is to update the output `q` using a more complex logic that integrates both `q_pos` and `q_neg` updates within the same clock cycle. This can be achieved by updating `q` based on whether the clock edge is positive or negative.
+
+### Suggested Fix
+
+To address these issues, we need to change the way we update the output `q`. Instead of using a simple combinational assignment, we should use sequential logic to update `q` at both edges of the clock.
+
+Here's how you can modify the code:
+
+1. **Use a Sequential Block for `q` Update**:
+   - Replace the `assign` statement with an `always` block that updates `q` at both edges of the clock.
+
+Below is the updated Verilog code with the suggested fix.
+
+```verilog
+module TopModule (
+    input clk,   // Clock input
+    input d,     // Data input
+    output reg q // Data output
+);
+
+// Internal registers for storing the state on positive and negative edges
+reg q_pos; // Register to store value on positive edge
+reg q_neg; // Register to store value on negative edge
+
+// Positive Edge Capture
+// Capture the value of 'd' on the positive edge of 'clk'
+always @(posedge clk) begin
+    q_pos <= d;
+end
+
+// Negative Edge Capture
+// Capture the value of 'd' on the negative edge of 'clk'
+always @(negedge clk) begin
+    q_neg <= d;
+end
+
+// Update output 'q' at both edges of the clock
+// This block updates 'q' to reflect the most recent change in 'd'
+always @(posedge clk or negedge clk) begin
+    q <= clk ? q_pos : q_neg; // Select q_pos or q_neg based on the previous edge
+end
+
+endmodule
+```
+
+### Explanation
+
+- The `always` block updating `q` ensures that `q` reflects the latest value of `d` at each clock edge, effectively simulating a dual-edge triggered behavior by using two single-edge triggered flip-flops.
+
+This fix should align the behavior of `TopModule` with the reference module and reduce or eliminate mismatches.

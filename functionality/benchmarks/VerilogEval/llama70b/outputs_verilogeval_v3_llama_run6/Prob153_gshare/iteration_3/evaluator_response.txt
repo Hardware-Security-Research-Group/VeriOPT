@@ -1,0 +1,47 @@
+Based on the simulation output, it appears that there are still issues with the reset logic and the prediction logic.
+
+The error message "Hint: Your reset doesn't seem to be working." suggests that the reset logic is not functioning correctly. This could be due to the fact that the `areset` signal is not being used correctly to reset the `ghr` and `pht` registers.
+
+The mismatches in the `predict_taken` and `predict_history` signals suggest that the prediction logic is not functioning correctly. This could be due to the fact that the `pht_access` register is not being used correctly to synchronize access to the PHT.
+
+To fix these issues, the following changes can be made:
+
+1. **Fix the reset logic**: The `areset` signal should be used to reset the `ghr` and `pht` registers. This can be done by adding a reset condition to the `always` block that updates the `ghr` and `pht` registers.
+2. **Fix the prediction logic**: The `pht_access` register should be used to synchronize access to the PHT. This can be done by adding a check for the `pht_access` register in the `always` block that updates the `predict_taken` and `predict_history` signals.
+3. **Add a reset condition for the `pht_access` register**: The `pht_access` register should be reset to 0 when the `areset` signal is high. This can be done by adding a reset condition to the `always` block that updates the `pht_access` register.
+
+Here is an example of how the fixes can be implemented:
+```verilog
+// Fix the reset logic
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        ghr <= 7'b0;
+        for (int i = 0; i < 128; i++) begin
+            pht[i] <= 2'b00;
+        end
+        predict_taken_int <= 1'b0;
+        pht_access <= 1'b0;
+    end else begin
+        // ...
+    end
+end
+
+// Fix the prediction logic
+always @(posedge clk) begin
+    if (pht_access) begin
+        // Update predict_taken and predict_history signals
+        if (pht[index] == 2'b11 || pht[index] == 2'b10) begin
+            predict_taken_int <= 1'b1;
+        end else begin
+            predict_taken_int <= 1'b0;
+        end
+        ghr <= {ghr[5:0], predict_taken_int};
+    end
+end
+
+// Add a reset condition for the pht_access register
+always @(negedge areset) begin
+    pht_access <= 1'b0;
+end
+```
+These fixes should resolve the issues with the reset logic and the prediction logic. However, further testing and verification may be necessary to ensure that the design is functioning correctly.

@@ -1,0 +1,110 @@
+The error message indicates that the testbench is trying to connect a signal `y` to the `TopModule`, but the module does not have a port named `y`. This suggests a mismatch between the testbench expectations and the module interface.
+
+### Issues and Analysis:
+1. **Port Mismatch:**
+   - The `TopModule` is expected to have a `y` port by the testbench, which is not present in the current module definition. This discrepancy is causing the error during elaboration.
+
+2. **FSM Functionality:**
+   - The FSM should be implemented using internal state management, and the `y` input should not directly determine the state transitions as previously used.
+
+### Suggested Fixes:
+1. **Update the Module Interface:**
+   - If the testbench requires a `y` input, ensure that the module interface matches the testbench requirements.
+   - Since the `y` input is not used in the state transition logic, it can be ignored internally, but must be present at the interface level to satisfy the testbench.
+
+2. **Clarify Testbench and Module Requirements:**
+   - Ensure alignment between the expected module interface in the testbench and the actual implementation. 
+   - If `y` is not needed for internal logic, you can still include it in the module interface as an unused input.
+
+### Corrected Verilog Code:
+Here is the updated code with a `y` input port added to match the testbench:
+
+```verilog
+module TopModule (
+    input [2:0] y,  // 3-bit input (unused internally, but required for testbench compatibility)
+    input w,        // 1-bit input
+    input clk,      // Clock input for state transitions
+    input rst_n,    // Active low reset
+    output Y1       // 1-bit output
+);
+
+    // State encoding using parameters
+    parameter STATE_A = 3'b000;
+    parameter STATE_B = 3'b001;
+    parameter STATE_C = 3'b010;
+    parameter STATE_D = 3'b011;
+    parameter STATE_E = 3'b100;
+    parameter STATE_F = 3'b101;
+
+    // Register to hold the current state
+    reg [2:0] current_state;
+    // Register to hold the next state
+    reg [2:0] next_state;
+
+    // State Transition Logic
+    always @(*) begin
+        case (current_state)
+            // State A transitions
+            STATE_A: begin
+                if (w == 0)
+                    next_state = STATE_B; // A (0) --0--> B
+                else
+                    next_state = STATE_A; // A (0) --1--> A
+            end
+            // State B transitions
+            STATE_B: begin
+                if (w == 0)
+                    next_state = STATE_C; // B (0) --0--> C
+                else
+                    next_state = STATE_D; // B (0) --1--> D
+            end
+            // State C transitions
+            STATE_C: begin
+                if (w == 0)
+                    next_state = STATE_E; // C (0) --0--> E
+                else
+                    next_state = STATE_D; // C (0) --1--> D
+            end
+            // State D transitions
+            STATE_D: begin
+                if (w == 0)
+                    next_state = STATE_F; // D (0) --0--> F
+                else
+                    next_state = STATE_A; // D (0) --1--> A
+            end
+            // State E transitions
+            STATE_E: begin
+                if (w == 0)
+                    next_state = STATE_E; // E (1) --0--> E
+                else
+                    next_state = STATE_D; // E (1) --1--> D
+            end
+            // State F transitions
+            STATE_F: begin
+                if (w == 0)
+                    next_state = STATE_C; // F (1) --0--> C
+                else
+                    next_state = STATE_D; // F (1) --1--> D
+            end
+            // Default case for safety
+            default: next_state = STATE_A;
+        endcase
+    end
+
+    // State Update Logic with Clock and Reset
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+            current_state <= STATE_A; // Reset to STATE_A
+        else
+            current_state <= next_state; // Update current state to next state
+    end
+
+    // Output Logic
+    assign Y1 = current_state[1]; // Output Y1 is the second bit of the current state
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Added `y` Input Port**: The `y` input port has been added to the module interface to match the testbench requirements, even though it is not used internally.
+- **Internal Logic Unchanged**: The FSM logic and operation remain unchanged, using internal state management.

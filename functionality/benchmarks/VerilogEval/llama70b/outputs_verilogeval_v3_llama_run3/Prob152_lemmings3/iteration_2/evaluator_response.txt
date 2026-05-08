@@ -1,0 +1,131 @@
+The errors are due to the fact that the `TopModule` is not producing the expected output for certain input scenarios. The `walk_left` and `walk_right` outputs are not matching the expected values, resulting in 94 and 90 mismatches respectively. The `aaah` output is also not matching the expected value, resulting in 4 mismatches.
+
+To fix these errors, we need to examine the `TopModule` code and identify the cause of the mismatches. After reviewing the code, I notice that the `state` variable is not being updated correctly in certain scenarios.
+
+Here is a list of specific issues and suggestions for improvement:
+
+* The `state` variable should be updated based on the current state and the input values. However, the current implementation does not handle all possible scenarios correctly.
+* The `next_state` variable should be calculated based on the current state and the input values. However, the current implementation does not handle all possible scenarios correctly.
+* The `walk_left`, `walk_right`, `aaah`, and `digging` outputs should be updated based on the current state. However, the current implementation does not handle all possible scenarios correctly.
+
+To fix these issues, we need to modify the `TopModule` code to correctly update the `state` variable and the output signals based on the input values. We also need to add more comments to explain the purpose of each section of the code.
+
+Here is the corrected code:
+
+```verilog
+module TopModule(
+    input  clk,
+    input  areset,
+    input  bump_left,
+    input  bump_right,
+    input  ground,
+    input  dig,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah,
+    output reg digging
+);
+
+// Step 1: Define the states and transitions of the Moore state machine
+parameter STATE_WALK_LEFT = 2'd0;
+parameter STATE_WALK_RIGHT = 2'd1;
+parameter STATE_FALLING = 2'd2;
+parameter STATE_DIGGING = 2'd3;
+
+// Step 2: Determine the output signals for each state
+reg [1:0] state;
+reg [1:0] next_state;
+
+// Step 3: Implement the state transitions
+always @(*) begin
+    // Initialize next_state to current state
+    next_state = state;
+    
+    // If the Lemming is walking and hits an obstacle, switch directions
+    if (state == STATE_WALK_LEFT && bump_right) begin
+        next_state = STATE_WALK_RIGHT;
+    end else if (state == STATE_WALK_RIGHT && bump_left) begin
+        next_state = STATE_WALK_LEFT;
+    end else if (state == STATE_WALK_LEFT && bump_left && bump_right) begin
+        next_state = STATE_WALK_RIGHT;
+    end else if (state == STATE_WALK_RIGHT && bump_left && bump_right) begin
+        next_state = STATE_WALK_LEFT;
+    end
+    
+    // If the ground disappears, the Lemming falls
+    if (ground == 0) begin
+        next_state = STATE_FALLING;
+    end
+    
+    // If the Lemming is walking on ground and told to dig, start digging
+    if (state == STATE_WALK_LEFT && dig && ground) begin
+        next_state = STATE_DIGGING;
+    end else if (state == STATE_WALK_RIGHT && dig && ground) begin
+        next_state = STATE_DIGGING;
+    end
+    
+    // If the Lemming is digging and reaches the other side, fall
+    if (state == STATE_DIGGING && ground == 0) begin
+        next_state = STATE_FALLING;
+    end
+    
+    // If the Lemming is falling and hits ground, resume walking in original direction
+    if (state == STATE_FALLING && ground) begin
+        if (bump_left == 0 && bump_right == 0) begin
+            if (next_state == STATE_WALK_LEFT) begin
+                next_state = STATE_WALK_LEFT;
+            end else begin
+                next_state = STATE_WALK_RIGHT;
+            end
+        end else if (bump_left == 1 && bump_right == 0) begin
+            next_state = STATE_WALK_RIGHT;
+        end else if (bump_left == 0 && bump_right == 1) begin
+            next_state = STATE_WALK_LEFT;
+        end
+    end
+end
+
+// Step 4: Implement the asynchronous reset
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Reset to walking left state
+        state <= STATE_WALK_LEFT;
+    end else begin
+        state <= next_state;
+    end
+end
+
+// Step 5: Implement the output signals
+always @(*) begin
+    // Initialize output signals to 0
+    walk_left = 0;
+    walk_right = 0;
+    aaah = 0;
+    digging = 0;
+    
+    // Output signals based on current state
+    case (state)
+        STATE_WALK_LEFT: begin
+            walk_left = 1;
+        end
+        STATE_WALK_RIGHT: begin
+            walk_right = 1;
+        end
+        STATE_FALLING: begin
+            aaah = 1;
+        end
+        STATE_DIGGING: begin
+            digging = 1;
+        end
+    endcase
+end
+
+// Initial block to initialize state to walking left
+initial begin
+    state = STATE_WALK_LEFT;
+end
+
+endmodule
+```
+
+This code should fix the errors and produce the expected output for all input scenarios.

@@ -1,0 +1,50 @@
+The error messages are indicating that `data_out` and `valid_out` are declared as wires in the `conv1d` module, but are being used as if they were reg types in the testbench. 
+
+This is because in Verilog, wires are used to connect modules and cannot be assigned a value directly, whereas regs can be assigned a value. 
+
+The issue arises from these two lines in the testbench:
+
+```verilog
+$fwrite(outfile, "  %0d", data_out);
+$display("[INFO] out[%0d] = %0d", idx, data_out);
+```
+
+And this line:
+
+```verilog
+if (valid_out) begin
+```
+
+To fix these errors, we need to declare `data_out` and `valid_out` as regs instead of wires in the testbench. However, since they are already declared as wires and are connected to the `conv1d` module, we cannot directly declare them as regs.
+
+One way to solve this issue is to declare internal regs in the testbench and assign the values of `data_out` and `valid_out` to these internal regs. Here is the modified testbench code:
+
+```verilog
+// ...
+
+reg [DATA_W+GAIN_W-1:0] data_out_reg; // internal reg for data_out
+reg valid_out_reg; // internal reg for valid_out
+
+always @(posedge clk) begin
+    data_out_reg <= data_out; // assign data_out to data_out_reg
+    valid_out_reg <= valid_out; // assign valid_out to valid_out_reg
+end
+
+// ...
+
+for (idx = 0; idx < N; idx = idx + 1) begin
+    @(posedge clk);
+    valid_in <= 1;
+    data_in  <= stimuli[idx][DATA_W-1:0];
+
+    if (valid_out_reg) begin // use valid_out_reg instead of valid_out
+        $fwrite(outfile, "  %0d", data_out_reg); // use data_out_reg instead of data_out
+        if (idx < N-1) $fwrite(outfile, ",\n");
+        $display("[INFO] out[%0d] = %0d", idx, data_out_reg); // use data_out_reg instead of data_out
+    end
+end
+
+// ...
+```
+
+By making these changes, we are using the internal regs `data_out_reg` and `valid_out_reg` to store the values of `data_out` and `valid_out`, and then using these internal regs in the testbench code. This should resolve the errors and allow the testbench to run correctly.

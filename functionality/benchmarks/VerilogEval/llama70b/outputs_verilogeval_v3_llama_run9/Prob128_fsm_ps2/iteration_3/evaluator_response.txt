@@ -1,0 +1,95 @@
+Based on the simulation output, it appears that the TopModule is still producing incorrect outputs compared to the RefModule. The mismatches occur at time 210 and there are a total of 139 mismatches out of 400 samples.
+
+To evaluate the errors, I will review the code and the testbench. Upon reviewing the code, I notice that the reset logic is correct, but the done signal is still not being reset correctly.
+
+One possible issue is that the done signal is being set to 1 in the byte3 state, but it's not being reset to 0 immediately after. This could cause the done signal to remain high for multiple clock cycles, which could lead to mismatches.
+
+To fix the errors, I suggest the following changes:
+
+* In the always block that sets the done signal, add a condition to reset the done signal to 0 when the state is not byte3.
+* Remove the extra register `done_reg` and directly assign the done signal to the output `done`.
+
+Here's the modified code:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+// Define the states of the FSM
+parameter idle = 2'b00;
+parameter byte1 = 2'b01;
+parameter byte2 = 2'b10;
+parameter byte3 = 2'b11;
+
+// Declare registers to keep track of the current state and the received bytes
+reg [1:0] state; // current state of the FSM
+reg [1:0] byte_count; // count the number of bytes received in a message
+
+// Implement the FSM logic
+always @(posedge clk or posedge reset) begin
+    // step4: Implement the reset logic
+    // Fix: Correctly handle the active high reset signal
+    if (reset) begin
+        // Reset state to idle
+        state <= idle;
+        // Reset byte count to 0
+        byte_count <= 2'b00;
+        // Reset done to 0
+        done <= 1'b0;
+    end else begin
+        // Implement the FSM logic
+        case (state)
+            idle: begin
+                // Check if the input byte has in[3]=1
+                if (in[3] == 1'b1) begin
+                    // Transition to byte1 state
+                    state <= byte1;
+                    // Increment byte count
+                    byte_count <= 2'b01;
+                end else begin
+                    // Stay in idle state
+                    state <= idle;
+                    // Reset byte count to 0
+                    byte_count <= 2'b00;
+                end
+            end
+            byte1: begin
+                // Transition to byte2 state
+                state <= byte2;
+                // Increment byte count
+                byte_count <= 2'b10;
+            end
+            byte2: begin
+                // Transition to byte3 state
+                state <= byte3;
+                // Increment byte count
+                byte_count <= 2'b11;
+            end
+            byte3: begin
+                // Set done to 1
+                done <= 1'b1;
+                // Transition back to idle state
+                state <= idle;
+                // Reset byte count to 0
+                byte_count <= 2'b00;
+            end
+        endcase
+    end
+end
+
+// Fix: Reset done to 0 when state is not byte3
+always @(posedge clk) begin
+    if (state != byte3) begin
+        // Reset done to 0
+        done <= 1'b0;
+    end
+end
+
+endmodule
+```
+
+With these changes, the TopModule should produce the correct outputs and the mismatches should be resolved.

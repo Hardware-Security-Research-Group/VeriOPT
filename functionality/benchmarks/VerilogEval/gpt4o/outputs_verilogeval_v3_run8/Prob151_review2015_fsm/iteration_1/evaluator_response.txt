@@ -1,0 +1,158 @@
+The error logs from the testbench indicate that there are mismatches in the outputs `shift_ena`, `counting`, and `done`. These mismatches suggest that the FSM is not behaving as expected according to the problem statement and the sample timing diagram. Let's evaluate the potential causes and suggest necessary fixes.
+
+### Potential Issues and Fixes
+
+1. **`shift_ena` Mismatch:**
+   - **Issue:** The `shift_ena` signal might not be asserted correctly for exactly 4 cycles when the pattern 1101 is detected.
+   - **Fix:** Ensure that the `shift_counter` is properly initialized and reset after 4 cycles. Reset the counter in the `SHIFT` state and increment it with each clock cycle. Transition out of the `SHIFT` state when the counter reaches 4.
+
+2. **`counting` Mismatch:**
+   - **Issue:** The `counting` signal might not be asserted correctly when the FSM should wait for `done_counting`.
+   - **Fix:** Ensure that `counting` is asserted correctly during the `COUNT` state, and make sure the state transition to `DONE` only happens when `done_counting` is high.
+
+3. **`done` Mismatch:**
+   - **Issue:** The `done` signal might not be asserted correctly when the timer has finished.
+   - **Fix:** Ensure that `done` is only asserted during the `DONE` state and that the FSM transitions back to `IDLE` only after `ack` is received.
+
+### Suggested Code Fixes
+Here are the specific changes to make in the code:
+
+- **Initialize and Reset the `shift_counter`:**
+  - Set `shift_counter` to 0 when entering the `SHIFT` state.
+  - Increment `shift_counter` with each clock cycle only when in the `SHIFT` state.
+  - Transition out of the `SHIFT` state to `COUNT` after 4 cycles.
+
+- **Ensure Correct State Transitions:**
+  - In the `SHIFT` state, include a condition to check if `shift_counter` has reached 4 before transitioning to the `COUNT` state.
+  - In the `COUNT` state, wait for `done_counting` to be high before transitioning to `DONE`.
+  - In the `DONE` state, wait for `ack` before transitioning back to `IDLE`.
+
+- **Correct Output Assignments:**
+  - Ensure `shift_ena` is only high during the `SHIFT` state.
+  - Ensure `counting` is only high during the `COUNT` state.
+  - Ensure `done` is only high during the `DONE` state.
+
+### Revised Code
+Here's a revised version of the FSM with the suggested fixes:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input data,
+    input done_counting,
+    input ack,
+    output reg shift_ena,
+    output reg counting,
+    output reg done
+);
+
+// Define state encoding
+localparam IDLE = 3'b000,
+           DETECT_1 = 3'b001,
+           DETECT_11 = 3'b010,
+           DETECT_110 = 3'b011,
+           DETECT_1101 = 3'b100,
+           SHIFT = 3'b101,
+           COUNT = 3'b110,
+           DONE = 3'b111;
+
+// Declare necessary registers
+reg [2:0] state, next_state;
+reg [2:0] shift_counter;
+
+// State transition logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= IDLE; // Reset state to IDLE
+    end else begin
+        state <= next_state; // Transition to the next state
+    end
+end
+
+// Define state transition conditions
+always @(*) begin
+    case (state)
+        IDLE: begin
+            if (data) next_state = DETECT_1;
+            else next_state = IDLE;
+        end
+
+        DETECT_1: begin
+            if (data) next_state = DETECT_11;
+            else next_state = IDLE;
+        end
+
+        DETECT_11: begin
+            if (~data) next_state = DETECT_110;
+            else next_state = IDLE;
+        end
+
+        DETECT_110: begin
+            if (data) next_state = DETECT_1101;
+            else next_state = IDLE;
+        end
+
+        DETECT_1101: begin
+            next_state = SHIFT;
+        end
+
+        SHIFT: begin
+            if (shift_counter == 3'b100) next_state = COUNT; // After 4 cycles
+            else next_state = SHIFT;
+        end
+
+        COUNT: begin
+            if (done_counting) next_state = DONE;
+            else next_state = COUNT;
+        end
+
+        DONE: begin
+            if (ack) next_state = IDLE;
+            else next_state = DONE;
+        end
+        
+        default: next_state = IDLE;
+    endcase
+end
+
+// Output logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        shift_ena <= 0;
+        counting <= 0;
+        done <= 0;
+        shift_counter <= 0;
+    end else begin
+        case (state)
+            DETECT_1101: begin
+                shift_counter <= 0; // Initialize shift_counter when entering SHIFT state
+            end
+            SHIFT: begin
+                shift_ena <= 1;
+                shift_counter <= shift_counter + 1;
+            end
+            
+            COUNT: begin
+                shift_ena <= 0;
+                counting <= 1;
+            end
+            
+            DONE: begin
+                counting <= 0;
+                done <= 1;
+            end
+            
+            default: begin
+                shift_ena <= 0;
+                counting <= 0;
+                done <= 0;
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+Make sure to test this revised version against the testbench to verify if it resolves the issues.

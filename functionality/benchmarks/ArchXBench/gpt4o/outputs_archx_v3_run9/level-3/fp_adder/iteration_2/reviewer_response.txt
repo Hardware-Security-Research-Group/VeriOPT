@@ -1,0 +1,91 @@
+As a reviewer, let's go through the code to ensure that the programmer has implemented all the suggested fixes:
+
+### Fixes Review:
+
+1. **Handling of Zero Inputs:**
+   - **Implementation in Code:**
+     ```verilog
+     // Check for Zero
+     else if (exp_a == 0 && mant_a[MANT_WIDTH-1:0] == 0) begin
+         sum = b; // If a is zero, result is b
+     end else if (exp_b == 0 && mant_b[MANT_WIDTH-1:0] == 0) begin
+         sum = a; // If b is zero, result is a
+     end
+     ```
+   - **Review:** Zero inputs are correctly handled by returning the non-zero operand. ✔
+
+2. **Handling of NaN and Infinity:**
+   - **Implementation in Code:**
+     ```verilog
+     // Check for NaN
+     if ((exp_a == {EXP_WIDTH{1'b1}} && mant_a[MANT_WIDTH-1:0] != 0) ||
+         (exp_b == {EXP_WIDTH{1'b1}} && mant_b[MANT_WIDTH-1:0] != 0)) begin
+         sum = {1'b1, {EXP_WIDTH{1'b1}}, {MANT_WIDTH{1'b0}}}; // NaN
+         exception_flags = 3'b100; // Invalid operation
+     end
+     // Check for Infinity
+     else if (exp_a == {EXP_WIDTH{1'b1}} || exp_b == {EXP_WIDTH{1'b1}}) begin
+         if (a == {sign_a, {EXP_WIDTH{1'b1}}, {MANT_WIDTH{1'b0}}} &&
+             b == {sign_b, {EXP_WIDTH{1'b1}}, {MANT_WIDTH{1'b0}}} && sign_a != sign_b) begin
+             sum = {1'b1, {EXP_WIDTH{1'b1}}, {MANT_WIDTH{1'b0}}}; // NaN
+             exception_flags = 3'b100; // Invalid operation
+         end else begin
+             sum = {sign_a, {EXP_WIDTH{1'b1}}, {MANT_WIDTH{1'b0}}}; // Infinity
+         end
+     end
+     ```
+   - **Review:** NaN and infinity are correctly identified and handled, including cases of opposite infinity signs leading to NaN. ✔
+
+3. **Rounding Implementation:**
+   - **Implementation in Code:**
+     ```verilog
+     // 4a & 4b. Apply rounding based on rnd_mode
+     always @(*) begin
+         rounded_mantissa = normalized_mant[MANT_WIDTH-1:0];
+         case (rnd_mode)
+             3'b000: begin // round to nearest
+                 if (normalized_mant[0] == 1) rounded_mantissa = rounded_mantissa + 1;
+             end
+             3'b001: begin // round toward zero (truncate)
+                 // No additional action needed
+             end
+             3'b010: begin // round toward positive infinity
+                 if (!result_sign && normalized_mant[0] == 1) rounded_mantissa = rounded_mantissa + 1;
+             end
+             3'b011: begin // round toward negative infinity
+                 if (result_sign && normalized_mant[0] == 1) rounded_mantissa = rounded_mantissa + 1;
+             end
+             default: begin
+                 if (normalized_mant[0] == 1) rounded_mantissa = rounded_mantissa + 1;
+             end
+         endcase
+     end
+     ```
+   - **Review:** The rounding logic has been extended to handle several rounding modes, including to nearest, toward zero, and toward infinity. ✔
+
+4. **Exception Flags:**
+   - **Implementation in Code:**
+     ```verilog
+     // 5b. Overflow/Underflow detection
+     always @(*) begin
+         if (normalized_exp >= {EXP_WIDTH{1'b1}}) begin
+             exceptions[1] = 1; // Overflow
+             sum = {result_sign, {EXP_WIDTH{1'b1}}, {MANT_WIDTH{1'b0}}}; // Infinity
+         end else if (normalized_exp == 0) begin
+             exceptions[0] = 1; // Underflow
+             sum = {result_sign, normalized_exp, rounded_mantissa};
+         end else begin
+             exceptions[1:0] = 2'b00; // No overflow or underflow
+             sum = {result_sign, normalized_exp, rounded_mantissa};
+         end
+     end
+     ```
+   - **Review:** Overflow and underflow are correctly detected, with proper setting of exception flags. ✔
+
+5. **Normalization and Result Correction:**
+   - **Implementation in Code:** 
+     Normalization logic checks and adjusts the result for leading zeros and carries.
+   - **Review:** Normalization appears to correctly handle alignment and post-addition normalization. ✔
+
+### Conclusion:
+All the suggested fixes have been implemented correctly in the code. The handling of special cases, rounding modes, and exception flags has been improved, which should address the previously observed errors during testing. The code is ready for re-testing to verify the corrections.

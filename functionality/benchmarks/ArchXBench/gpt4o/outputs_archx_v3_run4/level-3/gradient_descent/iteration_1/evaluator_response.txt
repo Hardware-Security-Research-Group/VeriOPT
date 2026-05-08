@@ -1,0 +1,91 @@
+The error messages indicate that the testbench is attempting to set parameters `N` and `M` in the `gradient_descent_poly` module, but these parameters are not defined. Instead, the module defines parameters `n` and `m`. This discrepancy is causing the errors during elaboration.
+
+### Suggested Fixes:
+
+1. **Parameter Names:**
+   - Ensure that the parameter names in the testbench match those defined in the module. In this case, the module uses `n` and `m` as parameter names, while the testbench is attempting to set `N` and `M`.
+
+2. **Update Parameter Names:**
+   - Either update the parameter names in the module to `N` and `M` to match the testbench, or update the testbench to use `n` and `m`.
+
+Let's update the module to use `N` and `M` to align with the testbench:
+
+```verilog
+module gradient_descent_poly #(
+    parameter N = 16,          // Bit-width of the signals
+    parameter M = 8,           // Fractional bits in fixed-point representation
+    parameter MAX_ITER = 100   // Maximum number of iterations
+)(
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] x,
+    input signed [N-1:0] alpha,
+    input signed [N-1:0] a,
+    input signed [N-1:0] b,
+    output reg signed [N-1:0] x_next,
+    output reg ready
+);
+
+    // FSM state definitions
+    parameter IDLE = 2'b00, CALC = 2'b01, DONE = 2'b10;
+    reg [1:0] state;
+
+    // Internal registers and wires
+    reg signed [N-1:0] current_x;           // Register to hold the current value of x
+    reg signed [N-1:0] current_derivative;  // Register to hold the computed derivative
+    reg [31:0] iteration_count;             // Counter for iterations
+    reg signed [N+M-1:0] scaled_derivative; // Wire to hold the scaled derivative
+    reg signed [N-1:0] next_x;              // Wire to hold the next value of x
+
+    // Reset and initialization
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            current_x <= 0;                 // Initialize current_x to 0
+            iteration_count <= 0;           // Initialize iteration_count to 0
+            state <= IDLE;                  // Set initial state to IDLE
+            ready <= 0;                     // Set ready flag to 0
+        end else begin
+            case (state)
+                IDLE: begin
+                    // IDLE State: Wait for start signal to latch x
+                    if (start) begin
+                        current_x <= x;     // Latch initial x value
+                        iteration_count <= 0; // Reset iteration count
+                        state <= CALC;      // Transition to CALC state
+                    end
+                end
+
+                CALC: begin
+                    // CALC State: Perform gradient descent calculation
+                    // Calculate the derivative f'(x) = ((2 * a * x) >>> M) + b
+                    current_derivative <= ((2 * a * current_x) >>> M) + b;
+
+                    // Calculate the scaled derivative and next x
+                    scaled_derivative <= (alpha * current_derivative) >>> M;
+                    next_x <= current_x - scaled_derivative;
+
+                    // Update current x and increment iteration count
+                    current_x <= next_x;
+                    iteration_count <= iteration_count + 1;
+
+                    // Check for convergence or max iteration
+                    if (iteration_count >= MAX_ITER) begin
+                        state <= DONE;      // Transition to DONE state
+                    end
+                end
+
+                DONE: begin
+                    // DONE State: Output final result and set ready flag
+                    ready <= 1;
+                    x_next <= current_x;    // Assign final value to x_next
+                end
+
+            endcase
+        end
+    end
+
+endmodule
+```
+
+With these changes, the module should correctly match the parameter names expected by the testbench, resolving the elaboration errors.

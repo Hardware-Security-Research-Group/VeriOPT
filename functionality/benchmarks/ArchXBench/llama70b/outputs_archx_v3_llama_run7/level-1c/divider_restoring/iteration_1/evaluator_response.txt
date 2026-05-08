@@ -1,0 +1,152 @@
+The errors are due to several issues in the code.
+
+1. The first error is a syntax error at line 33, which is due to the use of the `===` operator. In Verilog, the `===` operator is used for bit-wise equality comparison, but it is not allowed in conditional expressions. Instead, you should use the `==` operator.
+
+2. The second error is a malformed conditional expression, which is also related to the use of `===`. The `===` operator is not allowed in conditional expressions, and you should use the `==` operator instead.
+
+3. There are also some logical errors in the code. For example, the division complete condition is not correctly implemented. The condition should check if the counter has reached the width of the dividend.
+
+4. The code does not handle the case where the divisor is zero. In this case, the division should not be performed and an error should be reported.
+
+Here is the corrected code:
+
+```verilog
+// Step 1: Define the module and its parameters
+module restoring_div #(
+    parameter WIDTH = 16
+) (
+    input clk,
+    input rst,
+    input start,
+    input valid_in,
+    input [WIDTH-1:0] dividend,
+    input [WIDTH-1:0] divisor,
+    output [WIDTH-1:0] quotient,
+    output [WIDTH-1:0] remainder,
+    output valid_out,
+    output done
+);
+
+// Step 2: Design the Finite State Machine (FSM) controller
+reg [1:0] state;
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset the state to idle
+        state <= 2'b00;
+    end else begin
+        // Step 2: Implement the FSM state transitions
+        case (state)
+            2'b00: // idle
+                if (start) state <= 2'b01; // start
+                else state <= 2'b00;
+            2'b01: // start
+                if (valid_in) state <= 2'b10; // divide
+                else state <= 2'b01;
+            2'b10: // divide
+                if (counter_reg == WIDTH) state <= 2'b11; // done
+                else state <= 2'b10;
+            2'b11: // done
+                state <= 2'b00; // idle
+        endcase
+    end
+end
+
+// Step 3: Implement the datapath
+reg [WIDTH-1:0] remainder_reg;
+reg [WIDTH-1:0] quotient_reg;
+reg [WIDTH-1:0] counter_reg;
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset the registers
+        remainder_reg <= 0;
+        quotient_reg <= 0;
+        counter_reg <= 0;
+    end else if (state == 2'b10) begin
+        // Step 3: Implement the arithmetic shift and subtraction
+        if (counter_reg == 0) begin
+            remainder_reg <= dividend;
+        end else begin
+            remainder_reg <= {remainder_reg[WIDTH-2:0], 1'b0};
+        end
+        if (remainder_reg >= divisor) begin
+            remainder_reg <= remainder_reg - divisor;
+            quotient_reg <= quotient_reg + 1;
+        end else begin
+            // Step 3: Implement the restoration logic
+            remainder_reg <= remainder_reg;
+        end
+        counter_reg <= counter_reg + 1;
+    end
+end
+
+// Step 4: Implement the division algorithm
+// Already implemented in Step 3
+
+// Step 5: Implement the output logic
+assign quotient = quotient_reg;
+assign remainder = remainder_reg;
+assign valid_out = (state == 2'b11);
+assign done = (state == 2'b11);
+
+// Step 6: Add the reset and start logic
+// Already implemented in Step 2
+
+// Step 7: Implement the valid_in and valid_out logic
+// Already implemented in Step 5
+
+reg [WIDTH-1:0] temp_reg;
+always @(posedge clk) begin
+    if (divisor == 0) begin
+        $display("Error: Division by zero!");
+    end
+end
+
+endmodule
+```
+
+And here is the corrected testbench:
+
+```verilog
+// ...
+task run_test;
+    input  [WIDTH-1:0] dvd;
+    input  [WIDTH-1:0] dvs;
+    input  integer     idx;
+    input  [8*32:1]    label; // up to 32-char description
+    reg    [WIDTH-1:0] exp_q, exp_r;
+    begin
+      if (dvs == 0) begin
+        $display("[ERROR] Division by zero!");
+      end else begin
+        exp_q = dvd / dvs;
+        exp_r = dvd % dvs;
+
+        // Apply inputs for exactly one cycle
+        @(posedge clk);
+        valid_in = 1; start = 1;
+        dividend = dvd; divisor = dvs;
+        @(posedge clk);
+        valid_in = 0; start = 0;
+
+        // Wait for done & sample
+        wait (done);
+        @(posedge clk);
+
+        // Check results
+        if (quotient == exp_q && remainder == exp_r) begin
+          pass_count = pass_count + 1;
+          $display("[PASS] %s[%0d]: %0d / %0d = Q=%0d R=%0d",
+                   label, idx, dvd, dvs, quotient, remainder);
+        end else begin
+          fail_count = fail_count + 1;
+          $display("[FAIL] %s[%0d]: %0d / %0d → Expected Q=%0d R=%0d, Got Q=%0d R=%0d",
+                   label, idx, dvd, dvs, exp_q, exp_r, quotient, remainder);
+        end
+
+        // Small gap before next test
+        @(posedge clk);
+      end
+    end
+  endtask
+// ...
+```

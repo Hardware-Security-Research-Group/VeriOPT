@@ -1,0 +1,76 @@
+Based on the error log from the testbench, it appears that the main issue is that `out2` is not being reset or explicitly set to zero for operations other than unpack. This is causing `out2` to retain its previous value or show undefined values (xxxx) when it should be zero. Let's evaluate the issues step-by-step and propose fixes:
+
+### Evaluation of Errors
+
+1. **`out2` Undefined Values:**
+   - In most failing test cases, `out2` is not defined for operations other than unpack, resulting in incorrect or undefined values.
+
+2. **Fix Suggestions:**
+   - Ensure that `out2` is explicitly set to zero for all operations other than unpack to avoid undefined values.
+
+### Suggested Fixes
+
+Here's how the code can be adjusted to fix the issues:
+
+```verilog
+module bit_manip_unit #(
+    parameter N = 32, // Main data width
+    parameter M = 5   // Bit-width for rotation control
+)(
+    input [N-1:0] data,
+    input [N-1:0] data2,
+    input [1:0] op_code,     // 00: rotate, 01: mask, 10: pack, 11: unpack
+    input [M-1:0] shift_amt, // For rotate operation
+    input [N-1:0] mask_val,  // For mask operation
+    output reg [N-1:0] out,
+    output reg [N-1:0] out2  // Valid only when performing unpack
+);
+
+    // Intermediate registers for operations
+    reg [N-1:0] rotated_data; 
+    reg [N-1:0] masked_data; 
+    reg [N-1:0] packed_data; 
+
+    always @* begin
+        // Default assignment to prevent latches
+        out2 = 0;
+
+        // Step 2: Implement the Rotate Operation
+        if (op_code == 2'b00) begin
+            // Substep 2b: Perform left rotation based on shift_amt
+            rotated_data = (data << shift_amt) | (data >> (N - shift_amt));
+            // Store the result in the rotated_data register
+            out = rotated_data;
+        end
+        // Step 3: Implement the Mask Operation
+        else if (op_code == 2'b01) begin
+            // Substep 3b: Perform bitwise AND between data and mask_val
+            masked_data = data & mask_val;
+            // Store the result in the masked_data register
+            out = masked_data;
+        end
+        // Step 4: Implement the Pack Operation
+        else if (op_code == 2'b10) begin
+            // Substep 4b: Concatenate the lower halves of data and data2
+            packed_data = {data[N/2-1:0], data2[N/2-1:0]};
+            // Store the result in the packed_data register
+            out = packed_data;
+        end
+        // Step 5: Implement the Unpack Operation
+        else if (op_code == 2'b11) begin
+            // Substep 5b: Split data into two parts
+            out = data[N-1:N/2];   // Assign upper half to out
+            out2 = data[N/2-1:0];  // Assign lower half to out2
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Default Assignment for `out2`:** By setting `out2 = 0` at the beginning of the `always` block, we ensure that `out2` is zero for all operations except unpack. This prevents undefined values from appearing in `out2` when it is not explicitly set.
+  
+- **Conditional Logic:** The logic for setting `out2` is now consistent with the unpack operation, ensuring it is only assigned when necessary.
+
+These changes should address the issues highlighted in the error log and allow the module to pass the testbench with the expected behavior for all test cases.

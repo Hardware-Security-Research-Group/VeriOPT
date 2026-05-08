@@ -1,0 +1,116 @@
+The errors in the testbench are related to parameterization and parameter passing to the design module. Let's evaluate each error and suggest the necessary fixes:
+
+### Error Analysis:
+
+1. **Parameter `M` not found in `gradient_descent_poly_tb.dut`:**
+   - The testbench is trying to override a parameter `M` in the `gradient_descent_poly` module, but the module as implemented does not have this parameter explicitly defined.
+
+2. **Cannot override localparam `MAX_ITER` in `gradient_descent_poly_tb.dut`:**
+   - The testbench attempts to override `MAX_ITER`, but it is not defined as a parameter in the `gradient_descent_poly` module. Instead, it is defined as a `localparam`, which cannot be overridden.
+
+3. **Parameter `N` not found in `gradient_descent_poly_tb.dut`:**
+   - Similar to `M`, the testbench is trying to override a parameter `N`, but this parameter is not explicitly defined in the module.
+
+### Suggested Fixes:
+
+To resolve these issues, the `gradient_descent_poly` module should be updated to include parameters that can be configured from the testbench. Here's what needs to be done:
+
+1. **Define `N` and `M` as Parameters:**
+   - Add `N` and `M` as parameters to the `gradient_descent_poly` module to allow for bit-width and fractional bit configuration.
+
+2. **Make `MAX_ITER` a Configurable Parameter:**
+   - Change `MAX_ITER` from a `localparam` to a parameter so it can be set from the testbench.
+
+### Updated `gradient_descent_poly` Module:
+
+```verilog
+module gradient_descent_poly #(
+    parameter n = 16,      // Bit-width of inputs and outputs
+    parameter m = 8,       // Number of fractional bits in fixed-point representation
+    parameter MAX_ITER = 1000 // Maximum number of iterations
+)(
+    input clk,
+    input rst,
+    input start,
+    input signed [n-1:0] x,
+    input signed [n-1:0] alpha,
+    input signed [n-1:0] a,
+    input signed [n-1:0] b,
+    output reg signed [n-1:0] x_next,
+    output reg ready
+);
+
+    // Define FSM states
+    localparam IDLE = 2'b00, CALC = 2'b01, DONE = 2'b10;
+    reg [1:0] state;
+
+    // Registers for computation
+    reg signed [n+m-1:0] x_reg;             // Register to hold current value of x
+    reg signed [n+m-1:0] f_prime;           // Register for derivative f'(x)
+    reg signed [n+m-1:0] update_value;      // Register for alpha * f'(x)
+    reg [15:0] iteration_count;             // Counter for iterations
+    reg converged;                          // Flag for convergence
+
+    // Convergence threshold
+    localparam THRESHOLD = 1;               // Convergence threshold
+
+    // FSM Logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset state and registers
+            state <= IDLE;
+            x_reg <= 0;
+            iteration_count <= 0;
+            converged <= 0;
+            ready <= 0;
+            x_next <= 0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    // Wait for start signal
+                    if (start) begin
+                        x_reg <= x;          // Latch initial input x
+                        iteration_count <= 0;
+                        converged <= 0;
+                        ready <= 0;
+                        state <= CALC;
+                    end
+                end
+                CALC: begin
+                    // Compute derivative f'(x) = ((2 * a * x_reg) >>> m) + b
+                    f_prime <= ((2 * a * x_reg) >>> m) + b;
+
+                    // Calculate update value = (alpha * f_prime) >>> m
+                    update_value <= (alpha * f_prime) >>> m;
+
+                    // Update x_reg = x_reg - update_value
+                    x_reg <= x_reg - update_value;
+
+                    // Check for convergence
+                    iteration_count <= iteration_count + 1;
+                    if (iteration_count >= MAX_ITER || (update_value < THRESHOLD && update_value > -THRESHOLD)) begin
+                        converged <= 1;
+                    end
+
+                    // Transition to DONE if converged
+                    if (converged) begin
+                        state <= DONE;
+                    end
+                end
+                DONE: begin
+                    // Output final result
+                    x_next <= x_reg[n+m-1:m];
+                    ready <= 1;
+                    // Remain in DONE state until reset
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Implementation Notes:
+
+- With these changes, the testbench should be able to properly configure the parameters `N`, `M`, and `MAX_ITER` in the `gradient_descent_poly` module.
+- Ensure that the testbench properly instantiates the module with the correct parameter values to avoid further parameter-related issues.

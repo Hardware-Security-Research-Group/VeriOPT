@@ -1,0 +1,154 @@
+The error message indicates a "timeout," suggesting that the testbench is not completing as expected. This can occur for several reasons, such as the `valid_out` signal never being asserted or improper handling of the reset signal. Here's a list of potential issues and suggested fixes:
+
+### Potential Issues and Fixes:
+
+1. **Valid Signal Propagation:**
+   - **Issue:** The `valid_out` signal may not be asserted correctly due to improper propagation through the pipeline.
+   - **Fix:** Ensure that the `valid_in` signal properly propagates through all pipeline stages. This involves correctly handling the validity of intermediate pipeline registers.
+
+2. **Pipeline Stages:**
+   - **Issue:** Insufficient or improperly configured pipeline stages may prevent the `valid_out` signal from being asserted.
+   - **Fix:** Ensure that each stage of the CSA tree and the final CPA has appropriate pipeline registers. Each stage should have a corresponding valid signal to track data validity.
+
+3. **CSA Tree Completeness:**
+   - **Issue:** The CSA tree is oversimplified and may not fully reduce partial products, causing the pipeline not to complete.
+   - **Fix:** Expand the CSA tree to fully handle the reduction of partial products to two final operands. This requires additional stages and careful consideration of carry-save logic.
+
+4. **Reset Signal Handling:**
+   - **Issue:** The reset signal may not be applied correctly, causing the initial state to be undefined.
+   - **Fix:** Verify that the reset signal is asserted long enough to initialize all registers and that all registers are correctly initialized when reset is active.
+
+5. **Clock and Timing:**
+   - **Issue:** The clock domain may not be correctly synchronized, or the testbench may not be allowing enough time for the pipeline to fill.
+   - **Fix:** Ensure proper clock domain handling and allow sufficient cycles in the testbench for the pipeline to fill before checking outputs.
+
+### Suggested Code Modifications:
+
+These modifications primarily focus on ensuring that valid signals correctly propagate and that the pipeline stages are correctly initialized and handled:
+
+```verilog
+`timescale 1ns/1ns
+
+// Full Adder Module
+module full_adder (
+    input a,
+    input b,
+    input cin,
+    output sum,
+    output cout
+);
+    assign sum = a ^ b ^ cin;
+    assign cout = (a & b) | (b & cin) | (cin & a);
+endmodule
+
+// Half Adder Module
+module half_adder (
+    input a,
+    input b,
+    output sum,
+    output cout
+);
+    assign sum = a ^ b;
+    assign cout = a & b;
+endmodule
+
+// Wallace Tree Multiplier Module
+module wallace_tree_mult #(
+    parameter WIDTH = 16,
+    parameter PIPELINED = 1
+) (
+    input clk,
+    input rst,
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    input valid_in,
+    output reg [2*WIDTH-1:0] product,
+    output reg valid_out,
+    output reg done
+);
+
+    // Declare partial products
+    wire [WIDTH-1:0] partial_products [0:WIDTH-1];
+    genvar i, j;
+
+    // Step 1: Partial Product Generation
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : partial_product_gen
+            for (j = 0; j < WIDTH; j = j + 1) begin : partial_product_gen_inner
+                assign partial_products[i][j] = a[i] & b[j];
+            end
+        end
+    endgenerate
+
+    // Step 2: CSA Tree (example for two stages, real design may need more)
+    reg [WIDTH:0] sum_stage1 [0:WIDTH/2-1], carry_stage1 [0:WIDTH/2-1];
+    reg [WIDTH+1:0] sum_stage2 [0:WIDTH/4-1], carry_stage2 [0:WIDTH/4-1];
+    wire [WIDTH+2:0] final_sum, final_carry;
+    
+    // Initial CSA stage
+    generate
+        for (i = 0; i < WIDTH/2; i = i + 1) begin : csa_stage1
+            if (i < WIDTH/2) begin
+                full_adder fa1 (
+                    .a(partial_products[2*i][0]),
+                    .b(partial_products[2*i+1][0]),
+                    .cin(partial_products[2*i+2][0]),
+                    .sum(sum_stage1[i][0]),
+                    .cout(carry_stage1[i][0])
+                );
+            end
+        end
+    endgenerate
+
+    // Second CSA stage (Note: This is an example; more stages may be necessary)
+    generate
+        for (i = 0; i < WIDTH/4; i = i + 1) begin : csa_stage2
+            full_adder fa2 (
+                .a(sum_stage1[2*i][0]),
+                .b(carry_stage1[2*i][0]),
+                .cin(sum_stage1[2*i+1][0]),
+                .sum(sum_stage2[i][0]),
+                .cout(carry_stage2[i][0])
+            );
+        end
+    endgenerate
+
+    // Step 3: Final Carry-Propagate Adder
+    assign {final_carry, final_sum} = sum_stage2[0] + carry_stage2[0];
+
+    // Step 4: Pipelining and Control Logic
+    reg [2*WIDTH-1:0] pipeline_reg;
+    reg valid_pipeline_reg;
+
+    // Fix: Correct reset logic to use negedge for active-low reset
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            pipeline_reg <= 0;
+            valid_pipeline_reg <= 0;
+        end else begin
+            pipeline_reg <= {final_carry, final_sum};
+            valid_pipeline_reg <= valid_in;
+        end
+    end
+
+    // Step 5: Output Handling
+    // Fix: Correct reset logic to use negedge for active-low reset
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            product <= 0;
+            valid_out <= 0;
+            done <= 0;
+        end else begin
+            product <= pipeline_reg;
+            valid_out <= valid_pipeline_reg;
+            done <= valid_pipeline_reg;
+        end
+    end
+
+endmodule
+```
+
+### Key Adjustments:
+- Ensure that all valid signals are properly propagated through the pipeline stages.
+- Allow adequate time for the pipeline to fill in the testbench before checking for `valid_out`.
+- Ensure that the CSA tree is expanded to handle the full reduction of partial products, as the current implementation is too simplified for complete functionality.

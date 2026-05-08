@@ -1,0 +1,75 @@
+The error/simulation output indicates that the circuit is not counting correctly. The first test case should count for 2000 cycles, but the circuit counted 0. The second test case should count for 15000 cycles, but the circuit also counted 0.
+
+The output also shows that there are mismatches in the `count`, `counting`, and `done` signals.
+
+To fix these errors, we need to examine the counting logic in the circuit. The counting logic is implemented in the `counter` register and the `count_reg` register.
+
+One possible issue is that the `counter` register is not being incremented correctly. The `counter` register is incremented in the `always @(posedge clk or posedge reset)` block, but it is only incremented when the state is `COUNTING`. However, the state is not being updated correctly.
+
+Another possible issue is that the `count_reg` register is not being updated correctly. The `count_reg` register is updated in the `always @(posedge clk or posedge reset)` block, but it is only updated when the state is `COUNTING`.
+
+To fix these issues, we need to update the state machine transitions and the counting logic. We also need to update the `count_reg` register to reflect the correct count value.
+
+Here is the updated code:
+```verilog
+// Step 5: Implement the counting logic
+reg [11:0] counter;
+reg [3:0] count_reg; // declare a reg to hold the count value
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        counter <= 12'd0; // Fix: reset counter when reset is asserted
+        count_reg <= 4'd0; // reset count_reg when reset is asserted
+    end else if (state == COUNTING) begin
+        // Implement counting logic
+        if (counter == (delay + 1'b1) * 1000 - 1) begin
+            counter <= 12'd0;
+            state <= DONE_WAIT; // update state to DONE_WAIT
+        end else begin
+            counter <= counter + 1'b1;
+            count_reg <= delay - (counter / 1000); // update count_reg
+        end
+    end else if (state != COUNTING) begin
+        counter <= 12'd0; // Fix: reset counter when state is not COUNTING
+        count_reg <= 4'd0; // reset count_reg when state is not COUNTING
+    end
+end
+
+// Step 6: Implement the state machine transitions
+always @(*) begin
+    case (state)
+        IDLE: begin
+            // Transition to SHIFTING when pattern is detected
+            if (pattern_detect == 4'd4) begin
+                next_state <= SHIFTING;
+            end else begin
+                next_state <= IDLE;
+            end
+        end
+        SHIFTING: begin
+            // Transition to COUNTING when delay is shifted
+            if (shift_count == 4'd4) begin
+                next_state <= COUNTING;
+            end else begin
+                next_state <= SHIFTING;
+            end
+        end
+        COUNTING: begin
+            // Transition to DONE_WAIT when counter reaches 0
+            if (counter == (delay + 1'b1) * 1000 - 1) begin
+                next_state <= DONE_WAIT;
+            end else begin
+                next_state <= COUNTING;
+            end
+        end
+        DONE_WAIT: begin
+            // Transition to IDLE when ack is asserted
+            if (ack) begin
+                next_state <= IDLE;
+            end else begin
+                next_state <= DONE_WAIT;
+            end
+        end
+    endcase
+end
+```
+With these changes, the circuit should count correctly and the `count`, `counting`, and `done` signals should be updated correctly.

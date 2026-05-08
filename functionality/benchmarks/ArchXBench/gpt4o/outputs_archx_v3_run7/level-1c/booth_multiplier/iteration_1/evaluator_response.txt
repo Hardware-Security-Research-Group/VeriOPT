@@ -1,0 +1,126 @@
+The errors in the test results indicate that there is a problem with the Booth multiplier implementation regarding how the operations are applied and possibly how the initial setup is done. Here are the possible issues and the necessary fixes:
+
+### Identified Issues:
+1. **Accumulator Initialization and Sign Extension:**
+   - The accumulator is not properly initialized or extended to accommodate signed values correctly. The sign extension might be mishandled during shifts or arithmetic operations.
+
+2. **Booth Encoding Logic:**
+   - The Booth encoding logic might not be correctly implemented, especially in handling signed numbers. The case statement handling for Booth encoding might be incorrect or incomplete.
+
+3. **Arithmetic Shift:**
+   - Ensure that the arithmetic shift (signed shift) is handled correctly. The arithmetic right shift should preserve the sign bit.
+
+4. **FSM Handling:**
+   - The FSM might not correctly manage transitions or handle the start and ready signals effectively.
+
+### Suggested Fixes:
+1. **Initialize Accumulator with Proper Sign Extension:**
+   - Ensure that the accumulator is initialized with the multiplicand properly sign-extended to handle signed arithmetic.
+
+2. **Correct Booth Encoding:**
+   - Double-check the Booth encoding logic to ensure it correctly interprets and performs add, subtract, or no operations based on the multiplier bits.
+
+3. **Ensure Arithmetic Right Shift:**
+   - Use a signed arithmetic shift for the accumulator to ensure that the sign bit is preserved during shifts.
+
+4. **FSM and Control Signals:**
+   - Ensure that the FSM transitions and control signals (`start` and `ready`) are correctly managed. Make sure the `ready` signal is deasserted until the multiplication is complete.
+
+5. **Check for Overflow Handling:**
+   - Verify that the implementation handles edge cases, such as overflow conditions, especially for maximum/minimum negative values.
+
+Let's apply these fixes in the code:
+
+```verilog
+module booth_multiplier #(
+    parameter N = 8
+) (
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] A,
+    input signed [N-1:0] B,
+    output reg signed [2*N-1:0] product,
+    output reg ready
+);
+
+// Derived Parameters
+localparam PRODUCT_WIDTH = 2 * N;
+localparam COUNTER_WIDTH = $clog2(N + 1);
+
+// Internal Registers
+reg signed [PRODUCT_WIDTH:0] accumulator;  // Extended accumulator
+reg signed [N-1:0] multiplicand;
+reg signed [N-1:0] multiplier;
+reg [COUNTER_WIDTH-1:0] counter;
+reg [1:0] state;
+
+// FSM States
+localparam IDLE = 2'b00,
+           MULTIPLY = 2'b01,
+           DONE = 2'b10;
+
+// State Machine and Booth Algorithm
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset Logic
+        accumulator <= 0;
+        multiplicand <= 0;
+        multiplier <= 0;
+        counter <= 0;
+        state <= IDLE;
+        product <= 0;
+        ready <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                // Loading Operands
+                if (start) begin
+                    multiplicand <= A;
+                    multiplier <= B;
+                    accumulator <= {A, {N{1'b0}}}; // Initialize accumulator with A shifted left by N bits
+                    counter <= N;
+                    state <= MULTIPLY;
+                    ready <= 0;
+                end
+            end
+            
+            MULTIPLY: begin
+                // Booth Algorithm Execution
+                case ({accumulator[0], accumulator[1]})
+                    2'b01: accumulator[PRODUCT_WIDTH-1:N] = accumulator[PRODUCT_WIDTH-1:N] + multiplicand; // Add
+                    2'b10: accumulator[PRODUCT_WIDTH-1:N] = accumulator[PRODUCT_WIDTH-1:N] - multiplicand; // Subtract
+                    default: ; // No Operation
+                endcase
+                accumulator = {accumulator[PRODUCT_WIDTH], accumulator[PRODUCT_WIDTH:1]}; // Arithmetic Shift Right
+                counter = counter - 1; // Decrement Counter
+                
+                // Iteration Control
+                if (counter == 0) begin
+                    state <= DONE;
+                end
+            end
+            
+            DONE: begin
+                // Completion and Output
+                product <= accumulator[PRODUCT_WIDTH-1:0];
+                ready <= 1;
+                // Ready for New Operation
+                if (!start) begin
+                    state <= IDLE;
+                end
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Accumulator Initialization:** The accumulator is initialized with the multiplicand `A` properly shifted to the left by `N` bits, ensuring it aligns with Booth's algorithm requirements.
+- **Booth Encoding:** Correctly checks the least significant bits of `accumulator` for Booth encoding logic.
+- **Arithmetic Shift:** Ensures that the arithmetic shift operation preserves the sign bit.
+- **FSM and Control Signals:** Ensures proper management of FSM states and control signals, including the `ready` signal.
+
+These fixes should resolve the errors in the test results by ensuring the multiplier handles signed arithmetic correctly and adheres to Booth's algorithm.

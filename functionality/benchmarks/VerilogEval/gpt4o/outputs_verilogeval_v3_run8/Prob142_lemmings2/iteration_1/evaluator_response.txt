@@ -1,0 +1,133 @@
+Based on the error logs and the description provided, it appears that there are mismatches in the outputs `walk_left` and `walk_right`, which begin at time 970 ps. The `aaah` output does not have any mismatches, indicating that the falling and recovery logic is functioning as expected.
+
+### Possible Causes for Mismatches:
+1. **Incorrect State Transition Logic:**
+   - The transition from `FALL` to `LEFT` or `RIGHT` may not be correctly implemented. It is important that when the ground reappears, the Lemming returns to its previous walking state without considering bumps.
+
+2. **State Retention During Fall:**
+   - The FSM should remember the state (`LEFT` or `RIGHT`) before entering `FALL` so that when `ground` becomes 1, it can resume walking in the correct direction.
+
+### Suggested Fixes:
+- **Retain Previous Walking Direction:**
+  - Introduce a register to hold the previous walking direction before entering the `FALL` state. Use this register to determine the next state when transitioning from `FALL` back to walking.
+
+- **Modify the FALL State Logic:**
+  - Ensure that the `FALL` state transitions back to the previously held direction regardless of any bump signals when `ground` becomes 1.
+
+Here’s how you might adjust the code to account for these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah
+);
+
+    // State Encoding
+    parameter LEFT = 2'b00, RIGHT = 2'b01, FALL = 2'b10;
+    
+    // Registers
+    reg [1:0] current_state, next_state;
+    reg [1:0] prev_state;  // To hold the previous walking state
+
+    // State Transition Logic with reset handling
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Reset state to LEFT on asynchronous reset
+            current_state <= LEFT;
+        end else begin
+            // Transition to next state on clock edge
+            current_state <= next_state;
+        end
+    end
+
+    // Next State Logic
+    always @(*) begin
+        case (current_state)
+            LEFT: begin
+                if (!ground) begin
+                    // Transition to FALL if no ground
+                    next_state = FALL;
+                    prev_state = LEFT; // Remember the current walking state
+                end else if (bump_left) begin
+                    // Switch direction to RIGHT if bumped left
+                    next_state = RIGHT;
+                end else begin
+                    // Remain in LEFT state
+                    next_state = LEFT;
+                end
+            end
+
+            RIGHT: begin
+                if (!ground) begin
+                    // Transition to FALL if no ground
+                    next_state = FALL;
+                    prev_state = RIGHT; // Remember the current walking state
+                end else if (bump_right) begin
+                    // Switch direction to LEFT if bumped right
+                    next_state = LEFT;
+                end else begin
+                    // Remain in RIGHT state
+                    next_state = RIGHT;
+                end
+            end
+
+            FALL: begin
+                if (ground) begin
+                    // Return to the previous walking state when ground is back
+                    next_state = prev_state;
+                end else begin
+                    // Stay in FALL state
+                    next_state = FALL;
+                end
+            end
+
+            default: begin
+                // Default to LEFT state
+                next_state = LEFT;
+            end
+        endcase
+    end
+
+    // Output Logic based on current state
+    always @(*) begin
+        case (current_state)
+            LEFT: begin
+                walk_left = 1;
+                walk_right = 0;
+                aaah = 0;
+            end
+
+            RIGHT: begin
+                walk_left = 0;
+                walk_right = 1;
+                aaah = 0;
+            end
+
+            FALL: begin
+                walk_left = 0;
+                walk_right = 0;
+                aaah = 1;
+            end
+
+            default: begin
+                walk_left = 1;
+                walk_right = 0;
+                aaah = 0;
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Prev_State Register:** This register tracks the last walking state before entering `FALL`. It ensures that the Lemming resumes its previous direction when it returns to ground.
+- **State Logic Adjustments:** The logic for transitioning out of `FALL` now uses `prev_state` to determine the next walking direction, ignoring bumps during the fall.
+
+These changes should address the mismatches noted in the testbench output. Make sure to test the updated code to verify that all issues are resolved.

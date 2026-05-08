@@ -1,0 +1,58 @@
+The errors are occurring because the code is trying to use the `shift_amount` and `dir` signals inside the generate loop, which is not allowed in Verilog. These signals are not constants and are not known at compile time, which is why the generate loop is unable to evaluate them.
+
+To fix these errors, you can move the logic outside the generate loop and use a case statement or if-else statements to handle the different cases based on the `dir` signal.
+
+Here is a revised version of the code:
+
+```verilog
+module barrel_shifter(
+    input [N-1:0] data,
+    input [M-1:0] shamt,
+    input dir,
+    input arith, // Optional: used when performing right arithmetic shifts
+    output [N-1:0] out
+);
+
+parameter N = 16; 
+parameter M = $clog2(N); 
+
+reg [N-1:0] left_shifted_data;
+reg [N-1:0] right_shifted_data;
+
+// Perform left shift
+genvar i;
+generate
+    for (i = 0; i < N; i++) begin
+        if (i < N - shamt) begin
+            assign left_shifted_data[i] = data[i + shamt];
+        end else begin
+            assign left_shifted_data[i] = 1'b0;
+        end
+    end
+endgenerate
+
+// Perform right shift
+genvar j;
+generate
+    for (j = 0; j < N; j++) begin
+        if (j >= shamt) begin
+            assign right_shifted_data[j] = data[j - shamt];
+        end else begin
+            assign right_shifted_data[j] = (arith && data[N-1]) ? 1'b1 : 1'b0;
+        end
+    end
+endgenerate
+
+// Assign output signal
+always @(data, shamt, dir, arith) begin
+    if (dir) begin
+        out = right_shifted_data;
+    end else begin
+        out = left_shifted_data;
+    end
+end
+
+endmodule
+```
+
+In this revised version, I have moved the logic outside the generate loop and used an always block to assign the output signal based on the `dir` signal. This should fix the errors and allow the code to compile correctly.

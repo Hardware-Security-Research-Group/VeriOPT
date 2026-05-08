@@ -1,0 +1,143 @@
+Given the persistent mismatches in the outputs `walk_left`, `walk_right`, `aaah`, and `digging`, it appears there are still some issues in the implementation of the FSM logic. Let's evaluate potential problems and suggest fixes:
+
+### Potential Issues and Suggested Fixes:
+
+1. **State Transition Timing:**
+   - **Problem:** The state transitions might not be synchronized properly with the inputs, leading to incorrect state changes.
+   - **Fix:** Ensure that state transitions only occur on the positive edge of the clock and consider introducing an intermediate state register to hold the next state before updating the current state.
+
+2. **Priority Handling:**
+   - **Problem:** Priority for state transitions might not be implemented correctly, especially when multiple inputs change simultaneously.
+   - **Fix:** Double-check the order of conditions in state transition logic. Falling should have the highest priority, followed by digging, and then direction change.
+
+3. **Digging and Ground Logic:**
+   - **Problem:** The conditions for entering and exiting the digging state might not handle edge cases correctly.
+   - **Fix:** Ensure that the digging condition only activates when `ground` is true and `dig` is asserted. Also, ensure proper transition logic for when `ground` becomes false.
+
+4. **Output Logic:**
+   - **Problem:** Outputs might not reflect the expected state due to incorrect logic or timing.
+   - **Fix:** Verify that each output is explicitly tied to its corresponding state and consider adding default assignments to clear any residual signals.
+
+5. **Correct Counting of Fall Cycles:**
+   - **Problem:** The fall counter might not be counting correctly or resetting at the desired points.
+   - **Fix:** Ensure that `fall_counter` only increments when falling states are active (`aaah` is true) and resets to zero when not in a falling state.
+
+### Suggested Code Adjustments:
+
+- Introduce additional logic to ensure outputs are cleared when in the wrong state, particularly after a fall or reset.
+- Verify the logic for transitioning out of digging when `ground` becomes false.
+- Ensure that the priority of state transitions is maintained correctly.
+
+Here is a revised version of the code with these considerations:
+
+```verilog
+`timescale 1ns/1ps
+
+module TopModule (
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    input dig,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah,
+    output reg digging
+);
+
+// State definitions
+parameter WALK_LEFT     = 3'b000;
+parameter WALK_RIGHT    = 3'b001;
+parameter FALLING_LEFT  = 3'b010;
+parameter FALLING_RIGHT = 3'b011;
+parameter DIGGING_LEFT  = 3'b100;
+parameter DIGGING_RIGHT = 3'b101;
+parameter SPLATTERED    = 3'b110;
+
+// Registers for current and next state
+reg [2:0] state, next_state;
+reg [4:0] fall_counter; // 5-bit counter for falling duration
+
+// Fix: Reset logic for state and fall counter
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        state <= WALK_LEFT; // Ensure reset sets the correct initial state
+        fall_counter <= 5'd0; // Reset fall counter
+    end else begin
+        state <= next_state; // Update state
+        if (aaah) begin
+            fall_counter <= fall_counter + 1; // Increment fall counter if falling
+        end else begin
+            fall_counter <= 5'd0; // Reset fall counter if not falling
+        end
+    end
+end
+
+// Fix: State transition logic with correct priority handling
+always @(*) begin
+    case (state)
+        WALK_LEFT: begin
+            if (!ground) begin
+                next_state = FALLING_LEFT; // Prioritize falling
+            end else if (dig && ground) begin
+                next_state = DIGGING_LEFT; // Then digging
+            end else if (bump_left) begin
+                next_state = WALK_RIGHT; // Then switching directions
+            end else begin
+                next_state = WALK_LEFT; // Continue walking left
+            end
+        end
+        WALK_RIGHT: begin
+            if (!ground) begin
+                next_state = FALLING_RIGHT; // Prioritize falling
+            end else if (dig && ground) begin
+                next_state = DIGGING_RIGHT; // Then digging
+            end else if (bump_right) begin
+                next_state = WALK_LEFT; // Then switching directions
+            end else begin
+                next_state = WALK_RIGHT; // Continue walking right
+            end
+        end
+        FALLING_LEFT, FALLING_RIGHT: begin
+            if (ground) begin
+                if (fall_counter > 20) begin
+                    next_state = SPLATTERED; // Transition to splattered after falling too long
+                end else begin
+                    next_state = (state == FALLING_LEFT) ? WALK_LEFT : WALK_RIGHT; // Resume walking
+                end
+            end else begin
+                next_state = state; // Continue falling
+            end
+        end
+        DIGGING_LEFT, DIGGING_RIGHT: begin
+            if (!ground) begin
+                next_state = (state == DIGGING_LEFT) ? FALLING_LEFT : FALLING_RIGHT; // Transition to falling
+            end else begin
+                next_state = state; // Continue digging
+            end
+        end
+        SPLATTERED: begin
+            next_state = SPLATTERED; // Remain splattered
+        end
+        default: begin
+            next_state = WALK_LEFT; // Default state
+        end
+    endcase
+end
+
+// Fix: Output logic to ensure correct output assignments
+always @(*) begin
+    walk_left = (state == WALK_LEFT);
+    walk_right = (state == WALK_RIGHT);
+    aaah = (state == FALLING_LEFT) || (state == FALLING_RIGHT);
+    digging = (state == DIGGING_LEFT) || (state == DIGGING_RIGHT);
+end
+
+endmodule
+```
+
+### Further Steps:
+- Rerun the testbench after implementing these fixes.
+- Verify that the FSM correctly transitions through states and outputs are accurately reflecting the state.
+- Adjust additional logic if necessary based on the new test results.

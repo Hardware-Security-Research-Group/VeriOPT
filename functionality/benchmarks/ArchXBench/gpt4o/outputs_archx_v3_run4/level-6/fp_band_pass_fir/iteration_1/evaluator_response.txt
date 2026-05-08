@@ -1,0 +1,58 @@
+The error messages point to a few issues related to variable scope and module instantiation. Let's evaluate them and propose necessary fixes:
+
+### Errors and Fixes
+
+1. **Register `j` Unknown:**
+
+   - **Error Explanation:** The error indicates that the loop variable `j` is not recognized within the `fp_bandpass_fir` instance (`dut`). This issue arises because the loop variable is declared in the testbench but is being used to access elements within the `dut` instance, which is incorrect.
+
+   - **Fix:** The `coeffs_mem` should not be accessed directly in the testbench using a loop variable. Instead, the coefficients should be passed as inputs or initialized properly within the DUT.
+
+2. **Variable `dut.coeffs[j]` Not Found:**
+
+   - **Error Explanation:** The error suggests that the `coeffs` array is not correctly accessible or defined within the `fp_bandpass_fir` module as expected. This can happen if the coefficients are not properly declared as a port in the module.
+
+   - **Fix:** The `coeffs_mem` should be defined as an input port to the `fp_bandpass_fir` module. We need to make sure that the coefficients are passed to the module properly.
+
+### Proposed Changes to the Design Code
+
+To address these issues, ensure that the `coeffs_mem` is correctly defined as an input in the `fp_bandpass_fir` module and passed from the testbench. Here's how you can modify the relevant parts of the code:
+
+#### Changes in `fp_bandpass_fir` Module
+
+- Define `coeffs_mem` as a parameterized input array so that it can be initialized from the testbench or another higher-level module.
+
+```verilog
+module fp_bandpass_fir #(
+    parameter TAP_CNT = 63,
+    parameter PIPE_DEPTH = 2
+) (
+    input clk,
+    input rst,
+    input valid_in,
+    input [31:0] data_in, // IEEE-754 float, hex
+    input [31:0] coeffs_mem [0:TAP_CNT-1], // Preloaded coefficients
+    output reg valid_out,
+    output reg [31:0] data_out // IEEE-754 float, hex
+);
+```
+
+#### Changes in Testbench
+
+- Ensure that the `coeffs_mem` is passed correctly when instantiating the DUT. You can do this by passing it as a parameter or a connected input wire.
+
+```verilog
+fp_bandpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .valid_out (valid_out),
+    .data_out  (data_out),
+    .coeffs_mem(coeffs) // Connect the coefficients correctly
+);
+```
+
+These changes should resolve the issues related to the scope and accessibility of the `coeffs_mem` and `j` variable errors. Make sure to adjust the connections in the testbench accordingly to ensure the coefficients are correctly passed to the DUT.

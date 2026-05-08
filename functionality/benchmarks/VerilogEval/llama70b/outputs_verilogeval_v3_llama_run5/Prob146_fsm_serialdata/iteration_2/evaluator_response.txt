@@ -1,0 +1,82 @@
+The errors are due to the mismatches between the output of the `TopModule` and the `RefModule`. The simulation output shows that there are 38 mismatches in both the `out_byte` and `done` signals.
+
+To fix these errors, we need to examine the logic of the `TopModule` and compare it with the `RefModule` to identify the causes of the mismatches.
+
+Upon reviewing the code, I notice that the `cnt` variable is not being reset to 0 when the state transitions from `STOP` to `IDLE`. This could cause the counter to accumulate values and potentially cause errors.
+
+Additionally, the `done` signal is being asserted only when the state is `STOP`, but it is not being deasserted when the state transitions to `IDLE`. This could cause the `done` signal to remain high even when the byte is not being received.
+
+To fix these issues, we can modify the code as follows:
+
+```verilog
+always @(posedge clk or negedge reset) begin
+    if (!reset) begin
+        // Reset the FSM to the IDLE state
+        state <= IDLE;
+        cnt <= 3'd0; // Reset the counter
+    end else begin
+        case (state)
+            IDLE: begin
+                // Check for start bit, transition to START if received
+                if (in == 1'b0) begin
+                    state <= START;
+                    cnt <= 3'd0; // Reset the counter
+                end else begin
+                    state <= IDLE;
+                end
+            end
+            START: begin
+                // Receive data bits, transition to DATA
+                state <= DATA;
+            end
+            DATA: begin
+                // Receive data bits, transition to STOP after 8 bits
+                if (cnt == 8) begin
+                    state <= STOP;
+                end else begin
+                    state <= DATA;
+                    cnt <= cnt + 1;
+                end
+            end
+            STOP: begin
+                // Check for stop bit, transition to IDLE if correct, otherwise transition to ERROR
+                if (in == 1'b1) begin
+                    state <= IDLE;
+                    cnt <= 3'd0; // Reset the counter
+                end else begin
+                    state <= ERROR;
+                end
+            end
+            ERROR: begin
+                // Wait for a stop bit, transition to IDLE when received
+                if (in == 1'b1) begin
+                    state <= IDLE;
+                    cnt <= 3'd0; // Reset the counter
+                end else begin
+                    state <= ERROR;
+                end
+            end
+        endcase
+    end
+end
+
+// ...
+
+always @(posedge clk or negedge reset) begin
+    if (!reset) begin
+        done <= 1'b0;
+    end else begin
+        case (state)
+            STOP: begin
+                // Assert done when the stop bit is received and correct
+                done <= 1'b1;
+            end
+            default: begin
+                done <= 1'b0;
+            end
+        endcase
+    end
+end
+```
+
+With these modifications, the `cnt` variable is reset to 0 when the state transitions to `IDLE`, and the `done` signal is deasserted when the state is not `STOP`. This should fix the mismatches between the output of the `TopModule` and the `RefModule`.

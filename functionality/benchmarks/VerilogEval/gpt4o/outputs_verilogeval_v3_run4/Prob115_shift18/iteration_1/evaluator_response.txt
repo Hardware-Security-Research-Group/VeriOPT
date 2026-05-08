@@ -1,0 +1,67 @@
+The testbench results indicate a large number of mismatches between the expected output from the `RefModule` and the output from `TopModule`. The first mismatch occurs very early in the simulation, suggesting that there might be a fundamental issue with the implementation.
+
+### Potential Issues:
+
+1. **Output Update Timing:**
+   - The `q` output should be updated synchronously with the shift operations. However, in the current implementation, `q` is updated in a separate `always` block based on `clk`. This can create timing issues because the shift register might not be updated correctly before `q` is assigned its value.
+
+2. **Handling of Shift Operations:**
+   - The shift operations, especially arithmetic shifts, need to be carefully handled to ensure that sign extension occurs properly when shifting right.
+
+3. **Reset Conditions:**
+   - The initial reset condition might not be adequately setting up the shift register or the output `q` for the first few clock cycles.
+
+### Suggested Fixes:
+
+1. **Combine Shift and Output Update Logic:**
+   - Merge the logic for updating the shift register and the output `q` into a single `always` block to ensure synchronous operation and eliminate potential timing issues.
+
+2. **Ensure Correct Arithmetic Shifting:**
+   - Explicitly handle the sign extension for arithmetic right shifts to ensure that the sign bit is propagated correctly.
+
+3. **Initial Reset:**
+   - Ensure that the shift register and output `q` are properly initialized during reset to avoid any undefined states at the beginning of the simulation.
+
+### Revised Code:
+
+Here's the revised Verilog code with the suggested fixes:
+
+```verilog
+module TopModule (
+    input clk,           // Clock input
+    input load,          // Load control signal
+    input ena,           // Enable signal for shifting
+    input [1:0] amount,  // 2-bit input to choose shift amount and direction
+    input [63:0] data,   // 64-bit input data
+    output reg [63:0] q  // 64-bit output of the shift register
+);
+
+    // Register Initialization
+    reg [63:0] shift_reg; // 64-bit shift register to hold current value
+
+    // Combined Always Block for Synchronous Operations and Output Update
+    always @(posedge clk) begin
+        if (load) begin
+            shift_reg <= data; // Load data into shift register
+        end
+        else if (ena) begin
+            case (amount)
+                2'b00: shift_reg <= shift_reg << 1;  // Shift left by 1 bit
+                2'b01: shift_reg <= shift_reg << 8;  // Shift left by 8 bits
+                2'b10: shift_reg <= {shift_reg[63], shift_reg[63:1]}; // Arithmetic shift right by 1 bit
+                2'b11: shift_reg <= {{8{shift_reg[63]}}, shift_reg[63:8]}; // Arithmetic shift right by 8 bits
+            endcase
+        end
+        q <= shift_reg; // Update output
+    end
+
+endmodule
+```
+
+### Explanation:
+
+- **Combined Logic:** The logic for shifting and updating `q` is combined into one `always` block, ensuring that operations are synchronized.
+- **Correct Arithmetic Shift:** The arithmetic right shift operations explicitly handle sign extension by replicating the MSB.
+- **Synchronous Output Update:** The output `q` is updated synchronously with the shift register, ensuring correct timing. 
+
+With these fixes, the module should now more closely match the expected behavior as defined by the `RefModule`.

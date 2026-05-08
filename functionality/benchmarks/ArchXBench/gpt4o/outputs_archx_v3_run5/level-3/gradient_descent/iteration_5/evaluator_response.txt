@@ -1,0 +1,156 @@
+The "Timeout" error suggests that the `ready` signal is not being asserted, causing the testbench to wait indefinitely at the `wait (ready == 1);` statement. This could be due to the FSM not reaching the `DONE` state. Here are potential causes and suggested fixes:
+
+### Potential Causes of Timeout:
+
+1. **Convergence Condition Too Strict:**
+   - The convergence condition `(product < 2 && product > -2)` might not be met, especially if the values are not scaling as intended in the fixed-point representation.
+
+2. **FSM Transition Issues:**
+   - The FSM might not be transitioning to the `DONE` state due to incorrect handling of the `iter_count` or convergence condition.
+
+3. **Reset or Start Signal Handling:**
+   - The reset or start signal might not be handled correctly, causing the FSM to not initialize properly.
+
+### Suggested Fixes:
+
+1. **Adjust Convergence Threshold:**
+   - Consider using a larger threshold for convergence to ensure it can be met, or adjust based on the scaling factor used in fixed-point arithmetic.
+
+2. **Ensure Proper Iteration and State Management:**
+   - Verify that `iter_count` is correctly incremented and that the FSM transitions are properly handled.
+
+3. **Debugging Statements:**
+   - Add debugging statements to monitor the FSM state, `iter_count`, and `product` to gain insight into the operation during simulation.
+
+4. **Review Signal Handling:**
+   - Ensure that the `start` and `reset` signals are handled correctly in the FSM to allow proper initialization and operation.
+
+### Code Adjustments:
+
+Here are the suggested changes to address these issues:
+
+```verilog
+module gradient_descent_poly #(
+    parameter N = 16,   // Bit-width
+    parameter M = 8,    // Fractional bits
+    parameter MAX_ITER = 100
+)(
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] x,
+    input signed [N-1:0] alpha,
+    input signed [N-1:0] a,
+    input signed [N-1:0] b,
+    output reg signed [N-1:0] x_next,
+    output reg ready
+);
+
+    // FSM States
+    typedef enum reg [1:0] {
+        IDLE = 2'b00,
+        CALC = 2'b01,
+        DONE = 2'b10
+    } state_t;
+
+    state_t state, next_state;
+
+    // Intermediate registers and variables
+    reg signed [N+M-1:0] f_prime; // Extended bit-width for fixed-point multiplication
+    reg signed [N+M-1:0] product; // For alpha * f'(x)
+    reg [7:0] iter_count;         // Iteration counter
+
+    // FSM and Output Logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset logic
+            state <= IDLE;
+            x_next <= 0;
+            ready <= 0;
+            iter_count <= 0;
+        end else begin
+            state <= next_state;
+
+            // Iteration and calculation logic
+            case (state)
+                IDLE: begin
+                    // Latch inputs and initialize
+                    if (start) begin
+                        x_next <= x;
+                        iter_count <= 0;
+                        ready <= 0; // Reset ready signal
+                    end
+                end
+
+                CALC: begin
+                    // Gradient calculation: f'(x) = ((2 * a * x) >>> M) + b
+                    f_prime <= ((2 * a * x_next) >>> M) + b;
+
+                    // Gradient descent update: x_next = x - alpha * (f'(x))
+                    product <= (alpha * f_prime) >>> M;
+                    x_next <= x_next - product;
+
+                    // Increment iteration count
+                    iter_count <= iter_count + 1;
+
+                    // Debug: Display iteration and product values
+                    $display("State: CALC, Iteration: %d, Product: %d", iter_count, product);
+
+                    // Check for convergence or max iterations
+                    // Adjusted threshold to account for fixed-point scaling
+                    if (iter_count >= MAX_ITER || (product < 10 && product > -10)) begin
+                        next_state <= DONE;
+                    end
+                end
+
+                DONE: begin
+                    // Output is ready
+                    ready <= 1;
+                    // Debug: Display when DONE state is reached
+                    $display("State: DONE, Iteration: %d", iter_count);
+                end
+            endcase
+        end
+    end
+
+    // State Transition Logic
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (start) begin
+                    next_state = CALC;
+                end else begin
+                    next_state = IDLE;
+                end
+            end
+
+            CALC: begin
+                if (iter_count >= MAX_ITER || (product < 10 && product > -10)) begin
+                    next_state = DONE;
+                end else begin
+                    next_state = CALC;
+                end
+            end
+
+            DONE: begin
+                if (rst) begin
+                    next_state = IDLE;
+                end else begin
+                    next_state = DONE;
+                end
+            end
+
+            default: begin
+                next_state = IDLE;
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Convergence Threshold:** Increased the threshold to `(product < 10 && product > -10)` to ensure it is achievable within the precision of the fixed-point arithmetic.
+- **Debugging Statements:** Added `$display` statements to monitor FSM state transitions and key variable values during simulation. This will help to diagnose whether the `CALC` state is reached and exited properly.
+- **State Management:** Ensured proper handling of the `start` and `reset` signals to facilitate correct initialization and transitions.

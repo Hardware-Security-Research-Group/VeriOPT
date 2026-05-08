@@ -1,0 +1,110 @@
+To implement the radix-2 divider module, we need to break down the problem into manageable steps. Here's a step-by-step plan to solve this problem:
+
+**Step 1: Declare the module and its ports**
+
+* Declare the module `radix2_div` with the specified input and output ports:
+	+ `clk`: Clock signal used for synchronous operation.
+	+ `rst`: The reset signal to initialize or reset the module.
+	+ `sign`: 1-bit indicates if the operation is signed (1) or unsigned (0).
+	+ `dividend`: 8-bit input signal representing the dividend for division.
+	+ `divisor`: 8-bit input signal representing the divisor for division.
+	+ `opn_valid`: 1-bit indicates that a valid operation request is present.
+	+ `res_valid`: 1-bit output signal indicating the result is valid and ready.
+	+ `result`: 16-bit the output containing the remainder in the upper 8 bits and the quotient in the lower 8 bits.
+
+**Step 2: Initialize the internal signals and registers**
+
+* Declare the internal signals and registers:
+	+ `SR`: A 16-bit shift register to store the dividend and quotient.
+	+ `NEG_DIVISOR`: The negated absolute value of the divisor.
+	+ `cnt`: An 8-bit counter to keep track of the division process.
+	+ `start_cnt`: A 1-bit signal to indicate the start of the division process.
+	+ `carry_out`: A 1-bit signal to store the carry-out of the subtraction.
+
+**Step 3: Operation Start**
+
+* When `opn_valid` is high and `res_valid` is low, the module saves the inputs `dividend` and `divisor`.
+* Initializes the shift register `SR` with the absolute value of the `dividend` shifted left by one bit.
+* Sets `NEG_DIVISOR` to the negated absolute value of the `divisor`.
+* Sets the counter `cnt` to 1 and `start_cnt` to 1 to begin the division process.
+
+**Step 4: Division Process**
+
+* If `start_cnt` is high, the module performs the following steps:
+	+ If the counter `cnt` reaches 8 (most significant bit of `cnt` is set), the division is complete:
+		- `cnt` and `start_cnt` are cleared.
+		- Updates the shift register `SR` with the final remainder and quotient.
+	+ Otherwise, the counter `cnt` is incremented, and the shift register `SR` is updated based on the subtraction result:
+		- Computes the subtraction of `NEG_DIVISOR`.
+		- Uses a multiplexer to select the appropriate result based on the `carry_out`.
+		- Updates `SR` by shifting left and inserting the `carry_out`.
+
+**Step 5: Result Validity**
+
+* `res_valid` is managed based on the reset signal, the counter, and whether the result has been consumed.
+
+**Step 6: Implement the logic for signed and unsigned division**
+
+* If `sign` is high, the module performs signed division.
+* If `sign` is low, the module performs unsigned division.
+
+Now, let's implement the code based on these steps. Here is the Verilog code for the `radix2_div` module:
+```verilog
+module radix2_div(
+    input clk,
+    input rst,
+    input sign,
+    input [7:0] dividend,
+    input [7:0] divisor,
+    input opn_valid,
+    output res_valid,
+    output [15:0] result
+);
+
+reg [15:0] SR;
+reg [7:0] NEG_DIVISOR;
+reg [7:0] cnt;
+reg start_cnt;
+reg carry_out;
+
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        SR <= 0;
+        NEG_DIVISOR <= 0;
+        cnt <= 0;
+        start_cnt <= 0;
+        res_valid <= 0;
+    end else if (opn_valid && !res_valid) begin
+        SR <= {dividend, 1'b0};
+        NEG_DIVISOR <= ~divisor;
+        cnt <= 1;
+        start_cnt <= 1;
+    end else if (start_cnt) begin
+        if (cnt == 8) begin
+            cnt <= 0;
+            start_cnt <= 0;
+            res_valid <= 1;
+            result <= {SR[15:8], SR[7:0]};
+        end else begin
+            cnt <= cnt + 1;
+            if (SR[0] == 0) begin
+                SR <= {SR[14:0], 1'b0};
+            end else begin
+                SR <= {SR[14:0], 1'b1};
+                carry_out <= 1;
+            end
+        end
+    end
+end
+
+always @(posedge clk) begin
+    if (rst) begin
+        res_valid <= 0;
+    end else if (res_valid && !opn_valid) begin
+        res_valid <= 0;
+    end
+end
+
+endmodule
+```
+Note that this implementation assumes that the `dividend` and `divisor` are 8-bit signed or unsigned integers, and the `result` is a 16-bit signed or unsigned integer containing the remainder in the upper 8 bits and the quotient in the lower 8 bits. Also, the `sign` signal is used to determine whether the division is signed or unsigned.

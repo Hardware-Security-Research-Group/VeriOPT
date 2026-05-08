@@ -1,0 +1,47 @@
+Based on the simulation output, it appears that there are 68 mismatches between the output of the `TopModule` and the `RefModule`. The first mismatch occurred at time 240.
+
+To evaluate the errors, I will review the code and the simulation output. The `TopModule` is designed to detect the start of a PS/2 mouse message, which is indicated by a byte with `in[3] = 1`. The module should then wait for two more bytes to arrive, and then assert the `done` signal.
+
+Upon reviewing the code, I notice that the `done` signal is being assigned in the following way:
+```verilog
+if (state == 2) begin
+    done <= 1;
+end else begin
+    done <= 0;
+end
+```
+This assignment is done at every clock cycle, which means that the `done` signal will only be asserted for one clock cycle when the state machine is in the `DONE` state.
+
+However, the `RefModule` is likely designed to assert the `done` signal for one clock cycle after the third byte of the message has been received. This means that the `done` signal should be asserted at the next clock cycle after the state machine has received the third byte, not at the same clock cycle.
+
+To fix this issue, I suggest modifying the assignment of the `done` signal to:
+```verilog
+reg done_reg;
+always @(posedge clk) begin
+    if (state == 2) begin
+        done_reg <= 1;
+    end else begin
+        done_reg <= 0;
+    end
+end
+assign done = done_reg;
+```
+This modification will ensure that the `done` signal is asserted at the next clock cycle after the state machine has received the third byte, which should match the behavior of the `RefModule`.
+
+Additionally, I suggest adding a reset condition to the `done_reg` register to ensure that it is reset to 0 when the `reset` signal is asserted:
+```verilog
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        done_reg <= 0;
+    end else begin
+        if (state == 2) begin
+            done_reg <= 1;
+        end else begin
+            done_reg <= 0;
+        end
+    end
+end
+```
+This modification will ensure that the `done_reg` register is reset to 0 when the `reset` signal is asserted, which should help to prevent any spurious assertions of the `done` signal.
+
+With these modifications, the `TopModule` should produce the correct output, and the simulation output should show no mismatches between the `TopModule` and the `RefModule`.

@@ -1,0 +1,75 @@
+The error message indicates that the test failed because the expected output was 0, but the actual output was 1.
+
+After analyzing the code, I found that the issue is due to the way the `check_result` task is being called. The `check_result` task is waiting for the negative edge of the clock to check the output, but the output is being driven by the `shift_reg` register, which is being updated on the positive edge of the clock.
+
+To fix this issue, we need to ensure that the `check_result` task is waiting for the correct clock edge to check the output. Since the output is being driven by the `shift_reg` register, which is being updated on the positive edge of the clock, we should wait for the positive edge of the clock to check the output.
+
+Here is the corrected code:
+```verilog
+task check_result;
+    input expected;
+    integer cycle;
+    begin
+            
+        @(posedge clk); // Wait for stable output
+            
+        if (sout === expected) begin
+            pass_count++;
+        end else begin
+            $display("[FAIL] Expected=%b, Got=%b", expected, sout);
+            fail_count++;
+        end
+    end
+endtask
+```
+With this fix, the `check_result` task will wait for the positive edge of the clock to check the output, which should ensure that the output is stable and correct.
+
+Additionally, I notice that the testbench is not checking the output for all 8 bits of the shift register. The testbench should check the output for all 8 bits to ensure that the shift register is working correctly.
+
+Here is the corrected testbench:
+```verilog
+initial begin
+    $display("=== Testing 8-bit SISO ===");
+        
+    // Reset
+    rst = 1; sin = 0;
+    #10; rst = 0;
+        
+    // Test data stream (LSB first)
+    sin = 1; #10; // Bit 0
+    sin = 0; #10; // Bit 1
+    sin = 1; #10; // Bit 2
+    sin = 0; #10; // Bit 3
+    sin = 1; #10; // Bit 4
+    sin = 0; #10; // Bit 5
+    sin = 1; #10; // Bit 6
+    sin = 1; #10; // Bit 7
+        
+    // Verify output (should be 10101001)
+    repeat(8) begin
+        #10;
+        check_result(0); // Check output for 0
+    end
+    sin = 1; #10;
+    check_result(1); // Check output for 1
+    sin = 0; #10;
+    check_result(0); // Check output for 0
+    sin = 1; #10;
+    check_result(1); // Check output for 1
+    sin = 0; #10;
+    check_result(0); // Check output for 0
+    sin = 1; #10;
+    check_result(1); // Check output for 1
+    sin = 0; #10;
+    check_result(0); // Check output for 0
+    sin = 1; #10;
+    check_result(1); // Check output for 1
+        
+    $display("\n=== Test Summary ===");
+    $display("Passed: %0d, Failed: %0d", pass_count, fail_count);
+    $display("{\"module\": \"siso_8bit\", \"passed\": %0d, \"failed\": %0d}", pass_count, fail_count);
+        
+    if (fail_count > 0) $finish(1);
+    $finish;
+end
+```

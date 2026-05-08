@@ -1,0 +1,51 @@
+Upon reviewing the test results and the error message, it appears that the code is failing in handling the X-propagation test. Specifically, when the input is 4'bxxxx, the expected output is 2'bxx for `out` and 1'bx for `valid`. However, the current implementation defaults to 2'b00 and 1'b0 for `out` and `valid`, respectively, when no inputs are active.
+
+### Error Analysis:
+1. **X-propagation Handling:**
+   - The current implementation does not account for the case when the input vector `in` contains unknown (X) values. In digital design, especially for testing purposes, it's important to propagate unknown input states to the outputs to observe potential issues.
+
+### Suggested Fix:
+To address the X-propagation issue, you should modify the logic to explicitly handle cases where inputs may be unknown. In such cases, the output should reflect the unknown state.
+
+### Implementation Fix:
+Modify the combinational logic to check for unknown values in `in` and propagate them to `out` and `valid`.
+
+```verilog
+module priority_encoder_4to2 (
+    input  [3:0] in,      // Declare input port
+    output reg [1:0] out, // Declare 2-bit output
+    output reg        valid // Declare valid output
+);
+
+// Combinational Logic Block
+always @(*) begin
+    // Check if any input is unknown (X)
+    if (^in === 1'bx) begin
+        out = 2'bxx;   // Propagate X to output if input contains X
+        valid = 1'bx;  // Propagate X to valid if input contains X
+    end else if (in[3]) begin
+        out = 2'b11;   // Highest priority is in[3]
+        valid = 1;     // Set valid if any input is active
+    end else if (in[2]) begin
+        out = 2'b10;   // Next highest priority is in[2]
+        valid = 1;
+    end else if (in[1]) begin
+        out = 2'b01;   // Next highest priority is in[1]
+        valid = 1;
+    end else if (in[0]) begin
+        out = 2'b00;   // Lowest priority is in[0]
+        valid = 1;
+    end else begin
+        out = 2'b00;   // Default value when no input is active
+        valid = 0;     // No active input, valid is 0
+    end
+end
+
+endmodule
+```
+
+### Explanation:
+- The line `if (^in === 1'bx)` uses the XOR reduction operator (`^`) to detect if any bit in `in` is unknown (`x`). If any are unknown, it sets both `out` and `valid` to `x`.
+- This modification ensures that the unknown states are correctly propagated through the design, which is crucial for accurate simulation and testing.
+
+This should address the X-propagation test failure and pass all the provided test cases.

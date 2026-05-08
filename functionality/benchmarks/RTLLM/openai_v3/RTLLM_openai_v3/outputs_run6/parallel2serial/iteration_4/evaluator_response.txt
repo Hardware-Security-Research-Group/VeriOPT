@@ -1,0 +1,79 @@
+Given the testbench results showing 97 out of 100 failures, it's crucial to carefully re-evaluate the design and logic in the Verilog code. Let's investigate potential reasons for failure and suggest appropriate fixes:
+
+### Potential Issues:
+
+1. **Valid Signal Timing:**
+   - The `valid_out` signal may not be synchronized correctly with the `dout` signal. The timing of `valid_out` needs to be precise to match the expected outputs in the testbench.
+
+2. **Data and Output Sequencing:**
+   - The data shifting and the sequence of serial outputs might not align correctly with the expected behavior, leading to mismatches in the output.
+
+3. **Clock Synchronization:**
+   - Ensure all updates, including `dout` and `valid_out`, occur on the same clock edge to maintain synchronization.
+
+### Suggested Fixes:
+
+1. **Refactor Valid Signal Logic:**
+   - Ensure `valid_out` is asserted only when the first bit (`d[3]`) is output. This should occur once per 4-bit sequence, aligning with the start of a new parallel input.
+
+2. **Review Clock Edge Sensitivity:**
+   - Ensure all logic updates are synchronized to the positive edge of the clock. This includes resetting values on the positive edge to prevent timing mismatches.
+
+3. **Output Sequence and Timing:**
+   - Adjust the sequence in which data is loaded, shifted, and output to match the expected order and timing in the testbench.
+
+Here's a revised version of the code with these considerations:
+
+```verilog
+`timescale 1ns/1ns
+
+module parallel2serial (
+    input clk,               // Clock signal
+    input rst_n,             // Active low reset signal
+    input [3:0] d,           // 4-bit parallel data input
+    output reg valid_out,    // Valid signal for serial output
+    output reg dout          // Serial output
+);
+
+// Internal Register Declarations
+reg [3:0] data;             // Register to hold input data for serial conversion
+reg [1:0] cnt;              // 2-bit counter register
+
+// Reset and Data Handling Logic
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        // Reset the counter, valid output, and data
+        cnt <= 2'b00;
+        valid_out <= 1'b0;
+        data <= 4'b0;
+    end else begin
+        if (cnt == 2'b00) begin
+            // Load new data from input when counter is 0
+            data <= d;
+            valid_out <= 1'b1; // Set valid_out for the first bit
+        end else begin
+            // Shift data otherwise
+            data <= {data[2:0], 1'b0}; // Shift data left by 1 bit
+            valid_out <= 1'b0; // Clear valid_out for subsequent bits
+        end
+        // Increment counter
+        cnt <= cnt + 1;
+    end
+end
+
+// Serial Output Logic
+always @(posedge clk) begin
+    // Assign the MSB of data to dout as serial output
+    dout <= data[3];
+end
+
+endmodule
+```
+
+### Explanation
+
+- **Valid Signal Logic:** The `valid_out` is set high only during the cycle when the first bit (`d[3]`) is output, ensuring the signal alignment with the expected output.
+- **Clock Synchronization:** All updates are synchronized with the positive clock edge to maintain consistent timing.
+- **Ensure Sequential Output:** The logic ensures data is processed and shifted correctly, aligning with the expected serial output order.
+
+These changes should help address the failures and improve alignment with the testbench expectations.

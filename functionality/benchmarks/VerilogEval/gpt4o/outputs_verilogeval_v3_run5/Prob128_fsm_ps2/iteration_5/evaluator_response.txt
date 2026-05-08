@@ -1,0 +1,101 @@
+The simulation output indicates there are still significant mismatches between the `TopModule` and the `RefModule`, with 149 mismatches out of 400 samples. This suggests that the FSM logic or the `done` signal is not being asserted correctly, leading to frequent misalignment with the expected output.
+
+### Evaluation and Potential Issues:
+
+1. **State Transition Logic:**
+   - The FSM may not be correctly identifying message boundaries, particularly due to issues with how states transition based on the input stream.
+
+2. **Output Logic Timing:**
+   - The `done` signal might be improperly synchronized with the state transitions, leading to incorrect assertion or timing issues.
+
+3. **Handling of Input Signals:**
+   - There might be issues with how the input `in` is interpreted, especially regarding when to transition based on `in[3]` and handling intermediate states.
+
+### Suggested Fixes:
+
+1. **Review and Refine State Transition Logic:**
+   - Re-evaluate the conditions for state transitions, especially the conditions that determine when to move from `IDLE` to `BYTE_1` and from `BYTE_3` back to `IDLE`.
+   - Consider using additional signals to track when a complete three-byte message is received and use this to drive the `done` signal.
+
+2. **Adjust Output Logic for Synchronization:**
+   - Ensure the `done` signal is asserted only after a valid three-byte sequence has been fully received and processed.
+
+3. **Debugging and Verification:**
+   - Implement intermediate signals or use assertions to verify the current state and transitions during simulation to identify any logical discrepancies.
+
+Here's a refined version of the code with these considerations:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output done
+);
+
+    // Parameters for state encoding
+    parameter IDLE = 2'b00;
+    parameter BYTE_1 = 2'b01;
+    parameter BYTE_2 = 2'b10;
+    parameter BYTE_3 = 2'b11;
+
+    // Registers for state tracking
+    reg [1:0] state;
+    reg [1:0] next_state;
+    reg done_reg;
+
+    // Fix: State Register Logic
+    // Ensure state is properly initialized to IDLE on reset
+    always @(posedge clk) begin
+        if (reset) begin
+            state <= IDLE; // Reset state to IDLE
+        end else begin
+            state <= next_state; // Update state to next_state
+        end
+    end
+
+    // Fix: Next State Logic
+    // Verify correct transitions and handle message boundaries
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (in[3] == 1'b1)
+                    next_state = BYTE_1; // Transition to BYTE_1 if in[3] is 1
+                else
+                    next_state = IDLE; // Remain in IDLE if in[3] is 0
+            end
+            BYTE_1: begin
+                next_state = BYTE_2; // Transition to BYTE_2 unconditionally
+            end
+            BYTE_2: begin
+                next_state = BYTE_3; // Transition to BYTE_3 unconditionally
+            end
+            BYTE_3: begin
+                next_state = IDLE; // Transition back to IDLE unconditionally
+            end
+            default: next_state = IDLE; // Default case to handle unforeseen scenarios
+        endcase
+    end
+
+    // Fix: Output Logic
+    // Correctly assert done signal after a complete message
+    always @(posedge clk) begin
+        if (reset) begin
+            done_reg <= 0; // Reset done_reg to 0
+        end else if (state == BYTE_3 && in[3] == 1'b1) begin
+            done_reg <= 1; // Assert done after a complete message is detected
+        end else begin
+            done_reg <= 0; // Otherwise, set done_reg to 0
+        end
+    end
+
+    // Assign output
+    assign done = done_reg; // Assign the value of done_reg to the output port done
+
+endmodule
+```
+
+### Next Steps:
+- Rerun the testbench with this updated code.
+- Use waveform analysis tools to closely observe state transitions and verify the timing of the `done` signal.
+- If mismatches persist, consider adding further logging or assertions to capture state transitions and conditions in more detail.

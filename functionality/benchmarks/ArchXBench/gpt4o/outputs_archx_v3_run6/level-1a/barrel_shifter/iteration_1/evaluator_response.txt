@@ -1,0 +1,88 @@
+The errors in the testbench results suggest that the current implementation of the Barrel Shifter module is not correctly handling shifts for larger shift amounts, particularly when they exceed certain bit boundaries. The key issues seem to be:
+
+1. **Incorrect Handling of Larger Shift Amounts**:
+   - The current implementation uses a three-stage shift logic with 1-bit, 2-bit, and 4-bit shifts. This is insufficient for a 16-bit data width, as it only covers shifts up to 7 bits (1+2+4) in total. We need to extend the logic to handle shifts up to 15 bits.
+
+2. **Arithmetic Right Shift Handling**:
+   - The arithmetic right shift might not be correctly extending the sign bit for the entire data width. This could cause incorrect results for cases where the data is negative (most significant bit is 1).
+
+### Suggested Fixes:
+
+To address these issues, we will make the following changes:
+
+1. **Extend Shift Stages**:
+   - Add additional stages for shifting by 8 bits in one go. This will cover the full range of shifts from 0 to 15 bits.
+
+2. **Improved Arithmetic Right Shift**:
+   - Ensure that the arithmetic right shift correctly extends the sign bit across all positions when `arith` is set and `dir` is set for right shift.
+
+Here is the updated implementation:
+
+```verilog
+module barrel_shifter #(
+    parameter N = 16,  // Data bit-width
+    parameter M = 4    // Shift amount control width
+)(
+    input  [N-1:0] data,  // Input data word
+    input  [M-1:0] shamt, // Shift amount control signal
+    input          dir,   // Direction control signal (0: left, 1: right)
+    input          arith, // Arithmetic shift indicator for right shift
+    output [N-1:0] out    // Output shifted data
+);
+
+    // Internal wires for different stages of shifting
+    wire [N-1:0] stage1, stage2, stage3, stage4;
+
+    // Combinational Logic for Shifting (Left and Right shifts)
+    generate
+        genvar i;
+        for (i = 0; i < N; i = i + 1) begin : SHIFT_LOGIC
+            // Multiplexer Arrangement for Stage 1 (1-bit shift)
+            assign stage1[i] = (shamt[0]) ? 
+                               (dir ? ((i == N-1) ? (arith ? data[N-1] : 1'b0) : data[i+1]) : 
+                                      ((i == 0)   ? 1'b0 : data[i-1])) : 
+                               data[i];
+        end
+    endgenerate
+
+    generate
+        for (i = 0; i < N; i = i + 1) begin : STAGE2_LOGIC
+            // Multiplexer Arrangement for Stage 2 (2-bit shift)
+            assign stage2[i] = (shamt[1]) ? 
+                               (dir ? ((i >= N-2) ? (arith ? data[N-1] : 1'b0) : stage1[i+2]) : 
+                                      ((i < 2)     ? 1'b0 : stage1[i-2])) : 
+                               stage1[i];
+        end
+    endgenerate
+
+    generate
+        for (i = 0; i < N; i = i + 1) begin : STAGE3_LOGIC
+            // Multiplexer Arrangement for Stage 3 (4-bit shift)
+            assign stage3[i] = (shamt[2]) ? 
+                               (dir ? ((i >= N-4) ? (arith ? data[N-1] : 1'b0) : stage2[i+4]) : 
+                                      ((i < 4)     ? 1'b0 : stage2[i-4])) : 
+                               stage2[i];
+        end
+    endgenerate
+
+    generate
+        for (i = 0; i < N; i = i + 1) begin : STAGE4_LOGIC
+            // Multiplexer Arrangement for Stage 4 (8-bit shift)
+            assign stage4[i] = (shamt[3]) ? 
+                               (dir ? ((i >= N-8) ? (arith ? data[N-1] : 1'b0) : stage3[i+8]) : 
+                                      ((i < 8)     ? 1'b0 : stage3[i-8])) : 
+                               stage3[i];
+        end
+    endgenerate
+
+    // Direction Control and Final Output Assignment
+    assign out = stage4;
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Additional Stage (Stage 4)**: Added a fourth stage to handle 8-bit shifts directly. This allows for any shift amount from 0 to 15 to be correctly processed.
+- **Arithmetic Right Shift**: Ensured that when performing arithmetic right shifts, vacant positions are filled with the sign bit across all shift stages.
+
+These changes should fix the issues observed in the testbench results, particularly for larger shift amounts and arithmetic right shifts.

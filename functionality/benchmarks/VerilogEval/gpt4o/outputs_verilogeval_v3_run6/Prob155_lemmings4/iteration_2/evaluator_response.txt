@@ -1,0 +1,149 @@
+Based on the testbench results and the mismatch counts, let's evaluate the errors and suggest necessary fixes to the `TopModule` implementation.
+
+### Observations:
+
+1. **Mismatches in `walk_left` and `walk_right`:**
+   - Mismatches occur starting at time 580 for `walk_left` and time 600 for `walk_right`.
+   - This suggests a potential issue with the transitions between walking states or resuming the correct walking state after falling or digging.
+
+2. **Mismatches in `aaah`:**
+   - Mismatches occur starting at time 690, suggesting issues with entering or exiting the `FALLING` state.
+
+3. **Mismatches in `digging`:**
+   - Mismatches occur starting at time 620, indicating potential issues with transitioning into or out of the `DIGGING` state.
+
+### Suggested Fixes:
+
+1. **Ensure Correct State Transition Logic:**
+   - Review the transition logic for walking states to ensure that the FSM resumes the correct state after falling.
+   - Check that transitions respect the priority: falling > digging > direction change, and that the direction is correctly stored and resumed.
+
+2. **Refine Falling Logic:**
+   - Ensure that the `FALLING` state duration is correctly managed and transitions to `SPLATTER` after 20 cycles effectively.
+   - Double-check that once the ground is detected, the Lemming resumes the last walking state.
+
+3. **Digging Priority:**
+   - Review the conditions for entering the `DIGGING` state to ensure it only happens when the Lemming is on the ground and not falling.
+   - Ensure that the Lemming transitions to `FALLING` from `DIGGING` when the ground disappears.
+
+4. **Debugging and Testing:**
+   - Add debug messages or assertions to track state transitions and verify if the FSM behaves as expected during simulation.
+   - Consider edge cases and ensure that the FSM handles transitions correctly when multiple conditions are met simultaneously.
+
+### Code Adjustments:
+
+Here are some specific areas to review and adjust in the code:
+
+- Ensure that `last_direction` is correctly updated and utilized when transitioning back from `FALLING`.
+- Double-check transitions from `DIGGING` to `FALLING` and back to walking states.
+- Verify the logic for `ground` checks and ensure that it works consistently across transitions.
+
+Let's adjust the code to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    input dig,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah,
+    output reg digging
+);
+
+// State definitions using parameters
+parameter IDLE = 3'b000;
+parameter WALK_LEFT = 3'b001;
+parameter WALK_RIGHT = 3'b010;
+parameter FALLING = 3'b011;
+parameter DIGGING = 3'b100;
+parameter SPLATTER = 3'b101;
+
+// Registers for state and counters
+reg [2:0] state, next_state;
+reg [4:0] fall_counter; // 5-bit counter to track fall duration
+reg last_direction; // 1: right, 0: left
+
+// Step 2: Initialize State and Counters
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        state <= WALK_LEFT; // Reset to initial state
+        fall_counter <= 5'd0; // Initialize fall counter
+        last_direction <= 1'b0; // Initialize last direction to left
+    end else begin
+        state <= next_state; // Update state
+        if (state == FALLING)
+            fall_counter <= fall_counter + 1'b1; // Increment fall counter in FALLING state
+        else
+            fall_counter <= 5'd0; // Reset counter in other states
+    end
+end
+
+// Step 3: State Transition Logic
+always @(*) begin
+    case (state)
+        WALK_LEFT: begin
+            if (!ground)
+                next_state = FALLING; // Transition to FALLING if ground is 0
+            else if (dig)
+                next_state = DIGGING; // Transition to DIGGING if dig is 1
+            else if (bump_left)
+                next_state = WALK_RIGHT; // Transition to WALK_RIGHT if bumped
+            else
+                next_state = WALK_LEFT; // Remain in WALK_LEFT
+        end
+        WALK_RIGHT: begin
+            if (!ground)
+                next_state = FALLING; // Transition to FALLING if ground is 0
+            else if (dig)
+                next_state = DIGGING; // Transition to DIGGING if dig is 1
+            else if (bump_right)
+                next_state = WALK_LEFT; // Transition to WALK_LEFT if bumped
+            else
+                next_state = WALK_RIGHT; // Remain in WALK_RIGHT
+        end
+        DIGGING: begin
+            if (!ground)
+                next_state = FALLING; // Transition to FALLING if ground is 0
+            else
+                next_state = DIGGING; // Remain in DIGGING
+        end
+        FALLING: begin
+            if (ground) begin
+                if (fall_counter > 5'd20)
+                    next_state = SPLATTER; // Transition to SPLATTER if fall too long
+                else
+                    next_state = (last_direction) ? WALK_RIGHT : WALK_LEFT; // Resume last direction if ground is 1
+            end else
+                next_state = FALLING; // Remain in FALLING
+        end
+        SPLATTER: begin
+            next_state = SPLATTER; // Remain in SPLATTER
+        end
+        default: begin
+            next_state = WALK_LEFT; // Default to WALK_LEFT
+        end
+    endcase
+end
+
+// Step 4: Output Logic
+always @(*) begin
+    walk_left = (state == WALK_LEFT);
+    walk_right = (state == WALK_RIGHT);
+    aaah = (state == FALLING);
+    digging = (state == DIGGING);
+end
+
+// Fix: Update last_direction when changing walking states
+always @(posedge clk) begin
+    if (state == WALK_LEFT || state == WALK_RIGHT)
+        last_direction <= (state == WALK_RIGHT);
+end
+
+endmodule
+```
+
+These changes aim to address the potential issues with state transitions and ensure that the FSM handles all conditions correctly. Re-run the testbench to verify if these adjustments resolve the mismatches.

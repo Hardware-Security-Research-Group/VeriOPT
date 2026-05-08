@@ -1,0 +1,86 @@
+Given the persistent mismatches in the `done` signal, it's clear that further analysis and adjustments are needed. Here are the potential issues and suggested fixes:
+
+### Potential Issues and Fixes
+
+1. **State Transition Logic:**
+   - **Issue:** The `done` signal assertion may be misaligned with the expected timing, especially if the transition logic isn't correctly synchronized with message boundaries.
+   - **Fix:** Reassess the condition under which the `done` signal is asserted, ensuring it aligns precisely with the end of the message.
+
+2. **Handling Edge Cases:**
+   - **Issue:** The FSM might not robustly handle edge cases, such as consecutive bytes with `in[3] = 1`.
+   - **Fix:** Implement logic to handle consecutive message starts or noise in the input stream, ensuring `done` is only asserted for complete, valid messages.
+
+3. **Reset and Synchronization:**
+   - **Issue:** The reset mechanism or synchronization between states might not be fully effective, leading to incorrect state transitions after reset.
+   - **Fix:** Ensure the reset not only initializes the FSM but also properly synchronizes state transitions post-reset.
+
+### Suggested Code Fixes
+
+Let's outline code adjustments to address these issues:
+
+```verilog
+`timescale 1ns/1ns
+
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+// Define the FSM states
+parameter IDLE = 2'b00, BYTE1 = 2'b01, BYTE2 = 2'b10, BYTE3 = 2'b11;
+
+// Registers for current and next state
+reg [1:0] current_state, next_state;
+
+// Implement the state transition logic for the FSM
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        current_state <= IDLE; // Reset the state to IDLE
+        done <= 1'b0; // Ensure done is reset during reset
+    end else begin
+        current_state <= next_state; // Update state
+    end
+end
+
+// Determine the next state logic
+always @(*) begin
+    // Default next state is the current state
+    next_state = current_state;
+    done = 1'b0; // Default done signal to 0
+
+    case (current_state)
+        IDLE: begin
+            if (in[3] == 1'b1) begin
+                next_state = BYTE1; // Transition to BYTE1 when in[3] = 1
+            end
+        end
+
+        BYTE1: begin
+            if (in[3] == 1'b0) begin // Consider noise or consecutive starts
+                next_state = BYTE2; // Move to BYTE2 after receiving first byte
+            end
+        end
+
+        BYTE2: begin
+            next_state = BYTE3; // Move to BYTE3 after receiving second byte
+        end
+
+        BYTE3: begin
+            next_state = IDLE; // Move back to IDLE after third byte
+            done = 1'b1; // Signal done after third byte
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transition Logic:** Adjusted to better handle noise and ensure proper alignment of `done` with message boundaries.
+- **Handling Edge Cases:** Added logic to handle edge cases where `in[3]` might be noisy or consecutive, allowing for smoother transitions.
+- **Reset and Synchronization:** Ensured reset logic is comprehensive, initializing the FSM and synchronizing transitions effectively post-reset.
+
+Re-run the testbench with these fixes to verify the correctness of the module.

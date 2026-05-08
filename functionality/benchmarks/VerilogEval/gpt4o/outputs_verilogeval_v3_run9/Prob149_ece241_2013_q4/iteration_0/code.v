@@ -1,0 +1,74 @@
+module TopModule (
+    input clk,         // Clock signal
+    input reset,       // Active-high synchronous reset
+    input [2:0] s,     // 3-bit input from sensors
+    output reg fr2,    // Output for flow rate control
+    output reg fr1,    // Output for flow rate control
+    output reg fr0,    // Output for flow rate control
+    output reg dfr     // Output for supplemental flow control
+);
+
+    // State encoding using local parameters
+    localparam STATE_HIGH = 2'b00;
+    localparam STATE_MID_HIGH = 2'b01;
+    localparam STATE_MID_LOW = 2'b10;
+    localparam STATE_LOW = 2'b11;
+
+    // Registers to hold current and previous states
+    reg [1:0] current_state, previous_state;
+
+    // State transition logic
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            // Reset logic: set to STATE_LOW and assert all outputs
+            current_state <= STATE_LOW;
+            previous_state <= STATE_LOW;
+        end else begin
+            // Capture previous state
+            previous_state <= current_state;
+
+            // Determine the current state based on input sensors
+            case (s)
+                3'b111: current_state <= STATE_HIGH;      // All sensors high
+                3'b011: current_state <= STATE_MID_HIGH;  // Two sensors high
+                3'b001: current_state <= STATE_MID_LOW;   // One sensor high
+                3'b000: current_state <= STATE_LOW;       // No sensors high
+                default: current_state <= current_state;  // Remain in the current state
+            endcase
+        end
+    end
+
+    // Output logic based on current and previous states
+    always @(*) begin
+        // Default all outputs to zero
+        fr0 = 0;
+        fr1 = 0;
+        fr2 = 0;
+        dfr = 0;
+
+        // Set outputs based on current state
+        case (current_state)
+            STATE_HIGH: begin
+                // No outputs asserted
+            end
+            STATE_MID_HIGH: begin
+                fr0 = 1;  // Nominal flow rate
+            end
+            STATE_MID_LOW: begin
+                fr0 = 1;
+                fr1 = 1;  // Increased flow rate
+            end
+            STATE_LOW: begin
+                fr0 = 1;
+                fr1 = 1;
+                fr2 = 1;  // Maximum flow rate
+            end
+        endcase
+
+        // Set supplemental flow control based on state changes
+        if (current_state != previous_state && current_state < previous_state) begin
+            dfr = 1;  // Open supplemental flow valve
+        end
+    end
+
+endmodule

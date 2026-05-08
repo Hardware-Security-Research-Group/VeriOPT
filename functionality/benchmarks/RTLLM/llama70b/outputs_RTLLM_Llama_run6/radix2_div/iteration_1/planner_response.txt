@@ -1,0 +1,120 @@
+To implement the simplified radix-2 divider as described, the following implementation steps can be identified:
+
+### Step 1: Declare the Module and Parameters
+- Declare the module `radix2_div` with the specified input and output ports: `clk`, `rst`, `sign`, `dividend`, `divisor`, `opn_valid`, `res_valid`, and `result`.
+- Define any necessary parameters or constants, such as the width of the operands (8 bits) and the result (16 bits).
+
+### Step 2: Initialize Registers and Variables
+- Declare registers to hold the inputs `dividend` and `divisor`, and variables to store the absolute values of these inputs.
+- Initialize a shift register `SR` to hold the dividend shifted left by one bit.
+- Declare a variable `NEG_DIVISOR` to hold the negated absolute value of the divisor.
+- Initialize a counter `cnt` to 0 and a flag `start_cnt` to indicate the start of the division process.
+
+### Step 3: Operation Start Logic
+- Implement the logic to save the inputs `dividend` and `divisor` when `opn_valid` is high and `res_valid` is low.
+- Initialize `SR` with the absolute value of the dividend shifted left by one bit.
+- Set `NEG_DIVISOR` to the negated absolute value of the divisor.
+- Set the counter `cnt` to 1 and `start_cnt` to 1 to begin the division process.
+
+### Step 4: Division Process Logic
+- Implement the division process that occurs when `start_cnt` is high.
+- Check if the counter `cnt` has reached 8; if so, the division is complete, and `cnt` and `start_cnt` should be cleared.
+- Update `SR` with the final remainder and quotient when the division is complete.
+- Otherwise, increment the counter `cnt`, and update `SR` based on the subtraction result:
+  - Compute the subtraction of `NEG_DIVISOR` from `SR`.
+  - Use a multiplexer to select the appropriate result based on the carry-out.
+  - Update `SR` by shifting left and inserting the carry-out.
+
+### Step 5: Result Validity Logic
+- Manage `res_valid` based on the reset signal, the counter, and whether the result has been consumed.
+- Set `res_valid` high when the division process is complete and the result is ready.
+
+### Step 6: Implement the Multiplexer Logic
+- The multiplexer selects the next value of `SR` based on the carry-out of the subtraction.
+
+### Step 7: Finalize the Result
+- When the division is complete, finalize the result by placing the remainder in the upper 8 bits and the quotient in the lower 8 bits of the `result` output.
+
+### Implementation in Verilog
+
+Here is how the implementation steps could be translated into Verilog code:
+
+```verilog
+module radix2_div(
+    input clk,
+    input rst,
+    input sign,
+    input [7:0] dividend,
+    input [7:0] divisor,
+    input opn_valid,
+    output res_valid,
+    input res_ready,
+    output [15:0] result
+);
+
+// Step 1: Declare registers and variables
+reg [7:0] dividend_reg, divisor_reg;
+reg [15:0] SR;
+reg [7:0] NEG_DIVISOR;
+reg [3:0] cnt;
+reg start_cnt;
+reg [15:0] result_reg;
+
+// Step 2 & 3: Operation start logic
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        dividend_reg <= 8'd0;
+        divisor_reg <= 8'd0;
+        SR <= 16'd0;
+        NEG_DIVISOR <= 8'd0;
+        cnt <= 4'd0;
+        start_cnt <= 1'b0;
+        res_valid <= 1'b0;
+    end else if (opn_valid && ~res_valid) begin
+        dividend_reg <= dividend;
+        divisor_reg <= divisor;
+        SR <= {1'b0, dividend_reg}; // Shift dividend left by one bit
+        NEG_DIVISOR <= ~divisor_reg + 1'b1; // Two's complement
+        cnt <= 1;
+        start_cnt <= 1'b1;
+    end
+end
+
+// Step 4: Division process logic
+always @(posedge clk) begin
+    if (start_cnt) begin
+        if (cnt == 8) begin
+            // Division complete, finalize result
+            result_reg <= {SR[15:8], SR[7:0]};
+            res_valid <= 1'b1;
+            cnt <= 4'd0;
+            start_cnt <= 1'b0;
+        end else begin
+            // Perform subtraction and update SR
+            reg [15:0] temp;
+            temp <= SR - {NEG_DIVISOR, 8'd0};
+            if (temp[15]) begin // Carry-out
+                SR <= {1'b1, temp[14:0]};
+            end else begin
+                SR <= {1'b0, temp[14:0]};
+            end
+            cnt <= cnt + 1;
+        end
+    end
+end
+
+// Step 5: Result validity logic
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        res_valid <= 1'b0;
+    end else if (res_valid && res_ready) begin
+        res_valid <= 1'b0;
+    end
+end
+
+assign result = result_reg;
+
+endmodule
+```
+
+This implementation follows the specified steps and should perform the division as described. Note that this is a basic implementation and might need adjustments based on specific requirements or optimizations.

@@ -1,0 +1,100 @@
+The test results indicate persistent mismatches in the `out_bytes` and `done` signals beginning at the same simulation time. This suggests that the timing or logic for asserting these signals is still misaligned with expectations. 
+
+### Potential Issues
+
+1. **Timing of `done` Signal:**
+   - The `done` signal should be asserted only for one clock cycle immediately following the reception of the third byte, but it may be remaining high longer than intended.
+
+2. **Output Latch Logic:**
+   - The `out_bytes` signal might not be correctly aligned with the `done` signal, resulting in incorrect values being output.
+
+3. **FSM Logic:**
+   - There may be a misunderstanding or misstep in the state transition logic that causes premature or delayed transitions, especially around the `BYTE3` state.
+
+### Suggested Fixes
+
+1. **Control `done` Duration:**
+   - Ensure that the `done` signal is asserted only for a single clock cycle after the third byte is received. This can be achieved by resetting `done` immediately after latching the output.
+
+2. **Refine State Transition Logic:**
+   - Double-check the state transition logic, particularly the conditions under which it transitions from `BYTE3` back to `IDLE`. The FSM should only transition states when appropriate conditions are met.
+
+3. **Synchronize `out_bytes` with `done`:**
+   - Update `out_bytes` simultaneously with the assertion of `done` to ensure consistent timing between these signals.
+
+### Revised Code Implementation
+
+```verilog
+module TopModule (
+    input clk,              // Clock signal
+    input reset,            // Active high synchronous reset signal
+    input [7:0] in,         // 8-bit input data stream
+    output reg [23:0] out_bytes, // 24-bit output for the message
+    output reg done         // Signal indicating a complete message is received
+);
+
+// Define states for the FSM
+parameter IDLE = 2'b00, BYTE1 = 2'b01, BYTE2 = 2'b10, BYTE3 = 2'b11;
+reg [1:0] state; // Register to hold the current state
+
+// Registers to store the message bytes
+reg [7:0] byte1, byte2, byte3;
+
+// Temporary storage for the output bytes
+reg [23:0] temp_out_bytes;
+
+// Implement State Transitions
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset Logic
+        state <= IDLE;
+        done <= 1'b0;
+        byte1 <= 8'b0;
+        byte2 <= 8'b0;
+        byte3 <= 8'b0;
+        out_bytes <= 24'b0;
+        temp_out_bytes <= 24'b0;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (in[3] == 1) begin
+                    state <= BYTE1; // Move to BYTE1 state
+                end
+                done <= 1'b0; // Ensure done signal is low
+            end
+            BYTE1: begin
+                byte1 <= in; // Store first byte
+                state <= BYTE2; // Move to BYTE2 state
+            end
+            BYTE2: begin
+                byte2 <= in; // Store second byte
+                state <= BYTE3; // Move to BYTE3 state
+            end
+            BYTE3: begin
+                byte3 <= in; // Store third byte
+                temp_out_bytes <= {byte1, byte2, in}; // Prepare the complete message
+                done <= 1'b1; // Signal that a complete message is received
+                state <= IDLE; // Return to IDLE state
+            end
+        endcase
+    end
+end
+
+// Output Logic
+always @(posedge clk) begin
+    if (done) begin
+        out_bytes <= temp_out_bytes; // Latch the output bytes when done is asserted
+        done <= 1'b0; // Ensure done is only high for one clock cycle
+    end
+end
+
+endmodule
+```
+
+### Explanation of Changes
+
+- **`done` Signal Control:** The `done` signal is now reset immediately after `out_bytes` is latched, ensuring it is only asserted for one cycle.
+- **Ensure Synchronization:** The `out_bytes` is updated in sync with the `done` signal assertion, aiming to eliminate timing mismatches.
+- **State Transition Review:** The state logic was reviewed for accuracy, ensuring proper transitions based on input conditions. 
+
+These changes should address the synchronization and timing issues highlighted in the test results.

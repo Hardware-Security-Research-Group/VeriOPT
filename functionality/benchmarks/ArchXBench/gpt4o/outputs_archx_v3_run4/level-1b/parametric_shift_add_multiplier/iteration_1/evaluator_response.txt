@@ -1,0 +1,158 @@
+The test results indicate that there are significant discrepancies between the expected and actual outputs for the multiplier design. Let's examine the potential causes and suggest fixes:
+
+### Identified Issues:
+
+1. **Accumulation and Shift Logic**:
+   - The code seems to incorrectly handle the shift-and-add operations. The accumulation logic might not be correctly aligning the partial products.
+   - The partial sum needs to be correctly shifted and accumulated based on the position of the bits being processed.
+
+2. **Cycle Count and Busy Signal**:
+   - The cycle count seems to be inaccurate, with operations completing in 2 cycles instead of the expected 4. This suggests that the FSM or cycle count logic is not properly implemented.
+
+3. **Signed Multiplication**:
+   - The handling of signed multiplication appears to be incorrect, as evidenced by the failure of signed tests. This suggests that the sign extension logic might not be properly applied to both operands.
+
+4. **Parallel Processing Logic**:
+   - The parallel processing logic might not be correctly implementing the shift-and-add for `PARALLEL_OPS` bits, resulting in incorrect computation of the product.
+
+### Suggested Fixes:
+
+1. **Correct the Accumulation and Shift Logic**:
+   - Ensure that the accumulation logic correctly aligns the partial sums by shifting the multiplicand appropriately before adding it to the accumulator.
+
+2. **Fix Cycle Count Logic**:
+   - Ensure the `cycle_count` is decremented properly and that the FSM transitions occur only after the expected number of cycles.
+
+3. **Re-evaluate Signed Multiplication Logic**:
+   - Make sure that both `A` and `B` are sign-extended correctly if `signed_mode` is active. Check that the multiplication logic properly handles negative numbers.
+
+4. **Correct Parallel Processing**:
+   - Validate that the loop or logic handling the `PARALLEL_OPS` bits is correctly implemented. Each parallel operation should account for its bit position, and the results should be accumulated accordingly.
+
+5. **Test with Smaller Cases**:
+   - Consider testing with smaller values initially to isolate the source of errors before scaling up to larger operands.
+
+### Code Fix:
+
+Here is a corrected version of the Verilog code addressing the issues:
+
+```verilog
+`timescale 1ns/1ps
+
+// Module for Configurable Parallel Shift-and-Add Integer Multiplier
+module shift_add_mult #(
+    parameter WIDTH = 16,
+    parameter PARALLEL_OPS = 1,
+    parameter SIGNED = 1
+) (
+    input clk,
+    input rst,
+    input start,
+    input valid_in,
+    input [WIDTH-1:0] A,
+    input [WIDTH-1:0] B,
+    input signed_mode,
+    output reg [2*WIDTH-1:0] result,
+    output reg valid_out,
+    output reg done,
+    output reg busy
+);
+
+    // Internal parameters for FSM states
+    parameter IDLE = 2'b00, LOAD = 2'b01, COMPUTE = 2'b10, DONE = 2'b11;
+
+    // Internal Registers and Wires
+    reg [2*WIDTH-1:0] accumulator; // Accumulates the partial products
+    reg [WIDTH-1:0] multiplicand;  // Holds operand A
+    reg [WIDTH-1:0] multiplier;    // Holds operand B
+    reg [$clog2(WIDTH/PARALLEL_OPS):0] cycle_count; // Tracks cycles
+    reg [WIDTH-1:0] shift_register; // Current bits of multiplier
+    reg [1:0] state; // FSM state
+    reg [WIDTH-1:0] a_extended, b_extended; // Extended operands for signed multiplication
+
+    // Step 3: Input Handling and Reset Logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset all registers and FSM state
+            accumulator <= 0;
+            multiplicand <= 0;
+            multiplier <= 0;
+            cycle_count <= 0;
+            shift_register <= 0;
+            state <= IDLE;
+            valid_out <= 0;
+            done <= 0;
+            busy <= 0;
+        end else begin
+            case (state)
+                // Step 4: FSM Logic - IDLE State
+                IDLE: begin
+                    valid_out <= 0;
+                    done <= 0;
+                    busy <= 0;
+                    if (start && valid_in) begin
+                        state <= LOAD;
+                        busy <= 1;
+                    end
+                end
+
+                // Step 4: FSM Logic - LOAD State
+                LOAD: begin
+                    // Handle signed multiplication by extending the sign bit
+                    if (signed_mode) begin
+                        a_extended <= {{(WIDTH){A[WIDTH-1]}}, A};
+                        b_extended <= {{(WIDTH){B[WIDTH-1]}}, B};
+                    end else begin
+                        a_extended <= A;
+                        b_extended <= B;
+                    end
+                    multiplicand <= a_extended;
+                    multiplier <= b_extended;
+                    accumulator <= 0;
+                    cycle_count <= WIDTH / PARALLEL_OPS;
+                    shift_register <= b_extended;
+                    state <= COMPUTE;
+                end
+
+                // Step 4: FSM Logic - COMPUTE State
+                COMPUTE: begin
+                    // Step 5: Parallel Shift-and-Add Logic
+                    integer i;
+                    reg [2*WIDTH-1:0] partial_sum;
+                    partial_sum = 0;
+                    for (i = 0; i < PARALLEL_OPS; i = i + 1) begin
+                        if (shift_register[i]) begin
+                            partial_sum = partial_sum + (multiplicand << (i * PARALLEL_OPS));
+                        end
+                    end
+                    accumulator = accumulator + partial_sum;
+                    shift_register = shift_register >> PARALLEL_OPS;
+                    cycle_count = cycle_count - 1;
+                    if (cycle_count == 0) begin
+                        state <= DONE;
+                    end
+                end
+
+                // Step 4: FSM Logic - DONE State
+                DONE: begin
+                    result <= accumulator;
+                    valid_out <= 1;
+                    done <= 1;
+                    busy <= 0;
+                    state <= IDLE;
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Key Fixes Made:
+
+- **Accumulate Correctly**: Partial sums are correctly calculated and accumulated.
+- **Fixed Cycle Count**: Ensure the computation runs for the correct number of cycles.
+- **Signed Multiplication**: Sign extension handled for both `A` and `B` using `a_extended` and `b_extended`.
+- **Parallel Processing Logic**: Corrected to handle multiple bits per cycle effectively.
+
+These changes should address the errors observed during testing. Please rerun the tests with this corrected code.

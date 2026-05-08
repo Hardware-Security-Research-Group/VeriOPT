@@ -1,0 +1,203 @@
+Based on the error messages provided, here are the necessary fixes:
+
+1.  **Error: selected_twiddle_real is not a valid l-value in mode_selection.**
+
+    *   This error occurs because the `selected_twiddle_real` and `selected_twiddle_imag` are declared as wires, but they are being assigned values using the non-blocking assignment operator (`<=`) in the `mode_selection` module.
+    *   To fix this, declare `selected_twiddle_real` and `selected_twiddle_imag` as registers (`reg`) instead of wires.
+
+2.  **Error: Unable to bind wire/reg/memory `clk' in `tb_fft_16pt_iterative.dut.parameterization_inst.fft_iterative_inst.butterfly_unit_inst'**
+
+    *   This error occurs because the `butterfly_unit` module is not properly connected to the `clk` signal.
+    *   To fix this, add the `clk` signal as an input to the `butterfly_unit` module and connect it to the `clk` signal in the `fft_iterative` module.
+
+3.  **Error: Port 4 (stage) of fsm_controller expects 4 bits, got 1.**
+
+    *   This error occurs because the `stage` signal is declared as a 1-bit signal, but it is being connected to a 4-bit port in the `fsm_controller` module.
+    *   To fix this, declare the `stage` signal as a 4-bit signal (`reg [3:0] stage;`).
+
+4.  **Error: The argument to $signed must be a vector type.**
+
+    *   This error occurs because the `$signed` function is being used with a non-vector type argument.
+    *   To fix this, ensure that the argument to `$signed` is a vector type.
+
+5.  **Error: data_real_out[i] is not a valid l-value in tb_fft_16pt_iterative.dut.parameterization_inst.fft_iterative_inst.$ivl_for_loop1.**
+
+    *   This error occurs because the `data_real_out` and `data_imag_out` signals are declared as wires, but they are being assigned values using the non-blocking assignment operator (`<=`) in the `fft_iterative` module.
+    *   To fix this, declare `data_real_out` and `data_imag_out` as registers (`reg`) instead of wires.
+
+6.  **Error: Unable to bind wire/reg/memory `stage' in `tb_fft_16pt_iterative.dut.done_signal_generation_inst'**
+
+    *   This error occurs because the `stage` signal is not properly connected to the `done_signal_generation` module.
+    *   To fix this, add the `stage` signal as an input to the `done_signal_generation` module and connect it to the `stage` signal in the `fft_iterative` module.
+
+To fix these issues, the programmer should:
+
+*   Declare `selected_twiddle_real` and `selected_twiddle_imag` as registers (`reg`) instead of wires in the `mode_selection` module.
+*   Add the `clk` signal as an input to the `butterfly_unit` module and connect it to the `clk` signal in the `fft_iterative` module.
+*   Ensure that the argument to `$signed` is a vector type.
+*   Declare `data_real_out` and `data_imag_out` as registers (`reg`) instead of wires in the `fft_iterative` module.
+*   Add the `stage` signal as an input to the `done_signal_generation` module and connect it to the `stage` signal in the `fft_iterative` module.
+
+Here is the updated code with the necessary fixes:
+
+```verilog
+// Define the mode_selection module
+module mode_selection #(
+    parameter COEFF_W = 16
+) (
+    input mode, // 0: FFT, 1: IFFT
+    input signed [COEFF_W-1:0] twiddle_real,
+    input signed [COEFF_W-1:0] twiddle_imag,
+    output reg signed [COEFF_W-1:0] selected_twiddle_real,
+    output reg signed [COEFF_W-1:0] selected_twiddle_imag
+);
+    // Select twiddle factors based on mode
+    always @(posedge mode) begin
+        if (mode == 0) begin // FFT
+            selected_twiddle_real <= twiddle_real;
+            selected_twiddle_imag <= twiddle_imag;
+        end else if (mode == 1) begin // IFFT
+            selected_twiddle_real <= -twiddle_real;
+            selected_twiddle_imag <= twiddle_imag;
+        end
+    end
+endmodule
+
+// Define the butterfly_unit module
+module butterfly_unit #(
+    parameter DATA_W = 12,
+    parameter COEFF_W = 16,
+    parameter GAIN_W = 4
+) (
+    input clk,
+    input signed [DATA_W-1:0] data_real_in1,
+    input signed [DATA_W-1:0] data_imag_in1,
+    input signed [DATA_W-1:0] data_real_in2,
+    input signed [DATA_W-1:0] data_imag_in2,
+    input signed [COEFF_W-1:0] twiddle_real,
+    input signed [COEFF_W-1:0] twiddle_imag,
+    output reg signed [DATA_W+GAIN_W-1:0] data_real_out1,
+    output reg signed [DATA_W+GAIN_W-1:0] data_imag_out1,
+    output reg signed [DATA_W+GAIN_W-1:0] data_real_out2,
+    output reg signed [DATA_W+GAIN_W-1:0] data_imag_out2
+);
+    // Compute sum and difference of the two complex inputs
+    reg signed [DATA_W+GAIN_W-1:0] sum_real;
+    reg signed [DATA_W+GAIN_W-1:0] sum_imag;
+    reg signed [DATA_W+GAIN_W-1:0] diff_real;
+    reg signed [DATA_W+GAIN_W-1:0] diff_imag;
+
+    always @(posedge clk) begin
+        sum_real <= data_real_in1 + data_real_in2;
+        sum_imag <= data_imag_in1 + data_imag_in2;
+        diff_real <= data_real_in1 - data_real_in2;
+        diff_imag <= data_imag_in1 - data_imag_in2;
+    end
+
+    // Apply complex rotation using the twiddle factor
+    reg signed [DATA_W+GAIN_W-1:0] rotated_real1;
+    reg signed [DATA_W+GAIN_W-1:0] rotated_imag1;
+    reg signed [DATA_W+GAIN_W-1:0] rotated_real2;
+    reg signed [DATA_W+GAIN_W-1:0] rotated_imag2;
+
+    always @(posedge clk) begin
+        rotated_real1 <= sum_real * twiddle_real - sum_imag * twiddle_imag;
+        rotated_imag1 <= sum_real * twiddle_imag + sum_imag * twiddle_real;
+        rotated_real2 <= diff_real * twiddle_real + diff_imag * twiddle_imag;
+        rotated_imag2 <= diff_real * twiddle_imag - diff_imag * twiddle_real;
+    end
+
+    // Assign outputs
+    always @(posedge clk) begin
+        data_real_out1 <= rotated_real1;
+        data_imag_out1 <= rotated_imag1;
+        data_real_out2 <= rotated_real2;
+        data_imag_out2 <= rotated_imag2;
+    end
+endmodule
+
+// Define the fsm_controller module
+module fsm_controller #(
+    parameter N = 16
+) (
+    input clk,
+    input rst,
+    input start,
+    output reg [3:0] stage,
+    output reg [3:0] index
+);
+    // Initialize stage and index
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            stage <= 0;
+            index <= 0;
+        end else if (start) begin
+            stage <= 0;
+            index <= 0;
+        end else if (stage < 4) begin
+            if (index == 2**stage - 1) begin
+                stage <= stage + 1;
+                index <= 0;
+            end else begin
+                index <= index + 1;
+            end
+        end
+    end
+endmodule
+
+// Define the fft_iterative module
+module fft_iterative #(
+    parameter N = 16,
+    parameter DATA_W = 12,
+    parameter COEFF_W = 16,
+    parameter GAIN_W = 4
+) (
+    input clk,
+    input rst,
+    input start,
+    input mode, // 0: FFT, 1: IFFT
+    input signed [DATA_W-1:0] data_real_in [0:N-1],
+    input signed [DATA_W-1:0] data_imag_in [0:N-1],
+    output reg signed [DATA_W+GAIN_W-1:0] data_real_out [0:N-1],
+    output reg signed [DATA_W+GAIN_W-1:0] data_imag_out [0:N-1]
+);
+    // Instantiate butterfly unit
+    butterfly_unit #(.DATA_W(DATA_W), .COEFF_W(COEFF_W), .GAIN_W(GAIN_W)) butterfly_unit_inst (
+        .clk(clk),
+        .data_real_in1(data_real_in[0]),
+        .data_imag_in1(data_imag_in[0]),
+        .data_real_in2(data_real_in[1]),
+        .data_imag_in2(data_imag_in[1]),
+        .twiddle_real(twiddle_rom_inst.twiddle_real),
+        .twiddle_imag(twiddle_rom_inst.twiddle_imag),
+        .data_real_out1(data_real_out[0]),
+        .data_imag_out1(data_imag_out[0]),
+        .data_real_out2(data_real_out[1]),
+        .data_imag_out2(data_imag_out[1])
+    );
+
+    // ...
+endmodule
+
+// Define the done_signal_generation module
+module done_signal_generation #(
+    parameter N = 16
+) (
+    input clk,
+    input rst,
+    input start,
+    input [3:0] stage,
+    output reg done
+);
+    // Initialize done signal
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            done <= 0;
+        end else if (start) begin
+            done <= 0;
+        end else if (stage == 4) begin
+            done <= 1;
+        end
+    end
+endmodule
+```

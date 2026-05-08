@@ -1,0 +1,76 @@
+The error messages suggest that the Dadda multiplier is failing to produce correct outputs for most test cases, except for some where either operand is zero. The results are incorrect or undefined ('x'), indicating potential issues in the logic or timing, especially related to the pipelining and synchronization of data.
+
+### Evaluation of Errors:
+
+1. **Product Output as 'x'**:
+   - Many test cases result in a product of 'x', indicating uninitialized or improperly synchronized signals, likely due to missing or incorrect pipeline registers or incorrect handling of the valid signal.
+
+2. **Incorrect Results**:
+   - For cases where results are not 'x', the incorrect values suggest issues in the reduction stages or final summation. This might be due to incorrect handling of carry-save adder outputs or final carry-propagate addition.
+
+### Suggested Fixes:
+
+1. **Pipeline Register Initialization and Propagation**:
+   - Ensure all pipeline registers are properly initialized and reset. Each stage of the pipeline should correctly propagate its results to the next stage.
+
+2. **Valid Signal Handling**:
+   - Ensure the `valid_in` signal is appropriately latched and that `valid_out` is correctly generated only when the final product is ready. This might require additional pipeline stages for the valid signal.
+
+3. **Final Summation Logic**:
+   - Verify the final carry-propagate adder logic. Ensure that the final two rows from the reduction stages are correctly added to produce the final product.
+
+4. **Debugging and Verification**:
+   - Add debug statements inside critical blocks to monitor signal values and ensure they are transitioning as expected.
+   - Verify that the reduction logic (CSAs) correctly reduces partial products and that each stage is correctly implemented according to Dadda's reduction strategy.
+
+### Code Changes:
+
+To address these issues, you should focus on the following areas in the code:
+
+- **Pipeline Register Logic**: Ensure every pipeline register is correctly synchronized and initialized.
+- **Valid Signal Propagation**: Extend the valid signal through all pipeline stages and ensure it is reset correctly.
+- **Final CPA Logic**: Double-check the logic for the final carry-propagate adder to ensure it sums the final two rows correctly.
+
+Here is an example of how to adjust these parts in the code:
+
+```verilog
+// Adjust pipeline registers and valid signal propagation
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Initialize all pipeline registers
+        for (temp_stage_j = 0; temp_stage_j < WIDTH; temp_stage_j = temp_stage_j + 1) begin
+            pipeline_regs[temp_stage_j] <= 0;
+        end
+        valid_pipeline <= {WIDTH{1'b0}}; // Reset valid pipeline
+    end else begin
+        // Correct pipeline propagation logic
+        for (temp_stage_j = 0; temp_stage_j < WIDTH; temp_stage_j = temp_stage_j + 1) begin
+            if (PIPELINED) begin
+                pipeline_regs[temp_stage_j] <= sum[temp_stage_j] + carry[temp_stage_j];
+            end
+        end
+        valid_pipeline <= {valid_pipeline[WIDTH-2:0], valid_in}; // Propagate valid signal
+    end
+end
+
+// Ensure proper CPA logic
+always @(*) begin
+    // Final CPA to sum last two rows
+    {final_carry, final_sum} = {pipeline_regs[num_stages-1], 1'b0} + {carry[num_stages-1], 1'b0};
+end
+
+// Final product assignment
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        product <= 0;
+    end else if (valid_pipeline[WIDTH-1]) begin
+        product <= final_sum + final_carry;
+    end
+end
+```
+
+**Explanation**:
+- **Pipeline Register Logic**: Ensure that each stage in the pipeline is correctly propagated, including the valid signal.
+- **CPA Logic**: Verify the addition of the final two rows, ensuring correct handling of carry and overflow.
+
+Re-run the testbench with these adjustments and monitor the debug output to identify remaining issues. This iterative approach will help isolate and resolve the remaining errors.

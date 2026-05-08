@@ -1,0 +1,70 @@
+Certainly! To implement a pipelined floating-point multiplier adhering to the IEEE-754 single-precision standard, let's break down the process into detailed implementation steps. These steps will guide the design of the `fp_mult_pipeline` module with a focus on the necessary stages, inputs, outputs, and internal logic. 
+
+### Implementation Steps:
+
+#### Parameter Definitions
+1. **Define Parameters:**
+   - `EXP_WIDTH` = 8
+   - `MANT_WIDTH` = 23
+   - `TOTAL_WIDTH` = 32
+   - `BIAS` = 127 (2^(EXP_WIDTH - 1) - 1)
+   - `MAX_EXP` = 255 (2^EXP_WIDTH - 1)
+   - `MIN_EXP` = 1
+   - `MSB` = TOTAL_WIDTH - 1
+   - `CANONICAL_NAN` = {1'b0, MAX_EXP, 1'b1, 22'b0}
+   - `ZERO_EXP_MANT` = {EXP_WIDTH{1'b0}, MANT_WIDTH{1'b0}}
+
+#### Stage 1 – Input Unpacking
+2. **Unpack Inputs A and B:**
+   - **Sign Extraction:** Determine sign using XOR operation: `sign = a[31] ^ b[31]`.
+   - **Exponent and Mantissa Extraction:**
+     - `exp_a` = a[30:23]
+     - `exp_b` = b[30:23]
+     - `frac_a` = a[22:0]
+     - `frac_b` = b[22:0]
+   - **Special Case Detection:**
+     - Zero: `(exp_frac == 0)`
+     - Infinity: `(exp == MAX_EXP && frac == 0)`
+     - NaN: `(exp == MAX_EXP && frac != 0)`
+
+#### Stage 2 – Exponent Calculation
+3. **Calculate Effective Exponent:**
+   - **Both Subnormal:** `exp = MIN_EXP + MIN_EXP - BIAS`
+   - **A Subnormal:** `exp = MIN_EXP + exp_b - BIAS`
+   - **B Subnormal:** `exp = exp_a + MIN_EXP - BIAS`
+   - **Both Normal:** `exp = exp_a + exp_b - BIAS`
+
+#### Stage 3 – Mantissa Multiplication and Normalization
+4. **Multiply Mantissas (24x24):**
+   - Include leading 1 for normal numbers.
+   - `product = {1'b1, frac_a} * {1'b1, frac_b}` resulting in a 48-bit product.
+5. **Normalization:**
+   - If `product[47] == 1`: `mantissa = product[47:24]`, `exp = exp + 1`
+   - Otherwise: `mantissa = product[46:23]`, `exp = exp`
+
+#### Stage 4 – Rounding and Overflow/Underflow Detection
+6. **Rounding (Round-to-Nearest-Even):**
+   - Implement rounding logic to adjust the mantissa and exponent.
+7. **Overflow and Underflow Detection:**
+   - **Overflow:** If `exp ≥ MAX_EXP`, set to signed infinity.
+   - **Underflow:** If `exp < MIN_EXP`, flush to zero.
+
+#### Stage 5 – Special Cases Handling and Packing
+8. **Handle Special Cases:**
+   - NaN × Anything = NaN
+   - 0 × ∞ and ∞ × 0 = NaN
+   - 0 × X = Signed Zero
+   - ∞ × Non-Zero = Signed Infinity
+9. **Pack Result:**
+   - Construct `result` from {sign, exponent, mantissa} ensuring IEEE-754 format.
+
+#### Pipeline Control and Valid Signals
+10. **Pipeline Control Logic:**
+    - Manage pipeline stages with registers.
+    - Control valid signals through the pipeline.
+11. **Reset Behavior:**
+    - Set all valid signals to `RESET_VALUE` on reset.
+    - Clear all pipeline registers on `rst`.
+    - Initialize `valid_out` to `RESET_VALUE`.
+
+These steps provide a comprehensive guideline to design and implement a pipelined floating-point multiplier. Each stage should be implemented using separate always blocks or procedural logic to ensure clarity and maintainability of the code while adhering to the pipeline latency and throughput requirements.

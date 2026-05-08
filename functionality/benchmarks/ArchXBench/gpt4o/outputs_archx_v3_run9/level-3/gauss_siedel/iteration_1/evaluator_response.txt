@@ -1,0 +1,81 @@
+The error log indicates that the calculated outputs (`x1` and `x2`) remain at zero for all test cases. This suggests a problem in the code where the updates to `x1_current` and `x2_current` are not occurring as expected. Here are some potential causes and recommended fixes:
+
+### Potential Issues and Fixes
+
+1. **Incorrect Reset Logic**:
+   - **Issue**: The reset logic might be incorrectly initializing or not allowing the FSM to transition properly from the `IDLE` state to the `CALC` state.
+   - **Fix**: Ensure that the reset logic properly initializes the FSM state and all registers. Make sure the `rst` signal is correctly handled in the always block conditions.
+
+2. **Start Signal Handling**:
+   - **Issue**: The `start` signal might not be correctly initializing the values for `x1_current` and `x2_current`.
+   - **Fix**: Verify that the `start` signal correctly latches the initial values for `x1_current` and `x2_current`. Ensure that the transition from the `IDLE` state to the `CALC` state is correctly triggered by the `start` signal.
+
+3. **FSM State Transition**:
+   - **Issue**: The FSM might not be transitioning through states correctly, particularly not moving from `IDLE` to `CALC`, or prematurely entering the `DONE` state.
+   - **Fix**: Double-check the FSM transition conditions to ensure that the `CALC` state is entered on the rising edge of `start` and that the `DONE` state only occurs after the required number of iterations.
+
+4. **Arithmetic Operations**:
+   - **Issue**: The arithmetic calculations for `x1_next` and `x2_next` might not be executed properly due to incorrect scaling or overflow issues.
+   - **Fix**: Verify that the arithmetic operations are using the appropriate fixed-point scaling. Consider using wider registers for intermediate arithmetic operations to prevent overflow.
+
+5. **Synchronization and Latching**:
+   - **Issue**: There might be an issue with how the calculated `x1_next` and `x2_next` values are latched into `x1_current` and `x2_current`.
+   - **Fix**: Ensure that the assignments to `x1_current` and `x2_current` occur correctly inside the `CALC` state and that the computation of `x1_next` and `x2_next` uses the updated current values.
+
+### Suggested Code Modifications
+
+Here's a focused modification to address some of these issues:
+
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        state <= IDLE;
+        iteration_count <= 0;
+        x1_current <= 0;
+        x2_current <= 0;
+        ready <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (start) begin
+                    x1_current <= x1_init;
+                    x2_current <= x2_init;
+                    iteration_count <= 0;
+                    state <= CALC;
+                end
+                ready <= 0;
+            end
+
+            CALC: begin
+                // Calculate next estimates using current estimates
+                x1_next <= (b1 - a12 * x2_current) * inv_a11;
+                x2_next <= (b2 - a21 * x1_next) * inv_a22;
+                
+                // Update current estimates
+                x1_current <= x1_next;
+                x2_current <= x2_next;
+                
+                iteration_count <= iteration_count + 1;
+                
+                if (iteration_count >= MAX_ITERATIONS) begin
+                    state <= DONE;
+                end
+            end
+
+            DONE: begin
+                // Output computed values and assert ready signal
+                x1 <= x1_current;
+                x2 <= x2_current;
+                ready <= 1;
+            end
+        endcase
+    end
+end
+```
+
+### Additional Considerations
+
+- **Check Start Signal Timing**: Ensure that the `start` signal is correctly timed relative to the clock edge to ensure proper initialization.
+- **Debugging Aids**: Use simulation waveforms or additional debug outputs to verify that the state transitions and arithmetic calculations are occurring as expected.
+
+Make these changes and rerun the simulation to verify if the issues are resolved.

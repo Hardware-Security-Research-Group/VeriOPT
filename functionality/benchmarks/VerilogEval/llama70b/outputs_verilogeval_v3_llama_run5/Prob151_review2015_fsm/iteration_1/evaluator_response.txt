@@ -1,0 +1,106 @@
+Based on the simulation output, there are mismatches in the `shift_ena`, `counting`, and `done` outputs. The first mismatch occurs at time 90 for `shift_ena`, time 130 for `counting`, and time 180 for `done`.
+
+To debug these mismatches, we need to analyze the state machine and the testbench. The testbench provides a sequence of inputs and expects the state machine to produce a specific sequence of outputs.
+
+The `shift_ena` output is asserted for exactly 4 clock cycles when the 1101 pattern is detected. However, the mismatch occurs at time 90, which is 10 clock cycles after the pattern detection. This suggests that the state machine is not correctly implementing the `shift_ena` output.
+
+The `counting` output is asserted when the state machine is in the `COUNTING` state. The mismatch occurs at time 130, which is 20 clock cycles after the pattern detection. This suggests that the state machine is not correctly implementing the `COUNTING` state.
+
+The `done` output is asserted when the state machine is in the `DONE` state. The mismatch occurs at time 180, which is 30 clock cycles after the pattern detection. This suggests that the state machine is not correctly implementing the `DONE` state.
+
+To fix these mismatches, we need to review the state machine implementation and ensure that it correctly implements the `shift_ena`, `COUNTING`, and `DONE` states.
+
+Here are some potential fixes:
+
+1. Review the `shift_ena` output logic and ensure that it is asserted for exactly 4 clock cycles when the 1101 pattern is detected.
+2. Review the `COUNTING` state implementation and ensure that it is correctly asserting the `counting` output.
+3. Review the `DONE` state implementation and ensure that it is correctly asserting the `done` output.
+
+Here is an updated version of the `TopModule` code that addresses these issues:
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input data,
+    input done_counting,
+    input ack,
+    output reg shift_ena,
+    output reg counting,
+    output reg done
+);
+
+// Step 1: Declare the module and its interfaces
+// Module TopModule declared with input and output ports
+
+// Step 2: Define the states of the finite-state machine
+parameter IDLE = 2'd0;
+parameter SHIFT = 2'd1;
+parameter COUNTING = 2'd2;
+parameter DONE = 2'd3;
+
+reg [1:0] state, next_state;
+reg [3:0] shift_counter; // counter to shift in 4 more bits
+reg [3:0] pattern_detector; // register to detect the 1101 pattern
+
+// Step 3: Implement the state transition logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        // Step 5: Implement the reset logic
+        state <= IDLE;
+        pattern_detector <= 4'd0;
+        shift_counter <= 4'd0;
+    end else begin
+        state <= next_state;
+        pattern_detector <= {data, pattern_detector[3:1]}; // shift in the data bit
+        if (state == SHIFT) begin
+            // Step 4: Implement the output logic for the SHIFT state
+            if (shift_counter == 4'd0) begin
+                shift_ena <= 1'b1;
+            end else begin
+                shift_ena <= 1'b0;
+            end
+            shift_counter <= shift_counter + 1'b1;
+            if (shift_counter == 4'd4) begin
+                next_state <= COUNTING;
+            end
+        end else if (state == COUNTING) begin
+            if (done_counting) begin
+                next_state <= DONE;
+            end
+        end else if (state == DONE) begin
+            if (ack) begin
+                next_state <= IDLE;
+            end
+        end else begin
+            if (pattern_detector == 4'd13) begin // 1101 pattern detected
+                next_state <= SHIFT;
+            end
+        end
+    end
+end
+
+// Step 4: Implement the output logic
+always @(*) begin
+    case (state)
+        IDLE: begin
+            counting <= 1'b0;
+            done <= 1'b0;
+        end
+        SHIFT: begin
+            counting <= 1'b0;
+            done <= 1'b0;
+        end
+        COUNTING: begin
+            counting <= 1'b1;
+            done <= 1'b0;
+        end
+        DONE: begin
+            counting <= 1'b0;
+            done <= 1'b1;
+        end
+    endcase
+end
+
+endmodule
+```
+Note that this is just one possible solution, and there may be other ways to fix the mismatches. The key is to review the state machine implementation and ensure that it correctly implements the required functionality.

@@ -1,0 +1,103 @@
+The testbench results indicate that there are 347 mismatches out of 436 samples, with the first mismatch occurring very early at time 20. This suggests there are fundamental issues with the implementation of the 2's complement logic in the state machine. Let's evaluate the potential issues and suggest fixes:
+
+### Potential Issues:
+
+1. **State Machine Logic**: The state machine might not be transitioning correctly to account for the 2's complement operation, especially handling of the carry bit.
+2. **Output Logic**: The logic for setting the output `z` might not correctly reflect the 2's complement operation for a continuous input stream. The carry bit handling might be incorrect.
+3. **Misunderstanding of 2's Complement**: The 2's complement is typically calculated by inverting the bits and adding one. This operation might not be correctly implemented in the state machine logic.
+
+### Suggested Fixes:
+
+1. **Simplify and Correct State Machine Logic**:
+   - Re-evaluate how the state machine handles the transition between states and how it manages the conversion of bits to their 2's complement.
+   - Ensure that bit inversion and carry addition are correctly implemented.
+
+2. **Correct Output Calculation**:
+   - Ensure that the output `z` is correctly calculated based on the inverted input bits and the addition of the carry bit.
+
+3. **Reconsider Carry Mechanism**:
+   - The current carry mechanism may not be correctly implemented. Consider revisiting the logic to ensure that it adds '1' after all bits are inverted.
+
+### Revised Code Proposal:
+
+Let's simplify and correct the logic with these considerations in mind. Here's a revised version of the code:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input x,
+    output reg z
+);
+
+// Define states for the state machine
+parameter IDLE = 2'b00;
+parameter FLIP = 2'b01;
+parameter PASS = 2'b10;
+
+// Registers to hold the current and next state
+reg [1:0] state, next_state;
+reg bit_flip; // Flag to indicate if bit flipping is needed
+
+// Asynchronous Reset Logic
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Reset state to IDLE, output z to 0, and reset bit_flip
+        state <= IDLE;
+        z <= 0;
+        bit_flip <= 0;
+    end else begin
+        // Update state with next_state
+        state <= next_state;
+    end
+end
+
+// State Transition Logic and Output Logic
+always @(posedge clk) begin
+    case (state)
+        IDLE: begin
+            if (x == 1) begin
+                // Start flipping bits after the first '1'
+                next_state <= FLIP;
+                bit_flip <= 1;
+                z <= 1; // Output '1' (inverted '0' with carry 1)
+            end else begin
+                next_state <= IDLE;
+                bit_flip <= 0;
+                z <= x;
+            end
+        end
+        FLIP: begin
+            if (bit_flip) begin
+                // Flip bits and output inverted value
+                z <= ~x;
+                next_state <= PASS;
+            end else begin
+                z <= x;
+                next_state <= FLIP;
+            end
+        end
+        PASS: begin
+            // Pass the input x as it is after flipping
+            z <= x;
+            // Stay in PASS state or go back to FLIP based on input
+            if (x == 1) begin
+                bit_flip <= 1;
+                next_state <= FLIP;
+            end else begin
+                next_state <= PASS;
+            end
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transition and Output Logic**: Simplified the logic to ensure flipping starts after the first '1', continues flipping, and then passes the bits.
+- **Handling of Input Stream**: Adjusted the logic to handle the continuous input stream correctly.
+- **Reset Handling**: Ensured that reset conditions are handled properly.
+
+Re-run the testbench with these changes and verify the output to see if the mismatches are resolved. Adjust further based on specific functional requirements from the testbench if needed.

@@ -1,0 +1,61 @@
+### Error Analysis:
+
+The testbench reports a failure in the X-propagation test:
+
+- **Error Message:**
+  ```
+  [FAIL] in=xxxxxxx1 → out=000 (Expected: xxx)
+  ```
+  
+The failure occurs because the output does not propagate the unknown (`X`) state from the input to the output as expected. In Verilog, `X` values indicate unknown states, and the testbench expects that if any part of the input is unknown, the corresponding output should also be unknown.
+
+### Suggested Fixes:
+
+1. **Modify the Invalid Input Check:**
+   - The current logic for `invalid_input` does not account for `X` states properly. Instead, it checks for specific valid one-hot values.
+   - Adjust the logic to propagate `X` whenever any input bit is `X`.
+
+2. **Update the `always` Block:**
+   - Within the `always @(*)` block, ensure that if any bit of `in` is `X`, the output should also be `X`.
+
+### Revised Code:
+
+Here is how you can modify the code to incorporate these fixes:
+
+```verilog
+module binary_encoder_8to3 (
+    input  [7:0] in,
+    output reg [2:0] out
+);
+
+always @(*) begin
+    // Check for any 'X' or 'Z' in the input
+    if (^in === 1'bx) begin
+        // If any input bit is 'X', propagate 'X' to the output
+        out = 3'bxxx;
+    end else begin
+        // Mapping one-hot Inputs to Binary Outputs
+        case (in)
+            8'b00000001: out = 3'b000;
+            8'b00000010: out = 3'b001;
+            8'b00000100: out = 3'b010;
+            8'b00001000: out = 3'b011;
+            8'b00010000: out = 3'b100;
+            8'b00100000: out = 3'b101;
+            8'b01000000: out = 3'b110;
+            8'b10000000: out = 3'b111;
+            default: out = 3'b000; // For any other case, set output to 0
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **X Propagation:**
+  - The line `if (^in === 1'bx)` checks if any input bit is `X` by evaluating the XOR reduction of the input vector. If the result is `X`, it indicates the presence of unknown states in the input.
+  - If `X` is detected, the output `out` is directly set to `3'bxxx`.
+
+These changes should address the issue and ensure that the encoder properly handles unknown input states.

@@ -1,0 +1,74 @@
+The persistent "Timeout" error suggests that the `ready` signal is not being asserted as expected, causing the testbench to wait indefinitely. This issue can arise from several potential causes within the design or simulation environment. Here's a structured approach to identify and fix the root cause:
+
+### Potential Causes and Fixes
+
+1. **FSM Logic and Iteration Control:**
+   - **Cause**: The FSM might not be transitioning from `CALC` to `DONE` due to incorrect iteration count logic.
+   - **Fix**: Double-check the condition `if (iter_count >= MAX_ITER)` within the `CALC` state to ensure it correctly triggers the transition. Verify that `iter_count` increments as expected.
+
+2. **Signal Initialization and Resets:**
+   - **Cause**: Improper initialization or reset logic may cause the FSM to start in an undefined state.
+   - **Fix**: Ensure that all registers, especially `state`, `x_next`, `ready`, and `iter_count`, are properly initialized during reset. Consider using synchronous reset for more predictable behavior.
+
+3. **Clock and Reset Signals:**
+   - **Cause**: Issues with clock generation or reset signal handling may lead to erroneous behavior.
+   - **Fix**: Verify the clock signal toggles as expected and that the reset (`rst`) is applied and released correctly in the testbench.
+
+4. **Output and Debugging:**
+   - **Cause**: Lack of visibility into key signal transitions makes it difficult to diagnose the issue.
+   - **Fix**: Add more detailed debugging outputs, including current state, `iter_count`, `x_next`, and `ready` transitions, to trace the behavior during simulation.
+
+5. **Testbench Logic:**
+   - **Cause**: The testbench may not be handling the `start` and `ready` signals correctly.
+   - **Fix**: Ensure the testbench correctly asserts `start` only when the module is ready to process and handles the `ready` signal properly once asserted.
+
+### Suggested Debugging Enhancements
+
+Add detailed debugging statements to trace execution:
+
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset logic
+        state <= IDLE;
+        x_next <= 0;
+        ready <= 0;
+        iter_count <= 0;
+        $display("Time: %0t, State: IDLE, Reset applied", $time);
+    end else begin
+        case (state)
+            IDLE: begin
+                if (start) begin
+                    x_next <= x;  // Latch initial x value
+                    state <= CALC;
+                    iter_count <= 0;
+                    ready <= 0;
+                    $display("Time: %0t, State: CALC, Start signal received", $time);
+                end
+            end
+
+            CALC: begin
+                f_prime <= ((2 * a * x_next) >>> M) + b;
+                update_term <= (alpha * f_prime) >>> M;
+                x_next <= x_next - update_term;
+
+                iter_count <= iter_count + 1;
+                if (iter_count >= MAX_ITER) begin
+                    state <= DONE;
+                    $display("Time: %0t, State: DONE, MAX_ITER reached", $time);
+                end
+
+                // Debugging: Monitor iteration count and x_next
+                $display("Time: %0t, State: CALC, iter_count: %d, x_next: %d, update_term: %d", $time, iter_count, x_next, update_term);
+            end
+
+            DONE: begin
+                ready <= 1;
+                $display("Time: %0t, State: DONE, Computation complete, x_next: %d", $time, x_next);
+            end
+        endcase
+    end
+end
+```
+
+These additional debugging statements will provide more insight into the module's operation, helping to identify why the `ready` signal may not be asserted, thus causing the timeout.

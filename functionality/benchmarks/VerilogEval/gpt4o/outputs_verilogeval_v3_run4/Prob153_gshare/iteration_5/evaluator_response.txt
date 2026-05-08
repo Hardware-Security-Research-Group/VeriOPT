@@ -1,0 +1,111 @@
+The error output indicates that there are still significant mismatches in both the `predict_taken` and `predict_history` outputs, and there is a persistent issue with the reset functionality. Let's evaluate the potential causes and suggest necessary fixes:
+
+### Evaluation of Errors
+
+1. **Reset Issues:**
+   - The testbench indicates that the reset functionality is not working as expected. This suggests that the asynchronous reset might not be correctly applied or that there is a logic issue preventing it from functioning properly.
+
+2. **Mismatch in Outputs:**
+   - A large number of mismatches in both `predict_taken` and `predict_history` suggest that the prediction logic or the update of these signals is not aligning with the expected behavior.
+   - There might be an issue with how the global history is updated or how the prediction logic accesses and uses the PHT entries.
+
+### Suggested Fixes
+
+1. **Ensure Proper Asynchronous Reset:**
+   - Double-check the handling of the `areset` signal to ensure it correctly resets all state-holding elements, including `global_history` and all entries in the `pht` array.
+   - Consider using `negedge areset` to trigger the reset condition if it is active low.
+
+2. **Review and Correct Prediction Logic:**
+   - Ensure that the index calculation is correct and consistently uses both `predict_pc` and `global_history`.
+   - Verify that the prediction made by `predict_taken` is based on the correct value from the PHT.
+
+3. **Review Training Logic:**
+   - Verify that the training logic correctly updates the PHT and that it is prioritized appropriately over predictions. There might be a timing issue where updates are not taking precedence as intended.
+
+4. **Debugging Approach:**
+   - Add intermediate signals to help trace the values of `index`, `counter_value`, and updates to the `pht` during simulation.
+   - Add assertions or monitoring logic to verify the state of key signals after reset and during prediction/training.
+
+### Code Adjustments
+
+Here are targeted code adjustments to address these issues:
+
+```verilog
+module TopModule(
+    input clk,
+    input areset,
+    input predict_valid,
+    input [6:0] predict_pc,
+    output reg predict_taken,
+    output reg [6:0] predict_history,
+    input train_valid,
+    input train_taken,
+    input train_mispredicted,
+    input [6:0] train_history,
+    input [6:0] train_pc
+);
+
+    // Parameters
+    parameter PHT_SIZE = 128;
+    parameter HISTORY_WIDTH = 7;
+    parameter PC_WIDTH = 7;
+    
+    // Registers and Wires
+    reg [HISTORY_WIDTH-1:0] global_history;
+    reg [1:0] pht [0:PHT_SIZE-1];
+    wire [HISTORY_WIDTH-1:0] index;
+    reg [1:0] counter_value;
+    
+    // Calculate index by XORing predict_pc and global_history
+    assign index = predict_pc ^ global_history;
+
+    // Asynchronous Reset Logic
+    integer i;
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // Ensure all state registers are reset properly
+            global_history <= 0;
+            for (i = 0; i < PHT_SIZE; i = i + 1) begin
+                pht[i] <= 2'b10; // Reset PHT to weakly taken state
+            end
+        end else begin
+            // Prediction Logic
+            if (predict_valid) begin
+                // Retrieve counter value from PHT
+                counter_value = pht[index];
+                // Determine prediction based on MSB of counter value
+                predict_taken <= counter_value[1];
+                // Output current global history
+                predict_history <= global_history;
+            end
+            
+            // Training Logic
+            if (train_valid) begin
+                reg [HISTORY_WIDTH-1:0] train_index;
+                train_index = train_pc ^ train_history;
+
+                // Ensure correct update of PHT entry
+                if (train_taken && pht[train_index] < 2'b11) begin
+                    pht[train_index] <= pht[train_index] + 1;
+                end else if (!train_taken && pht[train_index] > 2'b00) begin
+                    pht[train_index] <= pht[train_index] - 1;
+                end
+                
+                // Ensure global history is updated correctly
+                if (train_mispredicted) begin
+                    global_history <= train_history;
+                end else begin
+                    global_history <= {global_history[HISTORY_WIDTH-2:0], predict_taken};
+                end
+            end
+        end
+    end
+
+endmodule
+```
+
+### Additional Considerations
+
+- Confirm the correct use of blocking and non-blocking assignments to avoid unintended combinational loops or race conditions.
+- Ensure the functionality aligns with the expected behavior specified in the problem statement.
+- Re-test the updated code with the testbench to check for resolved mismatches and reset functionality.

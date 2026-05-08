@@ -1,0 +1,103 @@
+The test results indicate that there are still 115 mismatches in the `done` signal, with the first mismatch occurring at time 210 ps. This suggests that while some progress has been made in reducing mismatches, the FSM logic still requires refinement to correctly handle the detection of message boundaries.
+
+### Key Insights and Potential Issues:
+
+1. **State Transition Conditions:**
+   - The FSM transitions might still not fully align with the protocol requirements, particularly in transitioning between states based on the expected sequence of bytes.
+
+2. **Timing of `done` Signal:**
+   - The `done` signal might not be correctly synchronized with the expected completion of a message sequence, leading to early or delayed assertions.
+
+3. **Handling Edge Cases:**
+   - There may be scenarios where the input sequence does not perfectly align with the expected message structure, leading to incorrect state transitions or `done` assertions.
+
+### Suggested Fixes:
+
+1. **State Transition Logic Refinement:**
+   - Further refine the conditions under which state transitions occur to ensure they strictly adhere to the expected byte sequence (e.g., `in[3]` must be 1 for the first byte and must be 0 for the second and third bytes).
+
+2. **Output Logic Adjustment:**
+   - Ensure that the `done` signal is only asserted after a valid sequence of three bytes is detected and not based solely on state transitions.
+
+3. **Enhance Edge Case Handling:**
+   - Consider scenarios where noise or unintended signals might affect the FSM, and implement logic to handle these gracefully.
+
+### Proposed Code Refinement:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+    // State Declaration
+    parameter IDLE   = 2'b00;
+    parameter BYTE_1 = 2'b01;
+    parameter BYTE_2 = 2'b10;
+    parameter BYTE_3 = 2'b11;
+
+    // State Register
+    reg [1:0] state, next_state;
+
+    // State Transition Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            state <= IDLE; // Synchronous reset to IDLE state
+        end else begin
+            state <= next_state; // Update state to next_state
+        end
+    end
+
+    // Next State Logic
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (in[3] == 1'b1)
+                    next_state = BYTE_1; // Transition to BYTE_1 if in[3] is 1
+                else
+                    next_state = IDLE; // Stay in IDLE otherwise
+            end
+            BYTE_1: begin
+                if (in[3] == 1'b0)
+                    next_state = BYTE_2; // Transition to BYTE_2 if in[3] is 0
+                else
+                    next_state = IDLE; // Return to IDLE if not valid
+            end
+            BYTE_2: begin
+                if (in[3] == 1'b0)
+                    next_state = BYTE_3; // Transition to BYTE_3 if in[3] is 0
+                else
+                    next_state = IDLE; // Return to IDLE if not valid
+            end
+            BYTE_3: begin
+                next_state = IDLE; // Return to IDLE after completing message
+            end
+            default: begin
+                next_state = IDLE; // Default case to handle unexpected states
+            end
+        endcase
+    end
+
+    // Output Logic: Adjusted to ensure precise timing
+    always @(posedge clk) begin
+        if (reset) begin
+            done <= 1'b0; // Ensure done is reset correctly
+        end else begin
+            if (state == BYTE_3 && next_state == IDLE)
+                done <= 1'b1; // Signal done when transitioning from BYTE_3 to IDLE
+            else
+                done <= 1'b0; // Default done to 0
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Refined State Transitions:** Ensure transitions are based on expected byte structures, particularly focusing on `in[3]` values.
+- **Output Logic Synchronization:** Align `done` signal assertion more precisely with valid message sequence completions.
+
+Re-run the testbench to verify if these refinements further reduce mismatches and align the `done` signal with the expected behavior.

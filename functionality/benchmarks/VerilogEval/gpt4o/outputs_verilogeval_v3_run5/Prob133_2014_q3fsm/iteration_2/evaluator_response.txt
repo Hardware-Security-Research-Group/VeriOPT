@@ -1,0 +1,102 @@
+Based on the error output from the testbench, it appears that there is still an issue with the logic implemented for the FSM in the `TopModule`. Here are some observations and potential fixes to address the remaining mismatches:
+
+### Observations:
+1. **Counting Logic for `w`:**
+   - There seems to be an issue with how the FSM is counting the number of clock cycles and the occurrences of `w = 1`. This might be causing the output `z` to not align with the expected behavior.
+
+2. **Output Signal `z`:**
+   - The output `z` is still showing mismatches, which suggests that the logic controlling when `z` is set high might not be working as intended.
+
+3. **State Transition:**
+   - Ensure that after evaluating the condition for `w_count`, the FSM continues to evaluate the next set of three cycles without missing any transitions or evaluations.
+
+### Suggested Fixes:
+
+1. **Correct the Cycle Counting and Reset Logic:**
+   - Make sure `cycle_count` is reset correctly after three cycles and that it accurately tracks the number of cycles.
+
+2. **Adjust the Condition for Setting `z`:**
+   - Ensure that `z` is set to 1 only for one clock cycle after exactly two `w = 1` have been detected in three cycles, and ensure that this is properly synchronized with the clock.
+
+3. **Review the Logic for State Transitions:**
+   - Double-check the state transitions to ensure the FSM is continuously evaluating `w` every three cycles and correctly resetting counters.
+
+### Updated Code with Fixes:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input s,
+    input w,
+    output reg z
+);
+
+// Parameters for FSM states
+parameter A = 1'b0;
+parameter B = 1'b1;
+
+// Registers to hold the current state, w count, and cycle count
+reg state;
+reg [1:0] w_count;      // To count the number of times 'w' is 1
+reg [1:0] cycle_count;  // To keep track of cycles in state B
+
+// Initial block to set initial values
+initial begin
+    state = A;
+    w_count = 2'b00;
+    cycle_count = 2'b00;
+    z = 1'b0;
+end
+
+// Sequential logic for state transition and output generation
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset logic: Return to state A and reset counters and output
+        state <= A;
+        w_count <= 2'b00;
+        cycle_count <= 2'b00;
+        z <= 1'b0;
+    end else begin
+        case (state)
+            A: begin
+                // State A logic
+                if (s == 1'b1) begin
+                    // Transition to state B if s is 1
+                    state <= B;
+                    w_count <= 2'b00;
+                    cycle_count <= 2'b00;
+                end
+            end
+            B: begin
+                // State B logic
+                if (cycle_count < 2'b10) begin
+                    // Increment cycle count and evaluate w
+                    cycle_count <= cycle_count + 1'b1;
+                    if (w == 1'b1) begin
+                        w_count <= w_count + 1'b1;
+                    end
+                    z <= 1'b0; // Ensure z is reset during evaluation
+                end else begin
+                    // Cycle count has reached 3
+                    if (w_count == 2'b10) begin
+                        z <= 1'b1; // Set z to 1 if w_count is exactly 2
+                    end else begin
+                        z <= 1'b0; // Set z to 0 otherwise
+                    end
+                    // Reset counters for the next three cycles
+                    w_count <= 2'b00;
+                    cycle_count <= 2'b00;
+                end
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+**Key Adjustments:**
+- Modified the cycle counting logic to ensure `cycle_count` is correctly incremented and reset.
+- Adjusted the output `z` setting logic to ensure it is synchronized with the correct conditions.
+- Ensured that after evaluating the condition, the FSM continues to check for the next set of three cycles.

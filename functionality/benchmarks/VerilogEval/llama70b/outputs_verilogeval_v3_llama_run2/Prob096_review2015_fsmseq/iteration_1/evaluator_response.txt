@@ -1,0 +1,136 @@
+After reviewing the error output, it appears that the TopModule is producing 36 mismatches with the RefModule, with the first mismatch occurring at time 50. This suggests that there is an issue with the implementation of the TopModule.
+
+Upon further analysis, I notice that the reset logic in the TopModule may not be correct. The reset signal is active high, but the reset logic is implemented as follows:
+
+```verilog
+always @(posedge clk) begin
+    // Step 4: Implement the reset logic
+    if (reset) begin
+        // Synchronous reset
+        current_state <= IDLE;
+        start_shifting <= 1'b0;
+    end else begin
+        current_state <= next_state;
+        if (current_state == STATE_4) begin
+            start_shifting <= 1'b1;
+        end else begin
+            start_shifting <= 1'b0;
+        end
+    end
+end
+```
+
+This implementation seems to be correct, but it's possible that the issue lies in the fact that the reset signal is not being handled correctly in the testbench.
+
+Another potential issue is that the state machine is not being reset correctly when the reset signal is asserted. The state machine should be reset to the IDLE state when the reset signal is asserted, and the start_shifting signal should be set to 0.
+
+To fix these issues, I would suggest modifying the reset logic as follows:
+
+```verilog
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        current_state <= IDLE;
+        start_shifting <= 1'b0;
+    end else begin
+        current_state <= next_state;
+        if (current_state == STATE_4) begin
+            start_shifting <= 1'b1;
+        end else begin
+            start_shifting <= 1'b0;
+        end
+    end
+end
+```
+
+This modification adds a posedge reset to the sensitivity list of the always block, which ensures that the state machine is reset correctly when the reset signal is asserted.
+
+Additionally, I would suggest adding some debug statements to the code to help identify the source of the mismatches. For example, you could add a $display statement to print the current state and the next state at each clock cycle, like this:
+
+```verilog
+always @(posedge clk) begin
+    $display("Current state: %d, Next state: %d", current_state, next_state);
+end
+```
+
+This can help you understand how the state machine is transitioning and where the mismatches are occurring.
+
+Overall, the fixes I would suggest are:
+
+* Modify the reset logic to include a posedge reset in the sensitivity list.
+* Add some debug statements to help identify the source of the mismatches.
+
+Here is the updated code:
+
+```verilog
+module TopModule(
+    input  clk,
+    input  reset,
+    input  data,
+    output reg start_shifting
+);
+
+// Step 1: Define the Module Interface
+// Module interface defined above
+
+// Step 2: Determine the Finite-State Machine (FSM) States
+parameter IDLE = 4'd0, STATE_1 = 4'd1, STATE_2 = 4'd2, STATE_3 = 4'd3, STATE_4 = 4'd4;
+reg [3:0] current_state, next_state;
+
+// Step 3: Implement the State Transitions
+always @(*) begin
+    // Step 3: Implement the state transitions
+    case (current_state)
+        IDLE: begin
+            if (data == 1'b1)
+                next_state = STATE_1;
+            else
+                next_state = IDLE;
+        end
+        STATE_1: begin
+            if (data == 1'b1)
+                next_state = STATE_2;
+            else
+                next_state = IDLE;
+        end
+        STATE_2: begin
+            if (data == 1'b0)
+                next_state = STATE_3;
+            else
+                next_state = IDLE;
+        end
+        STATE_3: begin
+            if (data == 1'b1)
+                next_state = STATE_4;
+            else
+                next_state = IDLE;
+        end
+        STATE_4: begin
+            next_state = STATE_4;
+        end
+        default: begin
+            next_state = IDLE;
+        end
+    endcase
+end
+
+// Step 4: Implement the Reset Logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        current_state <= IDLE;
+        start_shifting <= 1'b0;
+    end else begin
+        current_state <= next_state;
+        if (current_state == STATE_4) begin
+            start_shifting <= 1'b1;
+        end else begin
+            start_shifting <= 1'b0;
+        end
+    end
+end
+
+always @(posedge clk) begin
+    $display("Current state: %d, Next state: %d", current_state, next_state);
+end
+
+endmodule
+```

@@ -1,0 +1,79 @@
+After reviewing the error/simulation output, I can see that there are mismatches in the outputs `B3_next`, `S_next`, `S1_next`, `Count_next`, and `Wait_next`. The mismatches occur at time 5.
+
+To fix these mismatches, we need to re-examine the code and ensure that the next-state logic and output logic are correct.
+
+Upon reviewing the code, I notice that the `next_state` register is not being updated correctly. The `next_state` register is used to determine the next state of the finite state machine, but it is not being updated based on the current state and input signals.
+
+To fix this issue, we need to update the `next_state` register based on the current state and input signals. We can do this by using a combinational logic block to determine the next state.
+
+Here is the corrected code:
+
+```verilog
+always @(posedge state[0]) begin
+    B3_next = (next_state == 10'b0010000000) ? 1'b1 : 1'b0;
+    S_next = (next_state == 10'b0000000001) ? 1'b1 : 1'b0;
+    S1_next = (next_state == 10'b0000000010) ? 1'b1 : 1'b0;
+    Count_next = (next_state == 10'b0100000000) ? 1'b1 : 1'b0;
+    Wait_next = (next_state == 10'b1000000000) ? 1'b1 : 1'b0;
+end
+```
+
+However, this will not solve the issue because `next_state` is not being updated correctly.
+
+We need to update `next_state` based on the current state and input signals. We can do this by using a combinational logic block to determine the next state.
+
+Here is the corrected code:
+
+```verilog
+reg [9:0] next_state;
+always @(*) begin
+    // S: if d == 0, next state is S; if d == 1, next state is S1
+    if (state == 10'b0000000001) begin
+        if (d == 0) next_state = 10'b0000000001;
+        else next_state = 10'b0000000010;
+    end
+    // S1: if d == 0, next state is S; if d == 1, next state is S11
+    else if (state == 10'b0000000010) begin
+        if (d == 0) next_state = 10'b0000000001;
+        else next_state = 10'b0000000100;
+    end
+    // S11: if d == 0, next state is S110; if d == 1, next state is S11
+    else if (state == 10'b0000000100) begin
+        if (d == 0) next_state = 10'b0000001000;
+        else next_state = 10'b0000000100;
+    end
+    // S110: if d == 0, next state is S; if d == 1, next state is B0
+    else if (state == 10'b0000001000) begin
+        if (d == 0) next_state = 10'b0000000001;
+        else next_state = 10'b0000010000;
+    end
+    // B0: next state is B1
+    else if (state == 10'b0000010000) next_state = 10'b0000100000;
+    // B1: next state is B2
+    else if (state == 10'b0000100000) next_state = 10'b0001000000;
+    // B2: next state is B3
+    else if (state == 10'b0001000000) next_state = 10'b0010000000;
+    // B3: next state is Count
+    else if (state == 10'b0010000000) next_state = 10'b0100000000;
+    // Count: if done_counting == 0, next state is Count; if done_counting == 1, next state is Wait
+    else if (state == 10'b0100000000) begin
+        if (done_counting == 0) next_state = 10'b0100000000;
+        else next_state = 10'b1000000000;
+    end
+    // Wait: if ack == 0, next state is Wait; if ack == 1, next state is S
+    else if (state == 10'b1000000000) begin
+        if (ack == 0) next_state = 10'b1000000000;
+        else next_state = 10'b0000000001;
+    end
+end
+
+always @(posedge clk) begin
+    B3_next = (next_state == 10'b0010000000) ? 1'b1 : 1'b0;
+    S_next = (next_state == 10'b0000000001) ? 1'b1 : 1'b0;
+    S1_next = (next_state == 10'b0000000010) ? 1'b1 : 1'b0;
+    Count_next = (next_state == 10'b0100000000) ? 1'b1 : 1'b0;
+    Wait_next = (next_state == 10'b1000000000) ? 1'b1 : 1'b0;
+end
+```
+
+This code should solve the issue. The `next_state` register is updated based on the current state and input signals, and the output signals are updated based on the `next_state` register.

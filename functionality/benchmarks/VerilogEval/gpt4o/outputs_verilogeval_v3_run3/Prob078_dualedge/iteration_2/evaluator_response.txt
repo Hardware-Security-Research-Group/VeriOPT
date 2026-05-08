@@ -1,0 +1,62 @@
+The testbench results indicate that there are 93 mismatches out of 224 samples for the output `q`, which suggests that the current implementation doesn't fully match the expected behavior of the reference module.
+
+### Evaluation of Issues
+
+1. **Simultaneous Edge Update**:
+   - The current implementation updates the output `q` on both edges, but this may not correctly capture the intended behavior because `q` is directly driven by the clock signal in a combinational manner. This can lead to glitches or incorrect behavior due to race conditions.
+
+2. **Sequential Logic**:
+   - The approach should ensure that `q` is updated in a stable way, reflecting the most recent change from either edge, without potential conflicts between the two edge updates.
+
+### Suggested Fixes
+
+To address these issues, a better approach is to use a single clock-based update for `q` while still ensuring that both edge captures (`q_pos` and `q_neg`) are considered. Here’s how we can adjust the implementation:
+
+1. **Use Clock Gating**: Instead of directly assigning `q` based on the clock, use a clock gating technique to ensure that the change is controlled and synchronized.
+
+2. **Sequential Update Logic**: Ensure that `q` is updated in a sequential manner that reflects both edge captures but without conflict.
+
+Here's the updated Verilog code with the suggested fixes:
+
+```verilog
+module TopModule (
+    input clk,   // Clock input
+    input d,     // Data input
+    output reg q // Output
+);
+
+// Temporary registers to store values on positive and negative clock edges
+reg q_pos; // Stores the value of d on the positive edge of the clock
+reg q_neg; // Stores the value of d on the negative edge of the clock
+
+// Positive Edge Capture
+// Capture the input 'd' into 'q_pos' on the positive edge of the clock
+always @(posedge clk) begin
+    q_pos <= d;
+end
+
+// Negative Edge Capture
+// Capture the input 'd' into 'q_neg' on the negative edge of the clock
+always @(negedge clk) begin
+    q_neg <= d;
+end
+
+// Sequential Update Logic
+// Update 'q' based on the most recent capture
+always @(posedge clk or negedge clk) begin
+    if (clk) begin
+        q <= q_neg; // Update 'q' with the value from the negative edge
+    end else begin
+        q <= q_pos; // Update 'q' with the value from the positive edge
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Controlled Update**: The update logic for `q` is controlled and considers both captured values (`q_pos` and `q_neg`), ensuring that `q` reflects the most recent change without race conditions.
+- **Sequential Logic**: The use of a single `always` block for updating `q` helps in maintaining a consistent update mechanism that mimics dual-edge behavior effectively.
+
+Please re-run the simulation with this updated code to verify correctness.

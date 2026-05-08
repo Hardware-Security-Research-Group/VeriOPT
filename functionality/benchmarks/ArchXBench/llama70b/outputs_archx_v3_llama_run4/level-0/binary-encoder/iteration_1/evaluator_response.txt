@@ -1,0 +1,141 @@
+The error message is indicating that the `out` signal is not a valid l-value in the `tb_binary_encoder_8to3` module. This is because the `out` signal is declared as a `wire` in the `tb_binary_encoder_8to3` module, but it is being used as a `reg` in the `check_result` task.
+
+The `check_result` task is trying to assign a value to `out` using the line `if (out === expected_out)`. However, `out` is a `wire` and cannot be assigned a value directly.
+
+To fix this error, the `check_result` task should not try to assign a value to `out`. Instead, it should only compare the value of `out` with the expected value.
+
+Another issue with the code is that the `check_result` task is trying to compare `out` with `expected_out` using the `===` operator. However, this operator is used to compare two expressions and check if they are identical, including their bits and strength. To compare two expressions and ignore their strength, the `==` operator should be used instead.
+
+Here is the corrected code:
+
+```verilog
+`timescale 1ns/1ps
+module tb_binary_encoder_8to3;
+    reg [7:0] in;
+    wire [2:0] out;
+    integer pass_count = 0, fail_count = 0;
+    
+    binary_encoder_8to3 dut (.in(in),.out(out));
+    
+    task check_result;
+        input [2:0] expected_out;
+        begin
+            if (out == expected_out) begin
+                pass_count++;
+            end else begin
+                $display("[FAIL] in=%b → out=%b (Expected: %b)", in, out, expected_out);
+                fail_count++;
+            end
+        end
+    endtask
+    
+    initial begin
+        $display("=== Testing 8:3 Binary Encoder ===");
+        
+        // Test one-hot inputs
+        in = 8'b00000001; #10; check_result(3'b000);
+        in = 8'b00000010; #10; check_result(3'b001);
+        in = 8'b00000100; #10; check_result(3'b010);
+        in = 8'b00001000; #10; check_result(3'b011);
+        in = 8'b00010000; #10; check_result(3'b100);
+        in = 8'b00100000; #10; check_result(3'b101);
+        in = 8'b01000000; #10; check_result(3'b110);
+        in = 8'b10000000; #10; check_result(3'b111);
+        
+        // Test invalid inputs (multiple bits set)
+        in = 8'b00000011; #10; check_result(3'b000); // Default case
+        in = 8'b00100100; #10; check_result(3'b000); // Default case
+        
+        // X-propagation test
+        in = 8'bxxxxxxx1; #10;
+        if (out == 3'bx) pass_count++;
+        else begin
+            $display("[FAIL] in=xxxxxxx1 → out=%b (Expected: xxx)", out);
+            fail_count++;
+        end
+        
+        $display("\n=== Test Summary ===");
+        $display("Passed: %0d, Failed: %0d", pass_count, fail_count);
+        $display("{\"module\": \"binary_encoder_8to3\", \"passed\": %0d, \"failed\": %0d}", pass_count, fail_count);
+        
+        if (fail_count > 0) $finish(1);
+        $finish;
+    end
+endmodule
+```
+
+Also, the `binary_encoder_8to3` module needs to be modified to handle the case where the input is `xxxxxxx1`. The current implementation does not handle this case correctly. 
+
+To handle this case, the `binary_encoder_8to3` module needs to be modified to check if the input is `xxxxxxx1` and set the output to `xxx` accordingly. 
+
+Here is the corrected code for the `binary_encoder_8to3` module:
+
+```verilog
+module binary_encoder_8to3 (
+    input  [7:0] in,  // One-hot 8-bit input
+    output [2:0] out  // 3-bit binary output
+);
+
+    reg [2:0] output_value;
+
+    always @(*) begin
+        if ($isunknown(in)) begin
+            output_value = 3'bx;  // If input is unknown, set output to unknown
+        end else if (|in!= 1'b1) begin
+            output_value = 3'b000;  // If no input bits are set or more than one input bit is set, set output to 000
+        end else begin
+            case (in)
+                8'b00000001: output_value = 3'b000;  // If in[0] is high, output is 000
+                8'b00000010: output_value = 3'b001;  // If in[1] is high, output is 001
+                8'b00000100: output_value = 3'b010;  // If in[2] is high, output is 010
+                8'b00001000: output_value = 3'b011;  // If in[3] is high, output is 011
+                8'b00010000: output_value = 3'b100;  // If in[4] is high, output is 100
+                8'b00100000: output_value = 3'b101;  // If in[5] is high, output is 101
+                8'b01000000: output_value = 3'b110;  // If in[6] is high, output is 110
+                8'b10000000: output_value = 3'b111;  // If in[7] is high, output is 111
+            endcase
+        end
+
+        out = output_value;  // Assign the output
+    end
+
+endmodule
+```
+
+However, this will still not handle the case where the input is `xxxxxxx1` correctly. To handle this case, we need to add an additional check to see if the input is `xxxxxxx1` and set the output to `xxx` accordingly.
+
+Here is the corrected code for the `binary_encoder_8to3` module:
+
+```verilog
+module binary_encoder_8to3 (
+    input  [7:0] in,  // One-hot 8-bit input
+    output [2:0] out  // 3-bit binary output
+);
+
+    reg [2:0] output_value;
+
+    always @(*) begin
+        if ($isunknown(in)) begin
+            output_value = 3'bx;  // If input is unknown, set output to unknown
+        end else if (|in!= 1'b1) begin
+            output_value = 3'b000;  // If no input bits are set or more than one input bit is set, set output to 000
+        end else if (in[0] === 1'bx) begin
+            output_value = 3'bx;  // If the least significant bit is x, set output to xxx
+        end else begin
+            case (in)
+                8'b00000001: output_value = 3'b000;  // If in[0] is high, output is 000
+                8'b00000010: output_value = 3'b001;  // If in[1] is high, output is 001
+                8'b00000100: output_value = 3'b010;  // If in[2] is high, output is 010
+                8'b00001000: output_value = 3'b011;  // If in[3] is high, output is 011
+                8'b00010000: output_value = 3'b100;  // If in[4] is high, output is 100
+                8'b00100000: output_value = 3'b101;  // If in[5] is high, output is 101
+                8'b01000000: output_value = 3'b110;  // If in[6] is high, output is 110
+                8'b10000000: output_value = 3'b111;  // If in[7] is high, output is 111
+            endcase
+        end
+
+        out = output_value;  // Assign the output
+    end
+
+endmodule
+```

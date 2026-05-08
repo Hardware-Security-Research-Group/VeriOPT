@@ -1,0 +1,62 @@
+The testbench errors suggest that the PISO register is shifting out the bits in the wrong order. The expected behavior is to shift out the most significant bit (MSB) first, but the current implementation is shifting out the least significant bit (LSB) first. This discrepancy is causing the test to fail.
+
+### Evaluation and Error Analysis
+
+1. **Error in Shift Direction:**
+   - The current implementation shifts `shift_reg` to the right, which means the LSB is shifted out first.
+   - The test expects the MSB to be shifted out first, indicating a left shift is needed instead of a right shift.
+
+### Suggested Fixes
+
+1. **Modify the Shift Logic:**
+   - Change the shift direction so that the MSB is shifted out first. This can be achieved by shifting the register to the left instead of the right.
+
+2. **Update Output Assignment:**
+   - Ensure that the MSB of `shift_reg` is assigned to `temp_sout` for the correct serial output.
+
+### Revised Verilog Code
+
+Here's the revised code with the necessary fixes:
+
+```verilog
+module piso_8bit(
+    input clk,          // Clock input
+    input rst,          // Synchronous reset (active high)
+    input load,         // Load enable signal (active high)
+    input [7:0] pin,    // Parallel input
+    output sout         // Serial output
+);
+
+    // Register and Wire Declaration
+    reg [7:0] shift_reg;  // 8-bit register to hold the shift register data
+    wire temp_sout;       // Temporary wire to hold the serial output
+
+    // Synchronous Reset and Load Logic
+    always @(posedge clk) begin
+        if (rst) begin
+            // If reset is active, clear the shift register
+            shift_reg <= 8'b0;
+        end
+        else if (load) begin
+            // If load is active, load the parallel input into the shift register
+            shift_reg <= pin;
+        end
+        else begin
+            // Shift Logic - Shift the register contents to the left
+            shift_reg <= {shift_reg[6:0], 1'b0};
+        end
+    end
+
+    // Output Assignment - Assign the MSB of the shift register to the serial output
+    assign temp_sout = shift_reg[7];
+    assign sout = temp_sout;
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Shift Direction:** The shift operation is changed from right to left to ensure that the MSB is shifted out first, as required by the testbench.
+- **Output Assignment:** The MSB (`shift_reg[7]`) is assigned to `temp_sout`, ensuring that the correct bit is output serially.
+
+This revised implementation should now pass the testbench by correctly shifting out the MSB first.

@@ -1,0 +1,100 @@
+The persistent mismatches in the outputs `pm`, `hh`, `mm`, and `ss` indicate that fundamental issues remain in the logic of the clock implementation. Here are potential causes and suggested fixes:
+
+### Issues and Suggestions:
+
+1. **BCD Format Handling:**
+   - **Issue:** The transition logic for BCD might be causing incorrect increments or resets, particularly when rolling over at boundaries (e.g., 59 to 00).
+   - **Fix:** Implement a BCD increment function or macro to ensure proper BCD arithmetic. This will help manage carry operations correctly.
+
+2. **Minute and Hour Transition Logic:**
+   - **Issue:** The logic for transitioning minutes to hours and handling AM/PM might not be robust.
+   - **Fix:** Re-evaluate the logic to ensure:
+     - Minutes correctly transition from 59 to 00 and increment hours.
+     - Hours transition from 12 to 1 correctly and toggle AM/PM.
+     - BCD arithmetic is correctly applied at each stage.
+
+3. **Enable Signal Handling:**
+   - **Issue:** The enable signal (`ena`) might not be effectively controlling the increments.
+   - **Fix:** Ensure all increment operations are gated by the `ena` signal, and the logic consistently interprets this signal.
+
+4. **Debugging with Intermediate Checks:**
+   - **Suggestion:** Add intermediate print statements or use signal outputs to verify that each part of the logic (seconds, minutes, hours, and AM/PM transition) is working as expected. This will help identify where the issue starts.
+
+### Suggested Code Modifications:
+
+To address these issues, let's implement a more robust BCD handling logic and refine time transitions:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input ena,
+    output reg pm,
+    output reg [7:0] hh,
+    output reg [7:0] mm,
+    output reg [7:0] ss
+);
+
+    // BCD increment function for 8-bit values
+    function [7:0] bcd_increment;
+        input [7:0] bcd_value;
+        begin
+            if (bcd_value[3:0] == 4'h9) begin
+                bcd_increment[3:0] = 4'h0;
+                bcd_increment[7:4] = bcd_value[7:4] + 1;
+            end else begin
+                bcd_increment = bcd_value + 1;
+            end
+            
+            if (bcd_increment[7:4] == 4'hA) begin
+                bcd_increment[7:4] = 4'h0;
+            end
+        end
+    endfunction
+
+    // Always block to handle reset and clock increments
+    always @(posedge clk) begin
+        // Fix: Ensure reset has the highest priority
+        if (reset) begin
+            // Reset the clock to 12:00 AM
+            hh <= 8'h12; // BCD for 12
+            mm <= 8'h00; // BCD for 00
+            ss <= 8'h00; // BCD for 00
+            pm <= 1'b0;  // AM
+        end else if (ena) begin
+            // Fix: Increment seconds using BCD logic
+            if (ss == 8'h59) begin
+                ss <= 8'h00; // Reset seconds to 00
+
+                // Fix: Check minute overflow and increment minutes using BCD logic
+                if (mm == 8'h59) begin
+                    mm <= 8'h00; // Reset minutes to 00
+
+                    // Fix: Check hour overflow and handle AM/PM transition using BCD logic
+                    if (hh == 8'h12) begin
+                        hh <= 8'h01; // Reset hours to 01
+                        pm <= ~pm;   // Toggle AM/PM
+                    end else if (hh == 8'h11) begin
+                        hh <= 8'h12; // Transition from 11 to 12
+                    end else begin
+                        hh <= bcd_increment(hh); // Increment hours
+                    end
+                end else begin
+                    mm <= bcd_increment(mm); // Increment minutes
+                end
+            end else begin
+                ss <= bcd_increment(ss); // Increment seconds
+            end
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **BCD Function:** The `bcd_increment` function ensures proper BCD arithmetic, managing digit carry correctly.
+- **Time Transition Logic:** Adjustments ensure proper transitions at boundaries, with BCD logic applied consistently.
+- **Enable Handling:** Ensures that all increments are gated by the `ena` signal.
+
+These modifications should address the issues highlighted by the testbench. Further debugging with intermediate checks may help isolate any remaining faults.

@@ -1,0 +1,67 @@
+The testbench results indicate that the PISO shift register is not producing the expected serial output. The error messages show a mismatch between the expected and actual outputs. The primary issue seems to be with the order in which the bits are being shifted out. Let's evaluate and suggest the necessary fixes:
+
+### Evaluation of Errors:
+
+1. **Expected Output Order:**
+   The testbench expects the output to be in MSB (Most Significant Bit) first order. However, the current implementation shifts out the LSB (Least Significant Bit) first.
+
+2. **Shift Logic:**
+   The current shift logic in the always block is implemented as:
+   ```verilog
+   shift_register <= {1'b0, shift_register[7:1]}; // Shift right
+   ```
+   This logic shifts the LSB out first, which is not aligned with the MSB-first expectation.
+
+### Suggested Fixes:
+
+1. **Correct the Shift Logic:**
+   Modify the shift logic to shift the MSB out first. This can be achieved by shifting the register contents to the left instead of the right. The correct logic should be:
+   ```verilog
+   shift_register <= {shift_register[6:0], 1'b0}; // Shift left
+   ```
+
+2. **Adjust Serial Output:**
+   Ensure that `sout` is assigned to the MSB of the shift register:
+   ```verilog
+   assign sout = shift_register[7];
+   ```
+
+By making these adjustments, the module should correctly load the parallel input and shift out the data serially in the MSB-first order, matching the testbench expectations. Let's implement these fixes in the code.
+
+### Updated Verilog Code:
+
+```verilog
+module piso_8bit(
+    input clk,         // Clock input
+    input rst,         // Synchronous reset (active high)
+    input load,        // Load enable signal (active high)
+    input [7:0] pin,   // Parallel input
+    output reg sout    // Serial output
+);
+
+    // Register Declaration
+    reg [7:0] shift_register;
+
+    // Always Block for Synchronous Operations
+    always @(posedge clk) begin
+        // Synchronous Reset Logic
+        if (rst) begin
+            shift_register <= 8'b0;
+        end 
+        // Load Logic
+        else if (load) begin
+            shift_register <= pin;
+        end 
+        // Shift Logic (Corrected for MSB-first order)
+        else begin
+            shift_register <= {shift_register[6:0], 1'b0}; // Shift left
+        end
+    end
+
+    // Serial Output Assignment (Corrected for MSB-first order)
+    assign sout = shift_register[7];
+
+endmodule
+```
+
+By implementing these changes, the module should now function as expected when tested with the provided testbench.

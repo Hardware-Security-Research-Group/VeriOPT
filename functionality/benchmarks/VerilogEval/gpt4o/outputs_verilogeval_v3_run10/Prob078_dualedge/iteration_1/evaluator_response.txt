@@ -1,0 +1,53 @@
+The simulation output indicates that there are mismatches between the expected output (`q_ref`) and the output from the `TopModule` (`q_dut`). There are 93 mismatches out of 224 samples, which suggests that the current implementation does not correctly replicate the behavior of a dual-edge triggered flip-flop.
+
+Here's an evaluation of the potential issues and suggestions for fixes:
+
+### Potential Issues:
+1. **Incorrect Edge Detection:**
+   - The current implementation uses two separate flip-flops and tries to combine their outputs based on the clock state. This approach may not correctly capture the data on both edges due to incorrect timing or glitches.
+
+2. **Glitch in Output Logic:**
+   - The logic that combines `q_pos` and `q_neg` using a multiplexer based on the clock state may introduce glitches or incorrect transitions, as it relies on the clock value, which might not be stable.
+
+3. **Timing Issues:**
+   - The multiplexer logic based on clock state might lead to timing issues where the output `q` does not stabilize correctly between transitions, especially during the clock transition.
+
+### Suggested Fixes:
+To ensure correct dual-edge behavior, we can use a slightly different approach:
+
+- **Use a Latch-Based Approach:**
+  - Instead of trying to combine outputs using clock state, use a latch-based approach to capture and hold the data on each edge.
+
+- **Revised Implementation:**
+  - Implement a mechanism that captures data on both edges and updates the output on any clock transition, using logic that is less dependent on the instantaneous clock value.
+
+Here is a suggested revised implementation:
+
+```verilog
+module TopModule (
+    input  clk,  // Clock input
+    input  d,    // Data input
+    output reg q // Output (register type to hold state)
+);
+
+    // Latch data on positive edge
+    reg q_pos;
+    always @(posedge clk) begin
+        q_pos <= d; // Capture data on positive edge
+    end
+
+    // Latch data on negative edge
+    reg q_neg;
+    always @(negedge clk) begin
+        q_neg <= d; // Capture data on negative edge
+    end
+
+    // Combine the outputs using an always block
+    always @(posedge clk or negedge clk) begin
+        q <= clk ? q_neg : q_pos; // Assign combined output
+    end
+
+endmodule
+```
+
+This revised approach should more reliably replicate the behavior of a dual-edge triggered flip-flop by directly updating the output on any clock transition, avoiding reliance on the clock value itself. The key point is ensuring that the output `q` updates correctly on both edges, by using an always block sensitive to both posedge and negedge, capturing the last known data value from each edge.

@@ -1,0 +1,119 @@
+The provided error logs indicate that the calculated root is consistently zero for all test cases. This suggests that there might be issues in the implementation of the Newton-Raphson iterative process, particularly in the calculation and update of the `x_current` variable. Let's evaluate potential causes and suggest necessary fixes:
+
+### Potential Issues and Suggested Fixes:
+
+1. **Arithmetic Precision and Scaling:**
+   - Ensure that the fixed-point arithmetic operations are correctly scaled. When performing multiplications and divisions, the intermediate results should be carefully managed to preserve precision.
+
+2. **Initialization and Iteration Logic:**
+   - Double-check the initialization and update logic for `x_current`. It seems the updates to `x_current` are not being correctly applied, leading to a calculated root of zero.
+
+3. **Derivative Calculation and Division:**
+   - Verify that the calculation of `p_prime_value` and its inverse (`inv_p_prime`) are handled correctly. The division operation might not be producing the expected results, causing the Newton-Raphson step to fail.
+
+4. **State Transition Logic:**
+   - Ensure that the FSM transitions are correctly implemented. Check that the state transitions from `CALC` to `VERIFY` occur only when the iteration logic has completed successfully.
+
+### Suggested Code Fixes:
+
+- **Adjust Scaling in Fixed-Point Operations:**
+  Ensure that the scaling during fixed-point multiplication and division is handled correctly. Review the `fixed_point_mult` and `fixed_point_div` modules to confirm they are correctly shifting the results to maintain precision.
+
+- **Review Derivative and Inverse Calculation:**
+  Make sure the calculation of `p_prime_value` and the fixed-point division by this value to get `inv_p_prime` is correct. Ensure `p_prime_value` is never zero to avoid division by zero.
+
+- **Update FSM and Iterative Logic:**
+  Verify that `x_current` is updated correctly in the `CALC` state and ensure the iteration stops based on the correct convergence criteria.
+
+Here is a revised version of key parts of the code with potential fixes:
+
+```verilog
+// Main module for Newton-Raphson polynomial root finding
+module newton_raphson_poly_fixedpoint #(parameter WIDTH = 16, parameter FRAC = 8, parameter MAX_ITER = 100)(
+    input clk,
+    input rst,
+    input start,
+    input [WIDTH-1:0] x_init,
+    input [WIDTH-1:0] coeff0,
+    input [WIDTH-1:0] coeff1,
+    input [WIDTH-1:0] coeff2,
+    input [WIDTH-1:0] coeff3,
+    output reg [WIDTH-1:0] root,
+    output reg ready,
+    output reg valid
+);
+    // ... [Other parts of the module remain unchanged]
+
+    // FSM and State Management
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            state <= IDLE;
+            iteration_count <= 0;
+            ready <= 0;
+            valid <= 0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    if (start) begin
+                        x_current <= x_init;
+                        iteration_count <= 0;
+                        state <= CALC;
+                    end
+                end
+
+                CALC: begin
+                    // Evaluate p(x) using Horner's method
+                    p_value <= coeff0 + ((coeff1 * x_current) >> FRAC) + 
+                               (((coeff2 * ((x_current * x_current) >> FRAC)) >> FRAC)) + 
+                               (((coeff3 * (((x_current * x_current) >> FRAC) * x_current)) >> FRAC) >> FRAC);
+
+                    // Evaluate p'(x)
+                    p_prime_value <= coeff1 + 
+                                     ((2 * coeff2 * x_current) >> FRAC) + 
+                                     (((3 * coeff3 * (x_current * x_current)) >> FRAC) >> FRAC);
+
+                    // Avoid division by zero
+                    if (p_prime_value != 0) begin
+                        // Update x_current using Newton-Raphson iteration
+                        x_current <= x_current - next_x;
+                    end
+
+                    iteration_count <= iteration_count + 1;
+
+                    // Check for convergence or max iterations
+                    if (iteration_count >= MAX_ITER || (p_value < (1 << (FRAC-2)) && p_value >= -(1 << (FRAC-2)))) begin
+                        state <= VERIFY;
+                    end
+                end
+
+                VERIFY: begin
+                    // Verify if |p(x)| is within tolerance
+                    if ((p_value < (1 << (FRAC-2)) && p_value >= -(1 << (FRAC-2)))) begin
+                        valid <= 1;
+                    end
+                    state <= DONE;
+                end
+
+                DONE: begin
+                    ready <= 1;
+                    // Wait in DONE state until reset
+                end
+            endcase
+        end
+    end
+
+    // Output the root when ready
+    always @(posedge clk) begin
+        if (state == DONE) begin
+            root <= x_current;
+        end
+    end
+endmodule
+```
+
+### Key Changes:
+- Ensured that `p_prime_value` is not zero before performing division to avoid division by zero.
+- Adjusted the calculation for `p_value` and `p_prime_value` to ensure correct scaling and precision.
+- Updated the convergence criteria to properly check positive and negative tolerances.
+
+These suggested fixes should help address the issues observed in the test cases by ensuring the iterative calculation proceeds correctly and the division operation is handled safely.

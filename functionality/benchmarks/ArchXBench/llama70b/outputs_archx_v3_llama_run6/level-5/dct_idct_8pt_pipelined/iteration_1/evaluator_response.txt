@@ -1,0 +1,56 @@
+The error message "Timeout" typically indicates that the simulation has reached a time limit and has not completed. This can happen if the simulation is stuck in an infinite loop or if the testbench is not properly designed.
+
+After analyzing the testbench and the DUT, I noticed a few potential issues that could be causing the timeout:
+
+1. **Infinite loop**: The testbench has a while loop that waits for the `out_count` to reach `N`. However, if the `valid_out` signal is never asserted, the loop will run indefinitely, causing a timeout.
+2. **Undefined behavior**: The testbench assumes that the `dct_buf` and `idct_buf` arrays will be filled with valid data after the DCT and IDCT passes. However, if the DUT does not produce valid data, the testbench will write undefined values to the output files.
+3. **Lack of synchronization**: The testbench does not synchronize the input and output signals with the clock. This can cause the simulation to produce incorrect results or timeout.
+
+To fix these issues, I suggest the following:
+
+1. **Add a timeout mechanism**: Implement a timeout mechanism in the testbench to prevent infinite loops. For example, you can add a counter that increments every clock cycle and checks if the `out_count` has reached `N` within a certain number of clock cycles.
+2. **Check for valid data**: Before writing the output files, check if the `dct_buf` and `idct_buf` arrays contain valid data. You can do this by checking if the `valid_out` signal is asserted before writing the data to the output files.
+3. **Synchronize input and output signals**: Synchronize the input and output signals with the clock to ensure that the simulation produces correct results.
+
+Here is an updated version of the testbench that includes these fixes:
+```verilog
+// ...
+
+reg [31:0] timeout_counter;
+
+initial begin
+  // ...
+  timeout_counter = 0;
+
+  // ** DCT pass **
+  out_count = 0;
+  for (i = 0; i < N; i = i + 1) begin
+    @(posedge clk);
+    valid_in  = 1;
+    sample_in = samples[i];
+    index     = i[2:0];
+    mode      = 0;
+  end
+  @(posedge clk);
+  valid_in = 0;
+
+  // collect N outputs (they may appear after pipeline latency)
+  while (out_count < N) begin
+    @(posedge clk);
+    timeout_counter = timeout_counter + 1;
+    if (timeout_counter > 1000) begin
+      $display("[ERROR] Timeout: out_count = %0d", out_count);
+      $finish;
+    end
+    if (valid_out) begin
+      if (coeff_out !== 'x) begin
+        dct_buf[index_out] = coeff_out;
+        out_count = out_count + 1;
+      end
+    end
+  end
+
+  // ...
+end
+```
+Note that this is just one possible solution, and you may need to modify the testbench further to suit your specific requirements.

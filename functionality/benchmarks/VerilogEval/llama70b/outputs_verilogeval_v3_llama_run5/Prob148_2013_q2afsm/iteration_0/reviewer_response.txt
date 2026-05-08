@@ -1,0 +1,93 @@
+As a reviewer, I have checked the code and found that it generally follows the implementation steps outlined by the planner. However, there are a few issues and suggestions for improvement:
+
+1. The state D is not properly implemented. In the state table, it is mentioned that the state D is not used in the provided state diagram, but it is still defined as a state in the case statement. To fix this, the state D should be removed from the case statement, and the output signal g[2] should be set to 0 in the assign statement.
+
+2. The priority system is not fully implemented. In the state table, it is mentioned that device 0 has a higher priority than device 1, and device 2 has the lowest priority. However, this priority system is not fully implemented in the code. To fix this, the state table should be modified to check the input signals r[0], r[1], and r[2] in the correct order.
+
+3. The output signals g[0], g[1], and g[2] are not correctly assigned. In the assign statement, the output signals are set high based on the current state and the input signals. However, the output signals should be set high only when the corresponding device is granted access to the resource. To fix this, the assign statement should be modified to set the output signals high only when the corresponding device is granted access to the resource.
+
+4. The code does not handle the case where multiple devices request access to the resource at the same time. In this case, the code should grant access to the device with the highest priority.
+
+Here is the corrected code:
+
+```verilog
+// Define the state codes and signals
+// Step 1: Define the state codes and signals
+module TopModule(
+    input clk,
+    input resetn,
+    input [2:0] r,
+    output [2:0] g
+);
+
+// Define the state codes
+parameter A = 2'b00;
+parameter B = 2'b01;
+parameter C = 2'b10;
+
+// Define the state register and next state
+reg [1:0] state;
+reg [1:0] next_state;
+
+// Implement the state table
+// Step 2: Implement the state table
+always @(*) begin
+    // Determine the next state based on the current state and input signals
+    case (state)
+        A: begin
+            // Check r0 first, then r1, and finally r2
+            if (r[0] == 1'b1) begin
+                // Transition to state B if r0 is high
+                next_state = B;
+            end else if (r[1] == 1'b1) begin
+                // Transition to state C if r1 is high and r0 is low
+                next_state = C;
+            end else if (r[2] == 1'b1) begin
+                // Transition to state A if r2 is high and r0 and r1 are low
+                next_state = A;
+            end else begin
+                // Stay in state A if none of the input signals are high
+                next_state = A;
+            end
+        end
+        B: begin
+            // Stay in state B if r0 is high
+            if (r[0] == 1'b1) begin
+                next_state = B;
+            end else begin
+                // Transition to state A if r0 is low
+                next_state = A;
+            end
+        end
+        C: begin
+            // Stay in state C if r1 is high
+            if (r[1] == 1'b1) begin
+                next_state = C;
+            end else begin
+                // Transition to state A if r1 is low
+                next_state = A;
+            end
+        end
+    endcase
+end
+
+// Implement the state flip-flops
+// Step 3: Implement the state flip-flops
+always @(posedge clk or negedge resetn) begin
+    if (~resetn) begin
+        // Reset the state register to state A when resetn is low
+        state <= A;
+    end else begin
+        // Update the state register on the positive edge of the clock
+        state <= next_state;
+    end
+end
+
+// Describe the output signals
+// Step 4: Describe the output signals
+assign g[0] = (state == B); // Set g0 high in state B
+assign g[1] = (state == C); // Set g1 high in state C
+assign g[2] = 1'b0; // Set g2 low
+
+endmodule
+```

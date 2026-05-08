@@ -1,0 +1,88 @@
+The errors from the testbench indicate that there are still significant issues with the implementation of the `TopModule`. Let's evaluate the errors and suggest necessary fixes:
+
+### Errors and Analysis
+
+1. **Reset Logic**:
+   - The reset is not correctly setting the clock to `12:00:00 AM`. The error message indicates that the clock resets to `0c:00:00 AM`. This suggests that the reset logic might not be correctly setting the `hh` register to `12` and `pm` to `0`.
+
+2. **Clock Functionality**:
+   - The numerous mismatches in `hh`, `mm`, `ss`, and `pm` indicate that the core functionality of the clock is not operating as expected. This could be due to incorrect increment logic or not adequately handling BCD values.
+
+3. **BCD Representation**:
+   - The testbench indicates that non-BCD values are being generated.
+
+### Suggested Fixes
+
+1. **Correct Reset Logic**:
+   - Ensure that the `hh` is set to `8'd12` and `pm` is set to `0` (AM) during reset. Double-check the conditions and assignments in the reset logic.
+
+2. **BCD Constraints**:
+   - Ensure that `hh`, `mm`, and `ss` are always in BCD format. Add checks or constraints to ensure that these values do not exceed the valid BCD range.
+
+3. **Review Hour Logic**:
+   - When incrementing the hour, ensure that it wraps correctly from `12` to `1` and toggles `pm` appropriately. The transition logic should be carefully reviewed to ensure correct behavior.
+
+4. **Priority of Reset Over Enable**:
+   - Ensure that the reset has priority over the enable signal. This can be verified by rechecking the conditions in the always block.
+
+5. **Increment Logic**:
+   - Double-check the logic for incrementing `ss`, `mm`, and `hh` to ensure they are incrementing as expected.
+
+### Implementation of Fixes
+
+Below is an implementation that incorporates these fixes:
+
+```verilog
+module TopModule (
+    input clk,        // Clock signal
+    input reset,      // Active high synchronous reset
+    input ena,        // Enable signal for clock increment
+    output reg pm,    // AM/PM indicator
+    output reg [7:0] hh, // Hours in BCD
+    output reg [7:0] mm, // Minutes in BCD
+    output reg [7:0] ss  // Seconds in BCD
+);
+
+// Parameters for maximum values
+parameter MAX_HOURS = 8'd12;
+parameter MAX_MIN_SEC = 8'd59;
+
+// Always block triggered on the positive edge of the clock
+always @(posedge clk) begin
+    // Fix: Implementing the synchronous reset logic with correct assignments
+    if (reset) begin
+        // Fix: Reset the time to 12:00:00 AM
+        hh <= 8'd12; // Ensure reset sets hours to 12
+        mm <= 8'd0; // Reset minutes to 00
+        ss <= 8'd0; // Reset seconds to 00
+        pm <= 1'b0; // Set to AM on reset
+    end else if (ena) begin
+        // Fix: Enable logic for clock counting with BCD constraints
+        // Increment seconds
+        if (ss == MAX_MIN_SEC) begin
+            ss <= 8'd0;
+            // Increment minutes when seconds reach 60
+            if (mm == MAX_MIN_SEC) begin
+                mm <= 8'd0;
+                // Increment hours when minutes reach 60
+                if (hh == MAX_HOURS) begin
+                    hh <= 8'd1; // Wrap around to 1 after 12
+                    // Toggle AM/PM when hours wrap from 11 to 12
+                    pm <= ~pm;
+                end else begin
+                    hh <= hh + 8'd1;
+                end
+            end else begin
+                mm <= mm + 8'd1;
+            end
+        end else begin
+            ss <= ss + 8'd1;
+        end
+    end
+    // Ensure outputs are automatically updated due to use of registers
+end
+
+endmodule
+```
+
+Make sure to test the updated code again with the provided testbench to verify that the corrections have resolved the errors.

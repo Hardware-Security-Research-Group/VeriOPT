@@ -1,0 +1,96 @@
+Based on the testbench results and the error message, it seems that there are mismatches between the output of `TopModule` and the reference module `RefModule`. The `done` signal has 149 mismatches out of 400 samples, indicating that the FSM logic in `TopModule` is not correctly synchronizing with the expected output.
+
+Let's evaluate potential issues and suggest fixes:
+
+1. **State Transition Logic:**
+   - Ensure that the `done` signal is correctly asserted in the cycle immediately after the third byte is received. The current logic sets `done` during the `BYTE_3` state, but it should be set in the transition from `BYTE_3` to `IDLE`.
+
+2. **Reset Logic:**
+   - Confirm that the reset logic correctly initializes the FSM and all outputs. The FSM should start in the `IDLE` state, and `done` should be reset to 0.
+
+3. **Handling of `in[3]`:**
+   - Ensure the FSM correctly identifies the start of the message based on `in[3] = 1`. Verify that the transition to `BYTE_1` only happens when `in[3] = 1` and not in any other circumstances.
+
+### Suggested Fixes:
+
+To address these issues, we can update the logic to ensure that the `done` signal is asserted correctly and that state transitions are synchronized with the protocol requirements. Here's how you can fix it:
+
+1. **Adjust the `done` Signal Assertion:**
+   - Modify the logic to assert `done` in the transition from `BYTE_3` to `IDLE` rather than during the `BYTE_3` state.
+
+2. **Review State Transition Conditions:**
+   - Make sure that transitions between states occur correctly based on the input conditions and that the `in[3]` condition is only checked in the `IDLE` state.
+
+Let's incorporate these fixes into the Verilog code:
+
+```verilog
+module TopModule (
+    input wire clk,       // Clock signal
+    input wire reset,     // Synchronous reset signal (active high)
+    input wire [7:0] in,  // 8-bit input
+    output reg done       // Output signal indicating the end of the message
+);
+
+    // State Declaration
+    parameter IDLE   = 2'b00;
+    parameter BYTE_1 = 2'b01;
+    parameter BYTE_2 = 2'b10;
+    parameter BYTE_3 = 2'b11;
+
+    // State Register
+    reg [1:0] state;
+
+    // State Transition Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Synchronous reset to IDLE state
+            state <= IDLE;
+            done <= 0;  // Reset the done signal
+        end else begin
+            case (state)
+                IDLE: begin
+                    // Wait for the first byte with in[3] = 1 to start a new message
+                    if (in[3] == 1) begin
+                        state <= BYTE_1;
+                    end
+                end
+
+                BYTE_1: begin
+                    // Transition from BYTE_1 to BYTE_2
+                    state <= BYTE_2;
+                end
+
+                BYTE_2: begin
+                    // Transition from BYTE_2 to BYTE_3
+                    state <= BYTE_3;
+                end
+
+                BYTE_3: begin
+                    // Assert done and transition back to IDLE
+                    done <= 1;
+                    state <= IDLE;
+                end
+
+                default: begin
+                    // Default case to handle unexpected scenarios
+                    state <= IDLE;
+                end
+            endcase
+        end
+    end
+
+    // Output Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            done <= 0;  // Reset the done signal on reset
+        end else if (state == BYTE_3) begin
+            done <= 1;  // Assert done signal when transitioning from BYTE_3 to IDLE
+        end else begin
+            done <= 0;  // Otherwise, keep done signal low
+        end
+    end
+
+endmodule
+```
+
+Please test the updated code with the provided testbench to ensure that the `done` signal correctly matches the expected behavior.

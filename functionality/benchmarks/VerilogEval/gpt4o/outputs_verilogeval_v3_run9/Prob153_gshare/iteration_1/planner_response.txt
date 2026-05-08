@@ -1,0 +1,81 @@
+To implement the gshare branch predictor as described, we need to follow a systematic approach. Here is a plan with detailed implementation steps:
+
+### Parameters and Registers
+1. **Parameters**:
+   - `PHT_SIZE = 128`: Size of the Pattern History Table (PHT).
+   - `HISTORY_BITS = 7`: Number of bits in the global history and PC.
+
+2. **Registers**:
+   - `pht`: A 128-entry array of 2-bit registers to store the saturating counters.
+   - `global_history`: A 7-bit register to maintain the global branch history.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+- Declare the module `TopModule` with the specified input and output ports.
+
+#### Step 2: Global History Register
+- **Register**: A 7-bit global history register (`global_history`).
+- **Update Logic**: 
+  - Update `global_history` on each clock cycle based on `predict_valid` and `train_valid`.
+  - If `train_valid` and `train_mispredicted`, recover `global_history` using `train_history`.
+  - Otherwise, shift in the result of `predict_taken` into the history register.
+
+#### Step 3: Pattern History Table (PHT)
+- **Storage**: Declare a 128-entry array of 2-bit saturating counters (`pht`).
+- **Index Calculation**: XOR the `predict_pc` and `global_history` to get a 7-bit index.
+- **Prediction Logic**:
+  - If `predict_valid`, use the index to read the value from `pht` and determine `predict_taken`.
+  - Output the current `global_history` as `predict_history`.
+
+#### Step 4: Training Logic
+- **Training Conditions**:
+  - If `train_valid`, calculate the index using `train_pc` and `train_history`.
+  - Adjust the 2-bit counter at the calculated index:
+    - Increment if `train_taken` and the counter is less than 3.
+    - Decrement if not `train_taken` and the counter is greater than 0.
+
+#### Step 5: Manage Conflicts
+- **Conflict Resolution**: 
+  - If both `train_valid` and `predict_valid` are high, give precedence to training.
+  - Ensure training updates occur after predictions by using non-blocking assignments.
+
+#### Step 6: Asynchronous Reset
+- Implement asynchronous reset logic to initialize `global_history` and `pht` entries.
+
+### Detailed Planning of Each Step
+
+#### Step 1: Module Declaration
+```verilog
+module TopModule(
+    input clk,
+    input areset,
+    input predict_valid,
+    input [6:0] predict_pc,
+    output reg predict_taken,
+    output reg [6:0] predict_history,
+    input train_valid,
+    input train_taken,
+    input train_mispredicted,
+    input [6:0] train_history,
+    input [6:0] train_pc
+);
+```
+
+#### Step 2: Global History Register
+- Initialize `global_history` to zero on reset.
+- Update it based on predictions or recover it based on training.
+
+#### Step 3: Pattern History Table (PHT)
+- Implement logic to read from and update the PHT based on predictions and training.
+
+#### Step 4: Training Logic
+- Implement logic to update the PHT based on training inputs, adjusting the saturating counter.
+
+#### Step 5: Manage Conflicts
+- Implement logic to prioritize training over prediction when both occur simultaneously.
+
+#### Step 6: Asynchronous Reset
+- Ensure all registers are correctly reset when `areset` is high.
+
+This plan provides a structured approach to implementing the gshare branch predictor module. The next step is to write the Verilog code following these steps and to explicitly document each step with comments.

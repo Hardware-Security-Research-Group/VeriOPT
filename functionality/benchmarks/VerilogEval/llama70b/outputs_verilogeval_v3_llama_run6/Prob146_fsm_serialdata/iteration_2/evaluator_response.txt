@@ -1,0 +1,105 @@
+After analyzing the errors and the simulation output, I noticed that the `out_byte` output has 32 mismatches and the `done` output has 38 mismatches. The first mismatch occurred at time 850 for `out_byte` and at time 110 for `done`.
+
+The main issue with the code is that it is not correctly handling the case where the stop bit is not received correctly. When the stop bit is not received correctly, the code should wait until a stop bit is received before attempting to receive the next byte.
+
+To fix this issue, we need to modify the code to handle the case where the stop bit is not received correctly. We also need to modify the code to reset the `done` signal to 0 when the `reset` signal is asserted.
+
+Here is the modified code:
+
+```verilog
+module TopModule(
+    input  clk,
+    input  in,
+    input  reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+// Implementation Step 1: State Machine Design
+// Define the states of the finite state machine
+parameter IDLE = 2'b00;
+parameter RECEIVE = 2'b01;
+parameter STOP = 2'b10;
+
+reg [1:0] state; // register to keep track of the current state
+reg [7:0] data_byte; // register to store the received data byte
+reg [2:0] count; // register to keep track of the number of bits received
+reg done_r; // register to handle the done signal
+
+// Implementation Step 2: Start Bit Detection
+// In the IDLE state, check if the input in is 0 (start bit)
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        // Implementation Step 5: Reset Logic
+        // Reset the state machine and registers when reset is high
+        state <= IDLE;
+        data_byte <= 8'b0;
+        count <= 3'b0;
+        out_byte <= 8'b0;
+        done <= 1'b0;
+        done_r <= 1'b0;
+    end else begin
+        case (state)
+            IDLE: begin
+                // If start bit is detected, transition to RECEIVE state
+                if (~in) begin
+                    state <= RECEIVE;
+                    count <= 3'b1;
+                    data_byte[0] <= ~in; // store the least significant bit first
+                end else begin
+                    state <= IDLE;
+                end
+            end
+            RECEIVE: begin
+                // Implementation Step 3: Data Bit Reception
+                // Receive 8 data bits and store them in data_byte
+                if (count < 8) begin
+                    // Fix: Shift the bits to the left and store the new bit
+                    data_byte <= {data_byte[6:0], in};
+                    count <= count + 1'b1;
+                    if (count == 8) begin
+                        state <= STOP;
+                    end
+                end
+            end
+            STOP: begin
+                // Implementation Step 4: Stop Bit Verification
+                // Check if the input in is 1 (stop bit)
+                if (in) begin
+                    // If stop bit is verified, assert done and output out_byte
+                    out_byte <= data_byte;
+                    // Fix: Use a separate register to handle the done signal
+                    done_r <= 1'b1;
+                    state <= IDLE;
+                    count <= 3'b0; // reset the count register
+                end else begin
+                    // If stop bit is not verified, wait until a stop bit is received
+                    if (~in) begin
+                        state <= IDLE;
+                    end else begin
+                        state <= STOP;
+                    end
+                end
+            end
+        endcase
+    end
+end
+
+// Implementation Step 6: Output Logic
+// Output out_byte when done is asserted
+always @(posedge clk) begin
+    // Fix: Deassert done after one clock cycle
+    if (done_r) begin
+        done <= 1'b1;
+        done_r <= 1'b0;
+    end else if (reset) begin
+        done <= 1'b0;
+    end else begin
+        done <= 1'b0;
+    end
+end
+
+endmodule
+```
+
+With these modifications, the code should now correctly handle the case where the stop bit is not received correctly and reset the `done` signal to 0 when the `reset` signal is asserted.

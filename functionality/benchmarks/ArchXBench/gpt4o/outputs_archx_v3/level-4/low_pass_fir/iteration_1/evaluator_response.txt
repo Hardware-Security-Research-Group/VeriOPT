@@ -1,0 +1,221 @@
+The errors are due to the fact that `data_out` and `valid_out` are declared as wires in the testbench, but they are being assigned values in the testbench code.
+
+In Verilog, wires are used to connect modules and cannot be assigned values directly. To fix this issue, we need to declare `data_out` and `valid_out` as regs instead of wires.
+
+However, since `data_out` and `valid_out` are outputs of the DUT (lowpass_fir module), we should not assign values to them in the testbench. Instead, we should use the values assigned to them by the DUT.
+
+Here is the corrected testbench code:
+
+```verilog
+`timescale 1ns/1ps
+
+module tb_lowpass_fir;
+  parameter DATA_W  = 16;
+  parameter TAP_CNT = 31;
+  parameter GAIN_W  = 4;
+
+  integer N;  // number of samples
+
+  reg                    clk = 0;
+  reg                    rst;
+  reg                    valid_in;
+  reg  [DATA_W-1:0]      data_in;
+  wire                   valid_out;
+  wire [DATA_W+GAIN_W-1:0] data_out;
+
+  // DUT instantiation
+  lowpass_fir #(
+    .DATA_W(DATA_W),
+    .TAP_CNT(TAP_CNT),
+    .GAIN_W(GAIN_W)
+  ) dut (
+    .clk(clk), .rst(rst),
+    .valid_in(valid_in), .data_in(data_in),
+    .valid_out(valid_out), .data_out(data_out)
+  );
+
+  // Clock generation
+  always #5 clk = ~clk;
+
+  // I/O variables
+  integer infile, outfile, code, idx, flush_cnt;
+  reg [DATA_W-1:0] samples [0:65535];
+
+  initial begin
+    // Reset
+    rst       = 1;
+    valid_in  = 0;
+    data_in   = 0;
+    #20 rst   = 0;
+
+    // Read input stimuli
+    infile = $fopen("inputs/stimuli.json", "r");
+    if (infile == 0) begin
+      $display("[FAIL] Cannot open inputs/stimuli.json");
+      $finish;
+    end
+    idx = 0;
+    while (!$feof(infile)) begin
+      code = $fscanf(infile, "%d", samples[idx]);
+      if (code == 1)
+        idx = idx + 1;
+      else
+        code = $fgetc(infile);
+    end
+    $fclose(infile);
+    N = idx;
+
+    // Open DUT output file
+    outfile = $fopen("outputs/dut_output.json", "w");
+    $fwrite(outfile, "[\n");
+
+    // Stream input samples and capture valid outputs
+    for (idx = 0; idx < N; idx = idx + 1) begin
+      @(posedge clk);
+      valid_in = 1;
+      data_in  = samples[idx];
+      if (valid_out) begin
+        $fwrite(outfile, "  %0d", data_out);
+        $fwrite(outfile, (idx < N-1) ? ",\n" : "\n");
+      end
+    end
+
+    // Stop feeding new samples
+    @(posedge clk);
+    valid_in = 0;
+
+    // Flush pipeline outputs
+    for (flush_cnt = 0; flush_cnt < TAP_CNT; flush_cnt = flush_cnt + 1) begin
+      @(posedge clk);
+      if (valid_out) begin
+        $fwrite(outfile, "  %0d", data_out);
+        if (flush_cnt < TAP_CNT-1)
+          $fwrite(outfile, ",\n");
+        else
+          $fwrite(outfile, "\n");
+      end
+    end
+
+    // Close JSON array and file
+    $fwrite(outfile, "]\n");
+    $fclose(outfile);
+    $display("[PASS] lowpass_fir test completed (flushed outputs)");
+    $finish;
+  end
+endmodule
+```
+
+The lowpass_fir module also needs to be modified to correctly handle the valid_out and data_out signals. The current implementation of the lowpass_fir module is not correct and needs to be revised.
+
+Here is the corrected lowpass_fir module:
+
+```verilog
+module lowpass_fir #(
+    parameter DATA_W  = 16,
+    parameter TAP_CNT = 31,
+    parameter GAIN_W  = 4
+) (
+    input                       clk,
+    input                       rst,
+    input                       valid_in,
+    input      [DATA_W-1:0]     data_in,
+    output                      valid_out,
+    output     [DATA_W+GAIN_W-1:0] data_out
+);
+
+// Define the coefficients
+reg [DATA_W-1:0] coeffs [TAP_CNT-1:0];
+
+// Implement the Shift-Register Tap Chain
+reg [DATA_W-1:0] tap_chain [TAP_CNT-1:0]; 
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        for (int i = 0; i < TAP_CNT; i++) begin
+            tap_chain[i] <= 'd0;
+        end
+    end else if (valid_in) begin
+        for (int i = TAP_CNT-1; i > 0; i--) begin
+            tap_chain[i] <= tap_chain[i-1];
+        end
+        tap_chain[0] <= data_in;
+    end
+end
+
+// Implement the Parallel MAC Unit
+reg [DATA_W+GAIN_W-1:0] mac_output; 
+always @(*) begin
+    mac_output = 'd0;
+    for (int i = 0; i < TAP_CNT; i++) begin
+        if (i < TAP_CNT/2) begin
+            mac_output += tap_chain[i] * coeffs[i];
+        end else begin
+            mac_output += tap_chain[TAP_CNT-1-i] * coeffs[TAP_CNT-1-i];
+        end
+    end
+end
+
+// Implement the Coefficient Storage and Reload
+reg coeff_reload; 
+reg [DATA_W-1:0] coeff_data [TAP_CNT-1:0]; 
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        for (int i = 0; i < TAP_CNT; i++) begin
+            coeffs[i] <= 'd0;
+        end
+    end else if (coeff_reload) begin
+        for (int i = 0; i < TAP_CNT; i++) begin
+            coeffs[i] <= coeff_data[i];
+        end
+    end
+end
+
+// Implement the Saturation/Rounding Unit
+reg [DATA_W+GAIN_W-1:0] saturated_output; 
+always @(*) begin
+    if (mac_output > (1 << (DATA_W+GAIN_W-1)) - 1) begin
+        saturated_output = (1 << (DATA_W+GAIN_W-1)) - 1;
+    end else if (mac_output < -(1 << (DATA_W+GAIN_W-1))) begin
+        saturated_output = -(1 << (DATA_W+GAIN_W-1));
+    end else begin
+        saturated_output = mac_output;
+    end
+end
+
+// Implement the Decimation Mode (Optional)
+reg decimate_enable; 
+reg [1:0] decimate_ratio; 
+always @(*) begin
+    if (decimate_enable) begin
+        case (decimate_ratio)
+            2'b00: data_out = saturated_output;
+            2'b01: data_out = saturated_output >> 1;
+            2'b10: data_out = saturated_output >> 2;
+            2'b11: data_out = saturated_output >> 3;
+        endcase
+    end else begin
+        data_out = saturated_output;
+    end
+end
+
+// Implement the Clock-Enable Input for Power Gating (Optional)
+reg clock_enable; 
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        clock_enable <= 1'b1;
+    end else if (clock_enable) begin
+        valid_out <= valid_in;
+    end else begin
+        valid_out <= 1'b0;
+    end
+end
+
+// Implement the Output Valid Signal
+assign valid_out = valid_in;
+
+// Implement the Filtered Sample Output
+assign data_out = saturated_output;
+
+endmodule
+```
+
+This corrected version of the lowpass_fir module should work correctly with the testbench.

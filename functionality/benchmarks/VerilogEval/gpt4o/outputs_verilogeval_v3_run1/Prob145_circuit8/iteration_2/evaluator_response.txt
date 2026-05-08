@@ -1,0 +1,85 @@
+The testbench results indicate a significant number of mismatches for both outputs `p` and `q`, suggesting that the logic does not fully align with the expected behavior. Given the issues observed, we need to revisit the logic for both `p` and `q` and ensure they match the intended waveform behavior.
+
+### Error Analysis:
+1. **Output `p`:**
+   - The first mismatch occurs at time `90ps`. This suggests that the logic for setting and resetting `p` does not align with the expected conditions.
+
+2. **Output `q`:**
+   - The first mismatch occurs at time `240ps`, indicating that `q` is not being set or reset correctly based on the conditions for `p` and `clock`.
+
+### Proposed Fixes:
+
+#### Fix for `p`:
+- Ensure that `p` is set to `1` on a rising edge of `a` when `clock` is `1`. The current logic may not correctly capture this transition.
+- Consider using a state-based approach to manage transitions more effectively.
+
+#### Fix for `q`:
+- `q` should reflect the state of `p` at specific times, such as when `clock` transitions from high to low.
+- Implement additional logic to manage `q` based on both the state of `p` and the transitions of `clock`.
+
+### Revised Implementation Strategy:
+
+1. **State Management for `p`:**
+   - Implement a state machine to manage transitions of `p` based on the rising edge of `a` and the state of `clock`.
+
+2. **State Management for `q`:**
+   - Use a similar state-based approach to set `q` based on the state of `p` and the transitions of `clock`.
+
+### Revised Code Implementation:
+
+Based on the above strategy, here is a revised implementation:
+
+```verilog
+module TopModule (
+    input wire clock,
+    input wire a,
+    output reg p,
+    output reg q
+);
+
+// Internal state to detect edge of 'a'
+reg a_prev;
+
+// State register for managing p and q
+reg state;
+
+// State Definitions
+localparam IDLE = 1'b0, ACTIVE = 1'b1;
+
+// Always block for detecting edge of 'a' and setting 'p'
+always @(posedge clock) begin
+    // Store the previous state of 'a' for edge detection
+    a_prev <= a;  
+
+    // State machine for managing p
+    case (state)
+        IDLE: begin
+            if (a && !a_prev) begin
+                p <= 1;
+                state <= ACTIVE;
+            end
+            else
+                p <= 0;
+        end
+        ACTIVE: begin
+            if (!a && a_prev) begin
+                p <= 0;
+                state <= IDLE;
+            end
+        end
+    endcase
+end
+
+// Always block for setting 'q' based on 'p'
+always @(negedge clock) begin
+    if (p)
+        q <= 1;
+    else
+        q <= 0;
+end
+
+endmodule
+```
+
+### Conclusion:
+The revised code aims to address the identified issues by implementing a state machine to manage the transitions of `p` and `q` based on the input `a` and the `clock`. This should reduce the mismatches observed in the testbench. Further testing is needed to ensure the correctness of this approach.

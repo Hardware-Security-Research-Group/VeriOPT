@@ -1,0 +1,69 @@
+Based on the testbench output, the current implementation of `TopModule` has a significant number of mismatches for both outputs `p` and `q`. The first mismatch for `p` occurs at `90ps` and for `q` at `240ps`, indicating that the issue likely lies in the logic for determining these signals based on the input conditions.
+
+### Issues and Observations:
+1. **Logic for `p`:** 
+   - The current implementation sets `p` to `1` whenever `a` is `1` at the rising edge of `clock`. This behavior does not match the observed waveform where `p` should toggle based on specific conditions.
+   
+2. **Logic for `q`:** 
+   - The current implementation for `q` simply mirrors `p`'s state changes at the falling edge of `clock`. This is incorrect since `q` should reflect a more specific condition based on `p` and the input sequence.
+
+### Corrective Measures:
+
+To address these issues, we need to revise the logic to accurately reflect the conditions observed in the waveform:
+
+1. **Logic for `p`:**
+   - `p` should be set to `1` only when there is a rising edge of `a` while `clock` is `1`.
+   - `p` should be reset to `0` when the `clock` goes low after `p` has been set.
+
+2. **Logic for `q`:**
+   - `q` should be set to `1` when `p` transitions to `1` and `clock` transitions from `1` to `0`.
+   - `q` should be reset to `0` when `clock` is low and `a` transitions from `1` to `0`.
+
+### Revised Implementation Plan:
+
+#### Step 1: Update the Logic for `p`:
+- Use an edge detection mechanism to identify when `a` transitions from `0` to `1` to set `p`.
+
+#### Step 2: Update the Logic for `q`:
+- Synchronize `q` with the transition of `p` at the falling edge of `clock`.
+
+### Revised Code:
+
+Let's adjust the code as per the above observations:
+
+```verilog
+module TopModule (
+    input wire clock,
+    input wire a,
+    output reg p,
+    output reg q
+);
+
+// Internal state to detect edge of 'a'
+reg a_prev;
+
+// Always block for detecting edge of 'a' and setting 'p'
+always @(posedge clock) begin
+    a_prev <= a;  // Store the previous state of 'a'
+    // Set 'p' to 1 when there is a rising edge of 'a'
+    if (a && !a_prev)
+        p <= 1;
+    else
+        p <= 0;
+end
+
+// Always block for setting 'q' based on 'p'
+always @(negedge clock) begin
+    // Set 'q' when 'p' is set at the falling edge
+    if (p)
+        q <= 1;
+    else
+        q <= 0;
+end
+
+endmodule
+```
+
+### Summary:
+
+With these fixes, the `TopModule` should now correctly implement the logic observed in the waveform, with `p` and `q` responding appropriately to the input sequence and clock edges. This should reduce the mismatches seen in the testbench output.

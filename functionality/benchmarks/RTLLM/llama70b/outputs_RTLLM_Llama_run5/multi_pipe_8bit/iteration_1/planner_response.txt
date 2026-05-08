@@ -1,0 +1,98 @@
+To implement the unsigned 8-bit multiplier based on pipelining processing, I will break down the design into the following implementation steps:
+
+**Step 1: Input Control**
+
+* Declare the input enable signal, `mul_en_in`, and the output enable signal, `mul_en_out`.
+* Create a register, `mul_en_out_reg`, to store the sampled input enable signal on the positive edge of the clock signal.
+* Derive the output enable signal, `mul_en_out`, from the most significant bit of `mul_en_out_reg`.
+
+**Step 2: Input Registers**
+
+* Declare the input multiplicand and multiplier registers, `mul_a_reg` and `mul_b_reg`, respectively.
+* Sample the input values and store them in the corresponding registers on the positive edge of the clock signal.
+* Update the registers only when the input enable signal is active.
+
+**Step 3: Partial Product Generation**
+
+* Declare a set of wires, `temp`, to store the partial products.
+* Perform bitwise operations between the multiplicand and the individual bits of the multiplier using conditional assignments.
+* Store the partial products in the `temp` wires.
+
+**Step 4: Partial Sum Calculation**
+
+* Declare a set of registers, `sum`, to store the intermediate sum values.
+* Perform addition operations on the partial products to calculate the partial sums.
+* Update the `sum` registers on the positive edge of the clock signal.
+
+**Step 5: Final Product Calculation**
+
+* Declare a register, `mul_out_reg`, to store the accumulated sum.
+* Sum up all the partial sums to obtain the final product.
+* Update the `mul_out_reg` register on the positive edge of the clock signal.
+
+**Step 6: Output Assignment**
+
+* Assign the output product value, `mul_out`, based on the output enable signal and the value in `mul_out_reg`.
+* If the output enable signal is active, assign the value in `mul_out_reg` to `mul_out`. Otherwise, set `mul_out` to 0.
+
+**Step 7: Module Instantiation**
+
+* Instantiate the `multi_pipe_8bit` module with the specified input and output ports.
+
+Here is the complete code:
+```verilog
+module multi_pipe_8bit (
+    input clk,
+    input rst_n,
+    input mul_en_in,
+    input [7:0] mul_a,
+    input [7:0] mul_b,
+    output mul_en_out,
+    output [15:0] mul_out
+);
+
+reg [7:0] mul_a_reg;
+reg [7:0] mul_b_reg;
+reg mul_en_out_reg;
+reg [15:0] mul_out_reg;
+reg [15:0] sum [8:0];
+wire [15:0] temp [8:0];
+
+always @(posedge clk or negedge rst_n) begin
+    if (~rst_n) begin
+        mul_en_out_reg <= 1'b0;
+        mul_a_reg <= 8'd0;
+        mul_b_reg <= 8'd0;
+        mul_out_reg <= 16'd0;
+    end else begin
+        mul_en_out_reg <= mul_en_in;
+        if (mul_en_in) begin
+            mul_a_reg <= mul_a;
+            mul_b_reg <= mul_b;
+        end
+    end
+end
+
+always @(posedge clk) begin
+    for (int i = 0; i < 8; i++) begin
+        temp[i] <= (mul_a_reg << i) & (mul_b_reg[i] ? 8'd255 : 8'd0);
+    end
+end
+
+always @(posedge clk) begin
+    sum[0] <= temp[0];
+    for (int i = 1; i < 8; i++) begin
+        sum[i] <= sum[i-1] + temp[i];
+    end
+end
+
+always @(posedge clk) begin
+    mul_out_reg <= sum[7];
+end
+
+assign mul_en_out = mul_en_out_reg;
+assign mul_out = (mul_en_out_reg) ? mul_out_reg : 16'd0;
+
+endmodule
+```
+Note that this implementation assumes a pipelined architecture with a clock signal, `clk`, and an active-low reset signal, `rst_n`. The input enable signal, `mul_en_in`, controls the multiplication operation, and the output enable signal, `mul_en_out`, indicates whether the product is valid. The product output, `mul_out`, is assigned based on the output enable signal and the accumulated sum.

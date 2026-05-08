@@ -1,0 +1,90 @@
+Based on the error output, there are still 2 mismatches in the `shift_ena` signal, with the first mismatch occurring at time 390 ps. This indicates that the `shift_ena` signal is not aligning perfectly with the expected behavior according to the reference module.
+
+### Evaluation of Potential Issues:
+1. **State Transition Timing**: The transition between states might not be perfectly synchronized, causing `shift_ena` to be asserted or deasserted at incorrect times.
+2. **Counter Incrementation and Reset**: The logic for incrementing and resetting the counter might not be handling boundary conditions correctly, such as when reaching exactly 4 cycles.
+3. **Synchronous Reset Handling**: The handling of the synchronous reset may need further adjustment to ensure `shift_ena` is asserted correctly immediately after reset.
+
+### Suggested Fixes:
+1. **Ensure Proper State Transition Synchronization**: Double-check the conditions under which state transitions occur to ensure there are no off-by-one errors in the logic.
+2. **Verify Counter Logic**: Ensure the counter resets exactly when leaving the `ASSERT` state and increments only while in `ASSERT`.
+3. **Adjust Reset Handling**: Make sure the synchronous reset logic accurately triggers the `ASSERT` state for precisely 4 cycles immediately upon reset.
+
+Let's address these issues in the Verilog code:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    output reg shift_ena
+);
+
+// Define States
+parameter IDLE = 1'b0, ASSERT = 1'b1;
+
+// Declare Registers
+reg state, next_state;
+reg [2:0] counter; // 3-bit counter for counting 4 cycles
+
+// State Transition Logic
+// Fix: Ensure synchronous reset and correct state transition
+always @(posedge clk) begin
+    if (reset) begin
+        // On reset, move to ASSERT state and reset counter
+        state <= ASSERT;
+        counter <= 3'd0;
+    end else begin
+        state <= next_state; // Transition to next state
+    end
+end
+
+// Next State Logic
+// Fix: Correct state transitions based on reset and counter
+always @(*) begin
+    next_state = state; // Default to current state
+    case (state)
+        IDLE: begin
+            if (reset) begin
+                // Transition to ASSERT on reset
+                next_state = ASSERT;
+            end
+        end
+        ASSERT: begin
+            if (counter == 3) begin
+                // Transition to IDLE after 4 cycles
+                next_state = IDLE;
+            end else begin
+                // Stay in ASSERT if counter is less than 4
+                next_state = ASSERT;
+            end
+        end
+    endcase
+end
+
+// Output Logic
+// Fix: Assert shift_ena only in ASSERT state
+always @(*) begin
+    shift_ena = (state == ASSERT); // Assert shift_ena in ASSERT state
+end
+
+// Counter Logic
+// Fix: Ensure counter increments correctly and resets appropriately
+always @(posedge clk) begin
+    if (reset || state == IDLE) begin
+        // Reset counter on reset or when in IDLE
+        counter <= 3'd0;
+    end else if (state == ASSERT) begin
+        // Increment counter in ASSERT state
+        counter <= counter + 1'b1;
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **State Transition Synchronization**: Adjusted the state transition condition in the `ASSERT` state to check for `counter == 3`, ensuring the state change occurs after exactly 4 cycles.
+- **Counter Logic**: Ensured the counter resets at the correct times and increments appropriately during the `ASSERT` state.
+- **Synchronous Reset Handling**: Verified that the state and counter are correctly initialized on reset to enable the correct number of `shift_ena` cycles.
+
+These adjustments should align the module's behavior more closely with the expected functionality. Re-run the testbench to verify if these changes resolve the mismatches.

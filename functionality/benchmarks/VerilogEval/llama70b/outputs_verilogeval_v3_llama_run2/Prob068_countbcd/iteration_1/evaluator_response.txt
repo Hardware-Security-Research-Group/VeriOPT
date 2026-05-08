@@ -1,0 +1,52 @@
+The errors indicate that there is a mismatch between the port directions of the `TopModule` instance `top_module1` in the testbench and the actual port directions of the `TopModule` module.
+
+The `TopModule` module has output ports `ena` and `q`, which are declared as `output reg` and `output reg`. However, in the testbench, the `ena` and `q` ports of the `top_module1` instance are being assigned values, which is not allowed for output ports.
+
+To fix these errors, you should change the `ena` and `q` ports of the `top_module1` instance to be input ports, since they are output ports of the `TopModule` module.
+
+Here is the corrected code:
+
+```verilog
+TopModule top_module1 (
+    .clk(clk),
+    .reset(reset),
+    .ena(ena_dut),  // ena_dut is a reg or wire that is being assigned the output of top_module1
+    .q(q_dut)  // q_dut is a reg or wire that is being assigned the output of top_module1
+);
+```
+
+Make sure that `ena_dut` and `q_dut` are declared as `reg` or `wire` in the testbench, and that they are not being assigned values elsewhere in the code.
+
+Additionally, the `reset_test` task in the testbench is trying to assign values to `reset`, which is an input port of the `stimulus_gen` module. To fix this, you should change the `reset` port of the `stimulus_gen` instance to be an output port, or remove the assignment to `reset` in the `reset_test` task.
+
+Here is the corrected code:
+
+```verilog
+task reset_test(input async=0);
+    bit arfail, srfail, datafail;
+    
+    @(posedge clk);
+    @(posedge clk) stim1.reset <= 0;  // assign to stim1.reset instead of reset
+    repeat(3) @(posedge clk);
+    
+    @(negedge clk) begin datafail = !tb_match ; stim1.reset <= 1; end
+    @(posedge clk) arfail = !tb_match;
+    @(posedge clk) begin
+        srfail = !tb_match;
+        stim1.reset <= 0;
+    end
+    if (srfail)
+        $display("Hint: Your reset doesn't seem to be working.");
+    else if (arfail && (async || !datafail))
+        $display("Hint: Your reset should be %0s, but doesn't appear to be.", async ? "asynchronous" : "synchronous");
+    // Don't warn about synchronous reset if the half-cycle before is already wrong. It's more likely
+    // a functionality error than the reset being implemented asynchronously.
+    
+endtask
+```
+
+And in the `stimulus_gen` module:
+
+```verilog
+output reg reset;
+```

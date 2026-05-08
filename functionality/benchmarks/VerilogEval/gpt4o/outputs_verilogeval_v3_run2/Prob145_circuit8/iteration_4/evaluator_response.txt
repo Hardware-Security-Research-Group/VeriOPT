@@ -1,0 +1,118 @@
+The test results indicate that there are still significant mismatches in the outputs `p` and `q` compared to the expected behavior defined in the `RefModule`. Let's further evaluate the logic and suggest necessary fixes.
+
+### Evaluation of Errors:
+
+1. **Output `p` Mismatches**:
+   - The first mismatch for `p` occurs at time 90.
+   - This suggests that the logic for `p` might not be capturing the correct conditions for switching states.
+
+2. **Output `q` Mismatches**:
+   - The first mismatch for `q` occurs at time 240.
+   - This indicates that `q` is not being set or reset in alignment with the expected behavior.
+
+### Analysis:
+
+- The current logic for `p` and `q` is implemented directly with conditions on `clock` edges, but it may not fully capture the necessary transitions or dependencies between `p`, `q`, and `a`.
+- There might be an additional dependency or condition that needs to be considered to align the outputs with the expected waveform.
+
+### Suggested Fixes:
+
+1. **Revisit the State Dependency**:
+   - Ensure that both `p` and `q` are not only dependent on `a` but also take into account the previous states or conditions.
+
+2. **Consider State Machine with More Granular States**:
+   - Instead of a direct mapping, consider a state machine with more states or conditions that capture the sequences leading to the expected waveform.
+
+3. **Synchronization and Resetting Logic**:
+   - Ensure that there is proper synchronization between `p` and `q` and that they reset correctly after completing a sequence.
+
+### Revised Logic Implementation:
+
+Below is a proposed revision considering the introduction of a more granular state machine:
+
+```verilog
+module TopModule (
+    input clock,
+    input a,
+    output reg p,
+    output reg q
+);
+
+    // Define more granular states
+    typedef enum reg [1:0] {
+        IDLE,
+        DETECT_A_HIGH,
+        DETECT_A_LOW,
+        SET_P,
+        SET_Q
+    } state_t;
+    
+    state_t current_state, next_state;
+
+    // Initialize states and outputs
+    initial begin
+        p = 0;
+        q = 0;
+        current_state = IDLE;
+        next_state = IDLE;
+    end
+
+    // State transition logic
+    always @(posedge clock) begin
+        current_state <= next_state;
+    end
+
+    // Next state logic and output logic
+    always @(*) begin
+        case (current_state)
+            IDLE: begin
+                p = 0;
+                q = 0;
+                if (a) begin
+                    next_state = DETECT_A_HIGH;
+                end else begin
+                    next_state = IDLE;
+                end
+            end
+            DETECT_A_HIGH: begin
+                if (!a) begin
+                    next_state = DETECT_A_LOW;
+                end else begin
+                    next_state = DETECT_A_HIGH;
+                end
+            end
+            DETECT_A_LOW: begin
+                if (a) begin
+                    next_state = SET_P;
+                end else begin
+                    next_state = DETECT_A_LOW;
+                end
+            end
+            SET_P: begin
+                p = 1;
+                if (!a) begin
+                    next_state = SET_Q;
+                end else begin
+                    next_state = SET_P;
+                end
+            end
+            SET_Q: begin
+                q = 1;
+                next_state = IDLE;
+            end
+            default: begin
+                p = 0;
+                q = 0;
+                next_state = IDLE;
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation:
+
+- **Granular States**: Introduced additional states `DETECT_A_HIGH` and `DETECT_A_LOW` to track transitions of `a` more closely.
+- **State Transitions**: Defined conditions for transitioning between states and setting outputs `p` and `q`.
+- **Output Logic**: `p` and `q` are set according to the newly defined states, ensuring alignment with the expected behavior.

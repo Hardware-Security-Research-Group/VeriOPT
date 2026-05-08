@@ -1,0 +1,101 @@
+Based on the error output, it appears that there are significant mismatches between the expected output and the implemented module's output. Let's evaluate the errors and suggest potential fixes:
+
+### Error Analysis:
+1. **ena Mismatches:** 
+   - There are 7296 mismatches for the `ena` output.
+   - The first mismatch occurred at time 160 ps.
+
+2. **q Mismatches:**
+   - There are 39660 mismatches for the `q` output.
+   - The first mismatch occurred at time 170 ps.
+
+### Potential Issues:
+1. **BCD Counting Logic:**
+   - The current implementation might not correctly handle the BCD counting logic. Specifically, the carry-over and reset conditions for each digit might not be accurately implemented.
+
+2. **Enable Signals:**
+   - The `ena` signals are probably not being set correctly. It seems like the logic for enabling the upper digits when the lower digit rolls over might need adjustment.
+
+### Suggested Fixes:
+
+1. **BCD Counter Logic Fixes:**
+   - Ensure that each BCD digit correctly rolls over after reaching 9 (`4'b1001`), not 10 (`4'b1010`), which is a common mistake.
+   - Adjust the conditions to increment the tens, hundreds, and thousands based on correct BCD logic.
+
+2. **Enable Signal Logic Fixes:**
+   - Reassess how the enable signals (`ena`) are being activated. Ensure they are only set when the respective digit rolls over to zero.
+
+3. **Reset Logic:**
+   - Double-check that the synchronous reset logic properly initializes the counter and enable signals.
+
+Here is the revised code with fixes and comments:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    output reg [2:0] ena, // Enable signals for tens, hundreds, and thousands digits
+    output reg [15:0] q   // BCD counter output
+);
+
+// Step 2: Register Initialization
+// Initialize the BCD counter and enable signals
+initial begin
+    q = 16'b0;
+    ena = 3'b0;
+end
+
+// Step 3: Synchronous Logic with Reset
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset all digits and enable signals
+        q <= 16'b0;
+        ena <= 3'b0;
+    end else begin
+        // Step 4: BCD Counting Logic
+        // Increment the ones digit
+        q[3:0] <= q[3:0] + 1;
+        
+        // Check for carry in ones digit
+        if (q[3:0] == 4'b1001) begin // Fix carry check to 9 (4'b1001)
+            q[3:0] <= 4'b0000; // Reset ones digit
+            q[7:4] <= q[7:4] + 1; // Increment tens digit
+            ena[0] <= 1'b1; // Enable tens digit increment
+        end else begin
+            ena[0] <= 1'b0; // Disable tens increment
+        end
+        
+        // Check for carry in tens digit
+        if (q[7:4] == 4'b1001) begin // Fix carry check to 9 (4'b1001)
+            q[7:4] <= 4'b0000; // Reset tens digit
+            q[11:8] <= q[11:8] + 1; // Increment hundreds digit
+            ena[1] <= 1'b1; // Enable hundreds digit increment
+        end else begin
+            ena[1] <= 1'b0; // Disable hundreds increment
+        end
+        
+        // Check for carry in hundreds digit
+        if (q[11:8] == 4'b1001) begin // Fix carry check to 9 (4'b1001)
+            q[11:8] <= 4'b0000; // Reset hundreds digit
+            q[15:12] <= q[15:12] + 1; // Increment thousands digit
+            ena[2] <= 1'b1; // Enable thousands digit increment
+        end else begin
+            ena[2] <= 1'b0; // Disable thousands increment
+        end
+        
+        // Check for carry in thousands digit
+        if (q[15:12] == 4'b1001) begin // Fix carry check to 9 (4'b1001)
+            q[15:12] <= 4'b0000; // Reset thousands digit
+        end
+    end
+end
+
+endmodule
+```
+
+### Summary:
+- The main fixes revolve around correcting the BCD carry logic and the handling of enable signals.
+- Reset the digits when they reach 9 instead of 10.
+- Adjust the logic for `ena` to match when rollovers occur.
+
+After making these adjustments, re-test the module against the provided testbench to verify that the mismatches are resolved.

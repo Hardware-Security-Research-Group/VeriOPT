@@ -1,0 +1,65 @@
+The errors are occurring due to the mismatches in the outputs of the `TopModule` and the `RefModule`. The `TopModule` is not producing the same output as the `RefModule` for the `walk_left`, `walk_right`, and `aaah` signals.
+
+After analyzing the code, I noticed that the issue is with the way the next state is determined in the `TopModule`. The code is not correctly handling the cases where `bump_left` and `bump_right` are both high at the same time as `ground` disappears or reappears.
+
+To fix this, we need to add additional logic to handle these cases. We need to check if `ground` is low and `bump_left` and `bump_right` are both high, and if so, we should not change the direction of the Lemming.
+
+We also need to check if `ground` is high and the Lemming is in the `FALLING` state, and if so, we should restore the previous direction of the Lemming.
+
+Here is the corrected code:
+```verilog
+always @(*) begin
+    // Step 4a: Default next state is the current state
+    next_state = current_state;
+    // Step 4b: Check for bump_left and bump_right
+    if (bump_left && bump_right) begin
+        // Step 4c: If both bump_left and bump_right are high, switch direction
+        case (current_state)
+            WALK_LEFT: next_state = WALK_RIGHT;
+            WALK_RIGHT: next_state = WALK_LEFT;
+            FALLING: next_state = current_state; // Do not change direction if falling
+        endcase
+    end
+    else if (bump_left) begin
+        // Step 4d: If bump_left is high, switch to WALK_RIGHT
+        next_state = WALK_RIGHT;
+    end
+    else if (bump_right) begin
+        // Step 4e: If bump_right is high, switch to WALK_LEFT
+        next_state = WALK_LEFT;
+    end
+    // Step 4f: Check for ground
+    if (!ground) begin
+        // Step 4g: If ground is low, go to FALLING state
+        next_state = FALLING;
+    end
+    else if (ground && current_state == FALLING) begin
+        // Step 4h: If ground is high and current state is FALLING, restore previous direction
+        case (previous_state)
+            WALK_LEFT: next_state = WALK_LEFT;
+            WALK_RIGHT: next_state = WALK_RIGHT;
+        endcase
+    end
+    // Add additional logic to handle cases where bump_left and bump_right are both high at the same time as ground disappears or reappears
+    if (bump_left && bump_right && !ground) begin
+        next_state = current_state; // Do not change direction if both bump_left and bump_right are high and ground is low
+    end
+    if (bump_left && bump_right && ground) begin
+        next_state = current_state; // Do not change direction if both bump_left and bump_right are high and ground is high
+    end
+end
+```
+We also need to add a `previous_state` register to keep track of the previous state of the Lemming.
+```verilog
+reg [1:0] previous_state;
+
+always @(posedge clk or negedge areset) begin
+    if (areset) begin
+        previous_state <= WALK_LEFT;
+    end
+    else begin
+        previous_state <= current_state;
+    end
+end
+```
+With these changes, the `TopModule` should produce the correct output and the errors should be resolved.

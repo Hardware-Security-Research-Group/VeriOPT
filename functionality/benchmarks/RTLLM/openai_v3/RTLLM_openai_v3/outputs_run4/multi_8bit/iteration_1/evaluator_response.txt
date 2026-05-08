@@ -1,0 +1,61 @@
+The error logs indicate that the `product` output is always zero, regardless of the inputs `A` and `B`. This suggests that the multiplication process is not being executed correctly. Let's evaluate potential causes and suggest fixes:
+
+### Potential Issues
+
+1. **Initialization Inside Initial Block:**
+   - The current use of an `initial` block is problematic. In Verilog, `initial` blocks execute only once at the start of simulation and are not suitable for hardware description in synthesizable designs that need continuous operation. This should be replaced with an `always` block that responds to changes in the inputs.
+
+2. **Sequential Logic Requirement:**
+   - The multiplication logic should be implemented as part of a sequential logic block that triggers on changes to `A` or `B`, or on a clock signal.
+
+### Suggested Fixes
+
+- **Replace Initial Block with Always Block:**
+  - Use an `always` block sensitive to changes in `A` and `B` to perform the multiplication whenever the inputs change.
+  
+- **Implement a Clock Signal:**
+  - If the design is intended to be synchronous (common in hardware), a clock signal should be introduced, and the logic should be triggered on the clock's positive edge.
+
+Here's the updated Verilog code implementing these fixes:
+
+```verilog
+`timescale 1ns/1ns
+
+module multi_8bit (
+    input [7:0] A,         // 8-bit multiplicand
+    input [7:0] B,         // 8-bit multiplier
+    output reg [15:0] product // 16-bit product
+);
+
+    // Declare Temporary Registers
+    reg [15:0] temp_A;     // Temporary register for multiplicand
+    reg [7:0] temp_B;      // Temporary register for multiplier
+    integer i;             // Loop variable for iteration
+
+    // Always block to perform multiplication when inputs change
+    always @(*) begin
+        product = 16'd0;   // Initialize the product to zero
+        temp_A = {8'd0, A}; // Extend A to 16 bits, with lower 8 bits as A
+        temp_B = B;        // Copy B to temp_B
+
+        // Multiplication Loop
+        for (i = 0; i < 8; i = i + 1) begin
+            // Check if the current bit of B is set
+            if (temp_B[i])
+                product = product + (temp_A << i);
+
+            // Shift temp_A left by one bit
+            temp_A = temp_A << 1;
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Changes
+
+- **Always Block:** The multiplication logic is now inside an `always` block that triggers whenever there is a change in `A` or `B`, ensuring the product is recalculated dynamically.
+  
+- **Removal of Initial Block:** The initial block is removed since it is not suitable for synthesizable logic in hardware designs.
+
+These changes ensure that the `product` is correctly calculated whenever `A` or `B` changes, addressing the issues observed in the testbench results.

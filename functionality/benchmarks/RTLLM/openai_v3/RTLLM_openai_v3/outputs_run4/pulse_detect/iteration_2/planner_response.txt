@@ -1,0 +1,96 @@
+To implement the pulse detection module, we'll follow a structured approach based on the problem statement provided. As a planner, let's outline the necessary steps and components required to achieve this functionality.
+
+### Implementation Steps
+
+1. **Declare the Module and Ports:**
+   - Define the module `pulse_detect` with the specified input and output ports: `clk`, `rst_n`, `data_in`, and `data_out`.
+
+2. **Define State Parameters:**
+   - Define parameters for the different states of the pulse detection process:
+     - `s0`: Initial state or waiting for the start of a pulse.
+     - `s1`: Detected the first '0'.
+     - `s2`: Detected '01'.
+     - `s3`: Detected '010' (complete pulse).
+
+3. **Declare Registers:**
+   - Declare a register `state` to keep track of the current state.
+   - Declare an output register `data_out` to hold the pulse detection result.
+
+4. **State Transition Logic:**
+   - Implement an always block sensitive to the positive edge of `clk` and the negative edge of `rst_n` to handle state transitions and output logic.
+   - Use a case statement to define the behavior for each state:
+     - **Reset Condition:** If `rst_n` is 0, set `state` to `s0` and `data_out` to 0.
+     - **State Transitions:**
+       - From `s0`, transition to `s1` if `data_in` is 0.
+       - From `s1`, transition to `s2` if `data_in` is 1.
+       - From `s2`, transition to `s3` if `data_in` is 0.
+       - From `s3`, set `data_out` to 1 and transition back to `s0` for detecting subsequent pulses.
+
+5. **Output Logic:**
+   - In state `s3`, set `data_out` to 1 to indicate the end of a pulse. Otherwise, set `data_out` to 0.
+
+### Verilog Code
+
+Here's the complete Verilog implementation based on the outlined steps:
+
+```verilog
+`timescale 1ns/1ns
+
+module pulse_detect (
+    input clk,
+    input rst_n,
+    input data_in,
+    output reg data_out
+);
+
+// State parameters
+parameter s0 = 2'b00; // waiting for start of pulse
+parameter s1 = 2'b01; // detected '0'
+parameter s2 = 2'b10; // detected '01'
+parameter s3 = 2'b11; // detected '010' - complete pulse
+
+// State register
+reg [1:0] state;
+
+// State transition and output logic
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        state <= s0;
+        data_out <= 0;
+    end else begin
+        case (state)
+            s0: begin
+                if (data_in == 0)
+                    state <= s1;
+                data_out <= 0;
+            end
+            s1: begin
+                if (data_in == 1)
+                    state <= s2;
+                else
+                    state <= s1; // stay in s1 if still '0'
+                data_out <= 0;
+            end
+            s2: begin
+                if (data_in == 0)
+                    state <= s3;
+                else
+                    state <= s0; // reset to s0 if pattern breaks
+                data_out <= 0;
+            end
+            s3: begin
+                state <= s0;
+                data_out <= 1; // pulse detected
+            end
+            default: begin
+                state <= s0;
+                data_out <= 0;
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+This code implements a simple finite state machine (FSM) to detect a specific pulse pattern (`010`) and sets the `data_out` to indicate the detection of a pulse. The module is designed to work seamlessly with the provided testbench instantiation.

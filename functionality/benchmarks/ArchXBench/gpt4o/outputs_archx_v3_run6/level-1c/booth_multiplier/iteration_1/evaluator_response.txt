@@ -1,0 +1,119 @@
+The error logs indicate that the Booth multiplier implementation is consistently producing an output of `0` for all test cases except the first few, indicating a potential issue in how the multiplication process is initiated and executed. Let's analyze and propose fixes:
+
+### Possible Issues and Fixes:
+
+1. **State Transition and Control Logic:**
+   - **Issue:** The `ready` signal is not being asserted properly, and the state transitions might not be correctly triggering the multiplication process.
+   - **Fix:** Ensure the `start` signal handling correctly initiates the multiplication process. Verify that the state transitions from `IDLE` to `MULTIPLY` and then to `DONE` are functioning as expected.
+
+2. **Accumulator and Multiplier Initialization:**
+   - **Issue:** The `accumulator` and `multiplier` may not be correctly initialized or updated during the multiplication process.
+   - **Fix:** Ensure that the accumulator correctly incorporates the multiplicand and the multiplier is shifted appropriately. Check if the `accumulator` and `multiplier` are correctly updated in each cycle.
+
+3. **Booth Algorithm Execution:**
+   - **Issue:** The Booth algorithm's logic might not be correctly implemented, particularly the addition and subtraction steps.
+   - **Fix:** Review the logic for Booth's encoding to ensure that the correct operations (add, subtract, no-op) are being executed based on the multiplier's bits.
+
+4. **Edge Case Handling:**
+   - **Issue:** The implementation may not handle edge cases such as sign extension and maximum negative values correctly.
+   - **Fix:** Ensure the design correctly handles sign extension and properly shifts the `accumulator` for signed arithmetic.
+
+5. **Reset and Initialization Handling:**
+   - **Issue:** Initialization of the state machine and registers might not be synchronized.
+   - **Fix:** Verify that the synchronous reset initializes all registers and states appropriately and that they are ready for a new computation cycle.
+
+### Code Fix Suggestions:
+
+Let's apply these fixes to the Verilog code:
+
+```verilog
+module booth_multiplier #(
+    parameter N = 8
+) (
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] A,
+    input signed [N-1:0] B,
+    output reg signed [2*N-1:0] product,
+    output reg ready
+);
+
+    // Derived parameters
+    localparam PRODUCT_WIDTH = 2 * N;
+    localparam COUNTER_WIDTH = $clog2(N + 1);
+
+    // Internal Registers/Signals
+    reg signed [PRODUCT_WIDTH:0] accumulator; // Extended accumulator
+    reg signed [N-1:0] multiplicand;          // Copy of input A
+    reg signed [N-1:0] multiplier;            // Copy of input B
+    reg [COUNTER_WIDTH-1:0] counter;          // Iteration counter
+    reg [1:0] state;                          // FSM state
+
+    // FSM States
+    localparam IDLE = 2'd0,
+               MULTIPLY = 2'd1,
+               DONE = 2'd2;
+
+    // Synchronous Reset and Initialization
+    always @(posedge clk) begin
+        if (rst) begin
+            accumulator <= {PRODUCT_WIDTH{1'b0}};
+            multiplicand <= {N{1'b0}};
+            multiplier <= {N{1'b0}};
+            counter <= 0;
+            product <= {PRODUCT_WIDTH{1'b0}};
+            ready <= 0;
+            state <= IDLE;
+        end else begin
+            case (state)
+                // IDLE State Logic
+                IDLE: begin
+                    ready <= 0;
+                    if (start) begin
+                        multiplicand <= A;
+                        multiplier <= B;
+                        accumulator <= 0;
+                        counter <= N;
+                        state <= MULTIPLY;
+                    end
+                end
+
+                // MULTIPLY State Logic
+                MULTIPLY: begin
+                    case ({multiplier[0], accumulator[0]})
+                        2'b01: accumulator <= accumulator + {multiplicand, {N{1'b0}}}; // Add
+                        2'b10: accumulator <= accumulator - {multiplicand, {N{1'b0}}}; // Subtract
+                        default: ; // No operation
+                    endcase
+
+                    // Shift and Update Logic
+                    accumulator <= accumulator >>> 1; // Arithmetic right shift
+                    multiplier <= multiplier >> 1; // Logical right shift
+                    counter <= counter - 1;
+
+                    if (counter == 0)
+                        state <= DONE;
+                end
+
+                // DONE State Logic
+                DONE: begin
+                    product <= accumulator[PRODUCT_WIDTH-1:0];
+                    ready <= 1;
+                    if (!start) // Wait for new start signal
+                        state <= IDLE;
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Key Changes:
+- **State Transition Control:** Ensure proper handling of the `start` signal and correct transitions between states.
+- **Accumulator and Multiplier Updates:** Verify the operations performed based on Booth encoding and ensure the registers are updated correctly after each cycle.
+- **Output Logic:** Ensure the `product` and `ready` signals are correctly set during the `DONE` state.
+- **Debugging:** Use waveform viewers to monitor signal transitions and verify the logic at each step.
+
+After implementing these changes, retest the design with the testbench to verify the correctness.

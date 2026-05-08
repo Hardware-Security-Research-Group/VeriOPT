@@ -1,0 +1,76 @@
+Based on the testbench results, there are mismatches in both outputs `Y0` and `z`. Here are some potential reasons for these mismatches and suggested fixes:
+
+### Potential Issues and Fixes
+
+1. **State Initialization**:
+   - The `state` register might not be properly initialized. Ensure that the `state` is initialized to a known state at the start of simulation.
+
+2. **Handling of Input `y`**:
+   - The `state` is not being initialized using the input `y`. The FSM should start in the state provided by `y`. We should update the state during initialization with `y`.
+
+3. **Output Logic for `Y0`**:
+   - `Y0` is derived from `next_state[0]`, but it may not be properly synchronized with the FSM transitions. Ensure that `Y0` is correctly assigned from the next state and consider any timing issues between `next_state` updates and `clk`.
+
+4. **Output Logic for `z`**:
+   - The `z` output logic might not be correctly implemented. Re-evaluate the conditions under which `z` is set to 1. Make sure it matches the specification given in the table.
+
+### Suggested Code Fixes
+
+Here is an updated code with fixes applied:
+
+```verilog
+module TopModule (
+    input clk,
+    input x,
+    input [2:0] y,
+    output reg Y0,
+    output reg z
+);
+
+    // State Register
+    reg [2:0] state;
+
+    // Next State Logic
+    reg [2:0] next_state;
+
+    // Initialize state with input y at the start
+    always @(posedge clk) begin
+        state <= y;
+    end
+
+    // Determine the next state based on the current state and input x
+    always @(*) begin
+        case (state)
+            3'b000: next_state = (x == 0) ? 3'b000 : 3'b001;
+            3'b001: next_state = (x == 0) ? 3'b001 : 3'b100;
+            3'b010: next_state = (x == 0) ? 3'b010 : 3'b001;
+            3'b011: next_state = (x == 0) ? 3'b001 : 3'b010;
+            3'b100: next_state = (x == 0) ? 3'b011 : 3'b100;
+            default: next_state = 3'b000; // Default case to handle all other states
+        endcase
+    end
+
+    // Update the state on the positive edge of clk
+    always @(posedge clk) begin
+        state <= next_state;
+    end
+
+    // Output Logic
+    always @(*) begin
+        case (state)
+            3'b011: z = 1;
+            3'b100: z = 1;
+            default: z = 0;
+        endcase
+        // Assign Y0 to the least significant bit of the next_state
+        Y0 = next_state[0];
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **State Initialization**: The state is now initialized with the input `y` at the start, which aligns the initial state with the provided input.
+- **Output Logic**: The `z` and `Y0` outputs are derived from the current `state` and `next_state` respectively, which should ensure correct outputs as per the FSM logic.
+
+Re-test the module with these changes to verify whether the mismatches are resolved.

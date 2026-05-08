@@ -1,0 +1,125 @@
+To implement the traffic light controller as described, I'll break down the implementation into steps.
+
+### Step 1: Define Parameters and Registers
+ Define the parameters `idle`, `s1_red`, `s2_yellow`, `s3_green` to represent different states of the traffic light controller. Define registers `cnt`, `state`, `p_red`, `p_yellow`, `p_green` to keep track of the internal counter, current state, and next values for the red, yellow, and green signals.
+
+### Step 2: Implement State Transition Logic
+ Implement the first always block to handle state transitions. Use a case statement to handle different states (`idle`, `s1_red`, `s2_yellow`, `s3_green`). Update `state`, `p_red`, `p_yellow`, `p_green` based on the current state and count value.
+
+### Step 3: Implement Counting Logic
+ Implement the second always block to handle the counting logic of the internal counter (`cnt`). Update `cnt` based on the reset signal, pass request, and current state.
+
+### Step 4: Assign Output Clock
+ Implement an assign statement to assign the value of the internal counter (`cnt`) to the output `clock`.
+
+### Step 5: Implement Output Signal Logic
+ Implement the final always block to handle the output signals. Assign the previous values (`p_red`, `p_yellow`, `p_green`) to the output signals (`red`, `yellow`, `green`) on the positive edge of the clock or negative edge of the reset signal.
+
+Now, let's implement the code based on these steps.
+
+```verilog
+module traffic_light(
+    input rst_n, 
+    input clk, 
+    input pass_request,
+    output wire[7:0] clock,
+    output reg red,
+    output reg yellow,
+    output reg green
+);
+
+parameter idle = 2'd0;
+parameter s1_red = 2'd1;
+parameter s2_yellow = 2'd2;
+parameter s3_green = 2'd3;
+
+reg [7:0] cnt;
+reg [1:0] state;
+reg p_red, p_yellow, p_green;
+
+always @(posedge clk or negedge rst_n) begin
+    // Step 2: Implement State Transition Logic
+    if (!rst_n) begin
+        state <= idle;
+        p_red <= 1'b0;
+        p_green <= 1'b0;
+        p_yellow <= 1'b0;
+    end else begin
+        case (state)
+            idle: begin
+                p_red <= 1'b0;
+                p_green <= 1'b0;
+                p_yellow <= 1'b0;
+                state <= s1_red;
+            end
+            s1_red: begin
+                p_red <= 1'b1;
+                p_green <= 1'b0;
+                p_yellow <= 1'b0;
+                if (cnt == 3) begin
+                    state <= s3_green;
+                end else begin
+                    state <= s1_red;
+                end
+            end
+            s2_yellow: begin
+                p_red <= 1'b0;
+                p_green <= 1'b0;
+                p_yellow <= 1'b1;
+                if (cnt == 3) begin
+                    state <= s1_red;
+                end else begin
+                    state <= s2_yellow;
+                end
+            end
+            s3_green: begin
+                p_red <= 1'b0;
+                p_green <= 1'b1;
+                p_yellow <= 1'b0;
+                if (cnt == 3) begin
+                    state <= s2_yellow;
+                end else begin
+                    state <= s3_green;
+                end
+            end
+        endcase
+    end
+end
+
+always @(posedge clk or negedge rst_n) begin
+    // Step 3: Implement Counting Logic
+    if (!rst_n) begin
+        cnt <= 8'd10;
+    end else if (pass_request && green && (cnt > 10)) begin
+        cnt <= 8'd10;
+    end else if (!green && p_green) begin
+        cnt <= 8'd60;
+    end else if (!yellow && p_yellow) begin
+        cnt <= 8'd5;
+    end else if (!red && p_red) begin
+        cnt <= 8'd10;
+    end else begin
+        cnt <= cnt - 1;
+    end
+end
+
+// Step 4: Assign Output Clock
+assign clock = cnt;
+
+always @(posedge clk or negedge rst_n) begin
+    // Step 5: Implement Output Signal Logic
+    if (!rst_n) begin
+        yellow <= 1'b0;
+        red <= 1'b0;
+        green <= 1'b0;
+    end else begin
+        yellow <= p_yellow;
+        red <= p_red;
+        green <= p_green;
+    end
+end
+
+endmodule
+```
+
+This code implements the traffic light controller with the specified functionality. The state transition logic, counting logic, and output signal logic are implemented in separate always blocks. The output clock is assigned using an assign statement.

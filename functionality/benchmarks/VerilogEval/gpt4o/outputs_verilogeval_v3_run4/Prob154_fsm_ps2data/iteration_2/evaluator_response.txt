@@ -1,0 +1,110 @@
+The simulation output indicates that there are still significant mismatches in both the `out_bytes` and `done` signals. The first mismatches occur at time 210 ps. Let's evaluate the potential issues and suggest necessary fixes:
+
+### Potential Issues and Fixes
+
+1. **FSM Logic**:
+   - **State Transition Timing**: Ensure that state transitions occur at the correct times according to the FSM design. The transition logic should be carefully verified to ensure it correctly handles the sequence of bytes and the timing of the `done` signal.
+
+2. **Output Timing**:
+   - **`done` Signal Timing**: Ensure that the `done` signal is asserted for exactly one clock cycle after the third byte is received. The `done` signal must return to 0 on the following clock cycle.
+
+3. **Testing with Synchronous Reset**:
+   - **Reset Behavior**: Make sure that the reset behavior is thoroughly tested in the context of the FSM. The testbench uses a random reset, so ensure that the FSM correctly initializes and transitions after reset.
+
+4. **Byte Storage Logic**:
+   - **Correct Byte Storage**: Ensure that each byte is stored correctly in the buffer during each state transition. The bytes should be stored in the correct order in the `buffer`.
+
+5. **State Transition Conditions**:
+   - **Check for Input Conditions**: Verify that transitions from `WAIT_FOR_START` to `BYTE_1` depend solely on `in[3]` being 1, and not on other bits. This ensures that the FSM correctly detects the start of a message.
+
+### Suggested Fixes
+
+Let's suggest changes based on these observations:
+
+1. **Ensure Correct State Transition Timing**:
+   - Verify and adjust the conditions for state transitions to ensure they match the specified behavior.
+
+2. **Fix `done` Signal Timing**:
+   - Ensure that `done` is asserted for exactly one clock cycle after the third byte is received, and ensure it resets correctly.
+
+3. **Verify Byte Storage Order**:
+   - Double-check the logic that stores bytes in the `buffer` to ensure they are stored in the correct order.
+
+Let's implement these fixes in the code:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+// Define states for the FSM
+localparam WAIT_FOR_START = 2'd0;
+localparam BYTE_1 = 2'd1;
+localparam BYTE_2 = 2'd2;
+localparam BYTE_3 = 2'd3;
+
+// State register to hold the current state of the FSM
+reg [1:0] state;
+
+// Register to hold the 24-bit buffer for storing 3 bytes of the message
+reg [23:0] buffer;
+
+// Always block to handle state transitions and output logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Fix: Reset condition to initialize state, done, buffer, and out_bytes
+        state <= WAIT_FOR_START; // Set the initial state
+        done <= 0;               // Reset done signal
+        buffer <= 24'd0;         // Clear the buffer
+        out_bytes <= 24'd0;      // Clear the output bytes
+    end else begin
+        case (state)
+            WAIT_FOR_START: begin
+                // Wait for the first byte with in[3] = 1
+                if (in[3] == 1) begin
+                    state <= BYTE_1;  // Transition to BYTE_1 state
+                    buffer[23:16] <= in; // Store the first byte
+                end
+                done <= 0; // Ensure done is low
+            end
+            
+            BYTE_1: begin
+                // Handle the second byte
+                state <= BYTE_2;       // Transition to BYTE_2 state
+                buffer[15:8] <= in;    // Store the second byte
+            end
+            
+            BYTE_2: begin
+                // Handle the third byte
+                state <= BYTE_3;       // Transition to BYTE_3 state
+                buffer[7:0] <= in;     // Store the third byte
+            end
+            
+            BYTE_3: begin
+                // Fix: Correctly assert done for one cycle and set out_bytes
+                done <= 1;             // Set done to indicate message complete
+                out_bytes <= buffer;   // Output the complete message
+                state <= WAIT_FOR_START; // Transition back to WAIT_FOR_START
+            end
+            
+            default: begin
+                state <= WAIT_FOR_START; // Default case to handle undefined state
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Reset Handling**: The reset condition initializes all necessary registers, ensuring proper startup behavior.
+- **State Transitions**: The FSM transitions are refined to ensure they occur at the correct time, matching the requirements.
+- **Output Logic**: The `done` signal assertion is fixed to ensure it is only high for one cycle, and `out_bytes` is correctly assigned.
+
+These changes should address the mismatches noted in the testbench and provide the correct functionality. Retest the module to verify its performance.

@@ -1,0 +1,109 @@
+Based on the error report, it seems that there are still discrepancies between the `TopModule` output and the reference module (`RefModule`). Here are the evaluation and suggested fixes:
+
+### Issues Identified:
+
+1. **Output Mismatches:**
+   - The high number of mismatches (100 mismatches out of 1054 samples) suggests that there may be issues with how the FSM is handling its state transitions or how the outputs are being set based on the state.
+
+2. **Priority Handling:**
+   - Ensure that the priority logic is correctly implemented such that device 0 > device 1 > device 2, especially when multiple requests are present.
+
+3. **State Transitions:**
+   - Double-check the conditions for transitioning out of state A to ensure that the FSM prioritizes requests appropriately and transitions to the correct state based on the input conditions.
+
+### Suggested Fixes:
+
+1. **State Transition Logic:**
+   - Re-evaluate the transition conditions from state A. Ensure that the highest priority request is serviced first. This means checking `r[0]`, `r[1]`, and `r[2]` in that specific order without conflicting conditions.
+
+2. **Output Logic:**
+   - Verify that the output logic is tied accurately to the FSM states. Ensure that the output signals (`g[0]`, `g[1]`) are correctly set based on the current state and that they are reset appropriately when returning to state A.
+
+3. **State Initialization and Reset:**
+   - Ensure that the state initialization and reset logic are correctly implemented, and that the FSM starts in state A, resetting outputs as necessary.
+
+### Revised Code with Fixes:
+
+Here is a revised implementation, focusing on correcting the transition and output logic:
+
+```verilog
+module TopModule (
+    input clk,
+    input resetn,
+    input [2:0] r,
+    output reg [2:0] g
+);
+
+    // Define Parameters for States
+    parameter A = 2'b00;
+    parameter B = 2'b01;
+    parameter C = 2'b10;
+    parameter D = 2'b11;
+
+    // Declare Registers for State
+    reg [1:0] current_state, next_state;
+
+    // State Transition Logic (State Table)
+    always @(*) begin
+        case (current_state)
+            A: begin
+                if (r[0])
+                    next_state = B; // Priority to r[0], transition to B
+                else if (r[1])
+                    next_state = C; // Transition to C if r[1] is 1 and r[0] is 0
+                else if (r[2])
+                    next_state = D; // Transition to D if r[2] is 1 and r[0], r[1] are 0
+                else
+                    next_state = A; // Remain in A if none of the above
+            end
+
+            B: begin
+                if (r[0])
+                    next_state = B; // Remain in B if r[0] is 1
+                else
+                    next_state = A; // Transition to A if r[0] is 0
+            end
+
+            C: begin
+                if (r[1])
+                    next_state = C; // Remain in C if r[1] is 1
+                else
+                    next_state = A; // Transition to A if r[1] is 0
+            end
+
+            D: begin
+                next_state = A; // Transition to A (no grant associated with D)
+            end
+
+            default: next_state = A; // Default state
+        endcase
+    end
+
+    // State Flip-Flops with Synchronous Reset
+    always @(posedge clk) begin
+        if (!resetn)
+            current_state <= A; // Reset to state A
+        else
+            current_state <= next_state; // Update state
+    end
+
+    // Output Logic
+    always @(*) begin
+        // Default all grants to 0
+        g = 3'b000;
+        case (current_state)
+            B: g[0] = 1; // Set g0 in state B
+            C: g[1] = 1; // Set g1 in state C
+            // No action needed for states A and D as defaults are already set
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transition Logic:** The transition logic from state A has been reviewed to prioritize requests accurately.
+- **Output Logic:** Outputs `g[0]` and `g[1]` are tied explicitly to states B and C, with a default state ensuring they are reset when returning to state A.
+
+After making these corrections, the FSM should handle priorities correctly and produce the expected output. This code should be re-evaluated against the testbench to ensure that all issues are resolved.

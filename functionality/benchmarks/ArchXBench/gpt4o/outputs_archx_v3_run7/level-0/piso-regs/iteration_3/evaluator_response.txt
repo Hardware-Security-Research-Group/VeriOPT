@@ -1,0 +1,70 @@
+### Evaluation of Errors
+
+The test results indicate that the serial output is not consistently matching the expected results. The failed cases suggest that the shift and output logic might still have issues. Let's analyze the possible reasons and suggest fixes.
+
+### Analysis
+
+1. **Synchronous Reset Issue:**
+   - The reset (`rst`) signal is set high initially and then dropped after 10 time units. This may not be sufficient for the register to load data correctly if `load` is not synchronized with the clock.
+
+2. **Data Loading and Shifting Overlap:**
+   - The `load` signal is asserted for only one clock cycle, which might not be correctly interpreted due to timing with the clock edge.
+   - The data needs to be loaded and then shifted on subsequent clock cycles.
+
+3. **Clock Edge Sensitivity:**
+   - The `sout` value is updated on the positive clock edge, but the testbench checks `sout` on the negative edge, which might cause mismatches.
+
+### Suggested Fixes
+
+1. **Ensure Proper Data Loading:**
+   - Ensure that the `load` signal is held high for a sufficient number of cycles to correctly capture the parallel input data.
+
+2. **Adjust Timing for Serial Output Check:**
+   - Ensure that `sout` is stable before it is checked by the testbench. This can involve careful consideration of when `sout` is updated in relation to the clock edges.
+
+3. **Modify Testbench Timing:**
+   - Modify the testbench to check the `sout` on the positive edge of the clock, to align with when `sout` is updated in the module.
+
+4. **Serial Output Logic:**
+   - Ensure `sout` is updated immediately after the shift operation to ensure it reflects the current output correctly.
+
+Here's a revised approach to address these issues:
+
+```verilog
+module piso_8bit(
+    input clk,           // Clock input
+    input rst,           // Synchronous reset (active high)
+    input load,          // Load enable signal (active high)
+    input [7:0] pin,     // Parallel input
+    output reg sout      // Serial output
+);
+
+    // Step 2: Register Declaration
+    reg [7:0] shift_reg; // 8-bit register for shift operations
+
+    // Step 3, 4, 5: Synchronous Reset, Parallel Load, and Serial Shift Logic
+    always @(posedge clk) begin
+        // Synchronous reset logic
+        if (rst) begin
+            // Step 3: Clear the shift register on reset
+            shift_reg <= 8'b0;
+            sout <= 1'b0; // Reset the serial output as well
+        end
+        else if (load) begin
+            // Step 4: Load parallel input into the shift register
+            shift_reg <= pin;
+        end
+        else begin
+            // Step 5: Shift the register contents to the right (MSB first)
+            sout <= shift_reg[7]; // Assign MSB to sout before shifting
+            shift_reg <= {1'b0, shift_reg[7:1]};
+        end
+    end
+
+endmodule
+```
+
+### Key Modifications
+- **Ensure Data Stability:** Ensure the load signal is stable and correctly timed for data loading.
+- **Align Output Checking:** Modify the testbench to check the `sout` value on a positive edge if necessary.
+- **Consider Testbench Adjustments:** Make necessary adjustments to the testbench to ensure it checks the output at the correct time relative to the clock.

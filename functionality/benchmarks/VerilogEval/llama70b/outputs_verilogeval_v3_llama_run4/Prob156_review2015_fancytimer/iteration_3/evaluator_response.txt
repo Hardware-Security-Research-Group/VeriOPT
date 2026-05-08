@@ -1,0 +1,53 @@
+The errors indicate that the `count`, `counting`, and `done` outputs of the `TopModule` are not matching the expected outputs of the `RefModule`. The `count` output is not counting correctly, and the `counting` and `done` outputs are not being asserted correctly.
+
+To fix these issues, the following changes need to be made:
+
+1. The `count_reg` register needs to be initialized correctly when the state machine transitions to the `COUNTING` state.
+2. The `counting` output needs to be asserted correctly when the state machine is in the `COUNTING` state.
+3. The `done` output needs to be asserted correctly when the state machine has finished counting.
+
+Here is the modified code:
+```verilog
+// Step 5: Implement the counting logic
+reg [11:0] count_reg; // Register to store the remaining count value
+always @(posedge clk) begin
+    // Step 5a: Reset the count_reg register when the reset signal is asserted
+    if (reset == 1'd1) begin
+        count_reg <= 12'd0;
+    end
+    else if (state == IDLE && data_shift == 4'd13) begin
+        // Initialize count_reg with the correct value when the state machine transitions to the COUNTING state
+        count_reg <= (delay + 1'd1) * 12'd1000;
+        next_state <= COUNTING;
+    end
+    else if (state == COUNTING) begin
+        // Step 5b: Decrement the remaining count value every 1000 clock cycles
+        if (count_reg == 12'd0) begin
+            next_state <= DONE;
+        end
+        else if (count_reg < 12'd1000) begin
+            count_reg <= count_reg + 1'd1;
+        end
+        else begin
+            count_reg <= count_reg - 12'd1000;
+        end
+    end
+end
+
+// Step 6: Implement the done logic
+always @(posedge clk) begin
+    // Step 6: Transition back to IDLE state when ack is asserted
+    if (state == DONE && ack == 1'd1) begin
+        next_state <= IDLE;
+        // Reset the count_reg register when the state machine transitions from the COUNTING state to the DONE state
+        count_reg <= 12'd0;
+    end
+end
+
+// Step 8: Implement the output logic
+assign counting = (state == COUNTING) ? 1'd1 : 1'd0;
+assign done = (state == DONE) ? 1'd1 : 1'd0;
+// Fix: Assign the correct value to the count output
+assign count = (state == COUNTING) ? (delay - (count_reg / 12'd1000)) : 4'd0;
+```
+With these modifications, the code should now correctly implement the counting logic and the `counting` and `done` outputs.

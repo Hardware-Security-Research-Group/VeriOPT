@@ -1,0 +1,51 @@
+The error message indicates that the `predict_history` signal has already been declared in the same scope, and it points to the declaration of `predict_history` as a net.
+
+This error is due to the fact that the `predict_history` signal is being declared twice in the same scope, once as an output port of the `TopModule` and again as an internal signal.
+
+To fix this error, we need to rename either the output port `predict_history` in the `TopModule` or the internal signal `predict_history` in the testbench.
+
+However, looking at the provided testbench, it seems like `predict_history` is being used as an output port for both the `RefModule` and the `TopModule`. Therefore, it's likely that the issue is with the testbench, not the `TopModule` itself.
+
+We can fix this by renaming the internal signals in the testbench to something else, for example, `predict_history_ref` and `predict_history_dut` are already used, so we can keep those names.
+
+But the error is actually coming from the line where we are assigning `predict_history` to the output of `TopModule` and `RefModule`. We should rename the output ports of these modules to something else.
+
+Here's the corrected code:
+
+```verilog
+RefModule good1 (
+		.clk,
+		.areset,
+		.predict_valid,
+		.predict_taken,
+		.train_mispredicted,
+		.train_taken,
+		.train_history,
+		.predict_history(ref_predict_history) );
+		
+TopModule top_module1 (
+		.clk,
+		.areset,
+		.predict_valid,
+		.predict_taken,
+		.train_mispredicted,
+		.train_taken,
+		.train_history,
+		.predict_history(dut_predict_history) );
+```
+
+And then use `ref_predict_history` and `dut_predict_history` in the rest of the testbench:
+
+```verilog
+assign tb_match = ( { ref_predict_history } === ( { ref_predict_history } ^ { dut_predict_history } ^ { ref_predict_history } ) );
+```
+
+And:
+
+```verilog
+always @(posedge clk, negedge clk) begin
+	...
+	if (ref_predict_history !== ( ref_predict_history ^ dut_predict_history ^ ref_predict_history ))
+	begin 
+	...
+```

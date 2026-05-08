@@ -1,0 +1,65 @@
+module TopModule(
+    input clk,
+    input load,
+    input [255:0] data,
+    output reg [255:0] q
+);
+
+    // Parameters
+    localparam GRID_SIZE = 16;
+    localparam BIT_WIDTH = 256;
+
+    // State registers
+    reg [BIT_WIDTH-1:0] state;
+    reg [BIT_WIDTH-1:0] next_state;
+
+    // Helper function to compute neighbors for a given cell
+    function [3:0] count_neighbors;
+        input integer row;
+        input integer col;
+        integer r, c;
+        begin
+            count_neighbors = 0;
+            for (r = row - 1; r <= row + 1; r = r + 1) begin
+                for (c = col - 1; c <= col + 1; c = c + 1) begin
+                    if (r != row || c != col) begin
+                        if (state[((r + GRID_SIZE) % GRID_SIZE) * GRID_SIZE + ((c + GRID_SIZE) % GRID_SIZE)]) begin
+                            count_neighbors = count_neighbors + 1;
+                        end
+                    end
+                end
+            end
+        end
+    endfunction
+
+    // Update the state on every clock cycle
+    always @(posedge clk) begin
+        if (load) begin
+            // Step 2: Load the state when 'load' is high
+            state <= data;
+        end else begin
+            // Step 4: Compute the next state for each cell
+            integer row, col;
+            for (row = 0; row < GRID_SIZE; row = row + 1) begin
+                for (col = 0; col < GRID_SIZE; col = col + 1) begin
+                    reg [3:0] num_neighbors;
+                    num_neighbors = count_neighbors(row, col);
+
+                    // Apply the rules of the game
+                    if (num_neighbors == 3 || (state[row * GRID_SIZE + col] && num_neighbors == 2)) begin
+                        next_state[row * GRID_SIZE + col] = 1;
+                    end else begin
+                        next_state[row * GRID_SIZE + col] = 0;
+                    end
+                end
+            end
+
+            // Step 5: Update the state
+            state <= next_state;
+        end
+
+        // Step 6: Assign the current state to the output
+        q <= state;
+    end
+
+endmodule

@@ -1,0 +1,72 @@
+To address the mismatches reported in the testbench, let's re-evaluate the logic of the `TopModule` to ensure it aligns correctly with the expected behavior from the simulation waveforms. The mismatches indicate that the logic for generating `p` and `q` is not correctly implemented.
+
+### Observations and Fixes
+
+1. **Behavior of `p`:**
+    - The output `p` should be set to `1` on the rising edge of `clock` when `a` is `1`. Currently, the logic only sets `p` on the rising edge, which aligns with the waveform.
+    - However, `p` should remain `1` until the next appropriate condition to reset it. The previous logic does not correctly reset `p` based on the input `a`.
+
+2. **Behavior of `q`:**
+    - The output `q` should be updated on the falling edge of `clock`.
+    - The logic should consider transitioning `q` based on the state of `p`. The previous logic may not correctly handle the conditions to set and reset `q`.
+
+### Suggested Fixes
+
+1. **Refactor the logic for `p`:**
+    - Ensure that `p` is set to `1` when `a` is `1` on the rising edge and reset to `0` when `a` is `0`.
+
+2. **Refactor the logic for `q`:**
+    - Ensure `q` is set correctly based on the state of `p` during the negative edge.
+
+### Revised Code
+
+```verilog
+module TopModule (
+    input clock,
+    input a,
+    output reg p,
+    output reg q
+);
+
+// Register to hold the previous state of `p` for use in `q` logic
+reg prev_p;
+
+// Initial Conditions: Initialize p and q at the start to ensure known states
+initial begin
+    p = 0;
+    q = 0;
+    prev_p = 0;
+end
+
+// Process for `p`: Update on the positive edge of `clock`
+always @(posedge clock) begin
+    // Set `p` to 1 if `a` is 1, otherwise reset `p`
+    if (a) begin
+        p <= 1;
+    end else begin
+        p <= 0;
+    end
+end
+
+// Process for `q`: Update on the negative edge of `clock`
+always @(negedge clock) begin
+    // Set `q` based on the previous state of `p`
+    if (prev_p) begin
+        q <= 1;
+    end else begin
+        q <= 0;
+    end
+    // Update `prev_p` with the current state of `p`
+    prev_p <= p;
+end
+
+endmodule
+```
+
+**Explanation:**
+- The `always` blocks have been adjusted to ensure that `p` and `q` are updated in accordance with the expected behavior described in the simulation waveforms.
+- The logic for setting and resetting `p` and `q` has been refined to better match the expected state transitions. 
+- This revised logic should address the mismatches and more accurately reflect the desired sequential behavior. 
+
+**Next Steps:**
+- Re-run the testbench with the revised code to verify if the mismatches are resolved. Adjust the logic further if needed based on the output.

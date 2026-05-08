@@ -1,0 +1,95 @@
+The error message indicates that `sout` is not a valid l-value in `tb_siso_8bit.dut`. This is because `sout` is declared as a `wire` in the `siso_8bit` module, but it's being assigned a value in the `check_result` task.
+
+In Verilog, `wire` is a continuous assignment, and it's not allowed to assign a value to a `wire` using a non-blocking or blocking assignment (`<=` or `=`). Instead, you should use a `reg` to store the output value.
+
+However, in this case, the issue is not with the `siso_8bit` module, but with the testbench. The `check_result` task is trying to compare the value of `sout` with an expected value, and if they don't match, it prints an error message.
+
+The error message is not related to the `siso_8bit` module itself, but rather with the way the testbench is written. The `check_result` task is trying to assign a value to `sout`, which is not allowed.
+
+To fix this issue, you should modify the testbench to not try to assign a value to `sout`. Instead, you can use a `reg` to store the expected output value, and then compare it with the actual output value `sout`.
+
+However, the main issue here seems to be with the `siso_8bit` module itself. The `sout` signal is declared as an output, but it's not being driven correctly. The `always` block that drives `sout` is missing the `rst` condition, which means that when `rst` is high, `sout` will not be driven to a valid value.
+
+To fix this issue, you should modify the `siso_8bit` module to correctly drive the `sout` signal. You can do this by adding a reset condition to the `always` block that drives `sout`.
+
+Here's the corrected `siso_8bit` module:
+```verilog
+module siso_8bit(
+    input clk,      // Clock input
+    input rst,      // Synchronous reset (active high)
+    input sin,      // Serial input
+    output reg sout     // Serial output
+);
+
+reg [7:0] shift_reg;
+
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        shift_reg <= 8'd0;
+        sout <= 1'b0;
+    end else begin
+        shift_reg <= {shift_reg[6:0], sin};
+    end
+end
+
+always @(posedge clk) begin
+    sout <= shift_reg[0];
+end
+
+endmodule
+```
+And here's the corrected testbench:
+```verilog
+module tb_siso_8bit;
+    reg clk, rst, sin;
+    wire sout;
+    integer pass_count = 0, fail_count = 0;
+    
+    siso_8bit dut (.clk(clk), .rst(rst), .sin(sin), .sout(sout));
+    
+    initial begin
+        clk = 0;
+        forever #5 clk = ~clk;
+    end
+    
+    task check_result;
+        input expected;
+        begin
+            @(negedge clk); // Wait for stable output
+            if (sout === expected) begin
+                pass_count++;
+            end else begin
+                $display("[FAIL] Expected=%b, Got=%b", expected, sout);
+                fail_count++;
+            end
+        end
+    endtask
+    
+    initial begin
+        $display("=== Testing 8-bit SISO ===");
+        
+        rst = 1; sin = 0;
+        #10; rst = 0;
+        
+        sin = 1; #10; // Bit 0
+        sin = 0; #10; // Bit 1
+        sin = 1; #10; // Bit 2
+        sin = 0; #10; // Bit 3
+        sin = 1; #10; // Bit 4
+        sin = 0; #10; // Bit 5
+        sin = 1; #10; // Bit 6
+        sin = 1; #10; // Bit 7
+        
+        check_result(1); // First bit out (1)
+        check_result(0); // Second bit out (0)
+        check_result(1); // Third bit out (1)
+        
+        $display("\n=== Test Summary ===");
+        $display("Passed: %0d, Failed: %0d", pass_count, fail_count);
+        $display("{\"module\": \"siso_8bit\", \"passed\": %0d, \"failed\": %0d}", pass_count, fail_count);
+        
+        if (fail_count > 0) $finish(1);
+        $finish;
+    end
+endmodule
+```

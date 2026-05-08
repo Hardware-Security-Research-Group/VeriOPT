@@ -1,0 +1,57 @@
+The test results indicate that the computed square root values are consistently incorrect, suggesting an issue with either the algorithm implementation or the handling of fixed-point arithmetic. The errors are too large and consistent, indicating a fundamental issue. Let's evaluate the potential issues and propose fixes.
+
+### Error Evaluation:
+
+1. **Initial Approximation:**
+   - The initial approximation of `y_n` as `1 << M` (1.0 in fixed-point format) might not be appropriate for all input ranges. This approach could cause convergence issues, especially for small input values.
+
+2. **Fixed-Point Arithmetic:**
+   - The scaling factors used in the fixed-point arithmetic might be incorrect, especially in the division and multiplication steps. The operation `(X_reg << M) / y_n` might not be scaling appropriately for all inputs.
+
+3. **Convergence Condition:**
+   - The convergence condition might not effectively terminate the iteration process correctly, leading to inaccurate results or premature completion.
+
+4. **Iteration Limit:**
+   - Although increased, the iteration limit might still be insufficient for achieving convergence for all inputs, especially with a suboptimal initial guess.
+
+### Suggested Fixes:
+
+1. **Re-evaluate Initial Approximation:**
+   - Use a more dynamic initial guess for `y_n` based on the input value, such as `X >> 1`, but ensure it's scaled correctly for fixed-point representation.
+
+2. **Correct Fixed-Point Arithmetic:**
+   - Ensure that the scaling factors are correctly applied in the calculations. Consider using larger intermediate bit-widths to prevent overflow or precision loss during division and multiplication.
+
+3. **Improve Convergence Condition:**
+   - Use a more robust method for checking convergence, such as checking the absolute change between iterations or using a threshold based on the input magnitude.
+
+4. **Verify Division Handling:**
+   - Make sure division by zero is prevented and that division operations are correctly implemented in fixed-point format.
+
+### Revised Code Suggestions:
+
+- **Improved Initial Approximation and Fixed-Point Arithmetic:**
+
+```verilog
+// In the INIT state, set a better initial guess for y_n
+y_n <= (X_reg > (1 << M) ? X_reg >> 1 : 1 << M); // Dynamic starting point
+
+// Ensure correct scaling in the division operation
+if (y_n != 0) begin
+    next_y_n <= ((y_n << M) + (X_reg << M) / y_n) >> 1;
+end
+```
+
+- **Enhanced Convergence Check:**
+
+```verilog
+// Modify the convergence check in the CALC state
+if (y_n == next_y_n || iteration_count >= ITER_MAX || ((y_n - next_y_n) < (1 << (M-5)))) begin
+    state <= DONE;
+end else begin
+    y_n <= next_y_n;
+    iteration_count <= iteration_count + 1;
+end
+```
+
+By applying these fixes, the accuracy of the square root computation using Newton-Raphson's method in fixed-point arithmetic should improve. Re-run the testbench after implementing these changes to confirm the corrections.

@@ -1,0 +1,139 @@
+// Helper module: Leading Zero Detector
+module leading_zero_detector(
+    input [23:0] mantissa,
+    output reg [4:0] shift_count
+);
+    integer i;
+    always @(*) begin
+        shift_count = 24; // Maximum shift
+        for (i = 23; i >= 0; i = i - 1) begin
+            if (mantissa[i] == 1'b1) begin
+                shift_count = 23 - i;
+                break;
+            end
+        end
+    end
+endmodule
+
+// Main pipelined floating-point adder module
+module fp_adder_pipeline #(
+    parameter LATENCY = 5
+)(
+    input clk,
+    input rst,
+    input [31:0] a,
+    input [31:0] b,
+    input add_sub,
+    input valid_in,
+    output reg [31:0] result,
+    output reg valid_out
+);
+
+    // Stage 1: Unpack operands
+    reg [31:0] a_reg, b_reg;
+    reg add_sub_reg, valid_reg;
+    reg a_sign, b_sign;
+    reg [7:0] a_exp, b_exp;
+    reg [23:0] a_mant, b_mant;
+    
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            a_reg <= 32'b0;
+            b_reg <= 32'b0;
+            add_sub_reg <= 1'b0;
+            valid_reg <= 1'b0;
+        end else if (valid_in) begin
+            a_reg <= a;
+            b_reg <= b;
+            add_sub_reg <= add_sub;
+            valid_reg <= valid_in;
+        end
+    end
+    
+    always @(*) begin
+        // Unpack operands
+        a_sign = a_reg[31];
+        b_sign = b_reg[31];
+        a_exp = a_reg[30:23];
+        b_exp = b_reg[30:23];
+        a_mant = {1'b1, a_reg[22:0]}; // Implicit leading 1
+        b_mant = {1'b1, b_reg[22:0]}; // Implicit leading 1
+    end
+
+    // Stage 2: Exponent alignment and significand shift
+    reg [7:0] exp_diff;
+    reg [23:0] a_mant_shifted, b_mant_shifted;
+    reg a_larger;
+
+    always @(*) begin
+        if (a_exp > b_exp) begin
+            exp_diff = a_exp - b_exp;
+            a_mant_shifted = a_mant;
+            b_mant_shifted = b_mant >> exp_diff;
+            a_larger = 1'b1;
+        end else begin
+            exp_diff = b_exp - a_exp;
+            a_mant_shifted = a_mant >> exp_diff;
+            b_mant_shifted = b_mant;
+            a_larger = 1'b0;
+        end
+    end
+
+    // Stage 3: Add/Subtract significands
+    reg [24:0] sum;
+    reg [7:0] result_exp;
+    reg result_sign;
+    
+    always @(*) begin
+        if (add_sub_reg == 1'b0) begin // Addition
+            sum = a_mant_shifted + b_mant_shifted;
+            result_sign = a_larger ? a_sign : b_sign;
+        end else begin // Subtraction
+            if (a_mant_shifted >= b_mant_shifted) begin
+                sum = a_mant_shifted - b_mant_shifted;
+                result_sign = a_sign;
+            end else begin
+                sum = b_mant_shifted - a_mant_shifted;
+                result_sign = b_sign;
+            end
+        end
+        result_exp = a_larger ? a_exp : b_exp;
+    end
+
+    // Stage 4: Normalize result
+    wire [4:0] shift_count;
+    leading_zero_detector lz_det(.mantissa(sum[23:0]), .shift_count(shift_count));
+    reg [23:0] normalized_mantissa;
+    reg [7:0] normalized_exp;
+
+    always @(*) begin
+        normalized_mantissa = sum[23:0] << shift_count;
+        normalized_exp = result_exp - shift_count;
+    end
+
+    // Stage 5: Round and pack result
+    reg [31:0] final_result;
+    reg final_valid;
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            final_result <= 32'b0;
+            final_valid <= 1'b0;
+        end else begin
+            final_result <= {result_sign, normalized_exp, normalized_mantissa[22:0]};
+            final_valid <= valid_reg;
+        end
+    end
+    
+    // Output assignments
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            result <= 32'b0;
+            valid_out <= 1'b0;
+        end else begin
+            result <= final_result;
+            valid_out <= final_valid;
+        end
+    end
+
+endmodule

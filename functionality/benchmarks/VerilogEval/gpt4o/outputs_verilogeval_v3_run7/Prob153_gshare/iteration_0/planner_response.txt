@@ -1,0 +1,51 @@
+To implement the gshare branch predictor with the specified characteristics, we need to plan out the steps and identify the necessary components, registers, wires, and logic. Here is a detailed plan for implementing the `TopModule`:
+
+### Parameters and Registers
+
+1. **Parameters and Constants:**
+   - `PHT_SIZE`: 128 (Size of the Pattern History Table)
+   - `HISTORY_BITS`: 7 (Number of bits for history and PC)
+   - `COUNTER_WIDTH`: 2 (Width of the saturating counter)
+
+2. **Registers and Wires:**
+   - `global_history`: 7-bit register for global branch history.
+   - `pht`: Array of 128 entries of 2-bit saturating counters.
+   - `index`: 7-bit wire for indexing into the PHT (calculated by XOR between `predict_pc` and `global_history`).
+   - `predict_counter`: 2-bit wire for storing the counter value fetched from the PHT during prediction.
+   - `train_index`: 7-bit wire for indexing the PHT during training.
+   - `train_counter`: 2-bit wire for storing the counter value from the PHT during training.
+
+### Implementation Steps
+
+1. **Module Declaration:**
+   - Declare the module `TopModule` with all input and output ports as specified.
+
+2. **Index Calculation:**
+   - Calculate the `index` for prediction using XOR of `predict_pc` and `global_history`.
+   - Calculate the `train_index` using XOR of `train_pc` and `train_history`.
+
+3. **Prediction Logic:**
+   - When `predict_valid` is high, fetch the counter value from the PHT using `index`.
+   - Set `predict_taken` based on the most significant bit of the `predict_counter` (1 for taken, 0 for not taken).
+   - Output the current `global_history` as `predict_history`.
+   - If `predict_valid` and no conflicting training request, update the `global_history` by shifting in the predicted `predict_taken`.
+
+4. **Training Logic:**
+   - If `train_valid` is high, determine the `train_counter` from the PHT using `train_index`.
+   - Update the `train_counter` based on `train_taken` using saturating logic:
+     - Increment the counter if `train_taken` is 1 and it is not saturated.
+     - Decrement the counter if `train_taken` is 0 and it is not saturated.
+   - If `train_mispredicted` is high, recover the `global_history` to `train_history`.
+
+5. **Sequential Logic:**
+   - Use a clocked always block to handle updates to the `pht` and `global_history`.
+   - Ensure `train_valid` takes precedence over `predict_valid` for updating `global_history`.
+
+6. **Reset Logic:**
+   - Implement asynchronous reset logic to initialize the `global_history` and all entries in the PHT.
+
+7. **Edge Cases:**
+   - Ensure training modifies the PHT only at the next positive clock edge.
+   - Handle simultaneous training and prediction requests appropriately.
+
+These steps will guide the implementation of the gshare branch predictor as described in the problem statement. Let me know if you need further assistance with the implementation or any other details.

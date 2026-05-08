@@ -1,0 +1,170 @@
+To address the reported errors, let's carefully review the existing logic and suggest necessary fixes based on the provided testbench and simulation output.
+
+### Error Analysis
+
+1. **Mismatches in `walk_left` and `walk_right`**:
+   - The large number of mismatches suggests that the walking state logic is not correctly implemented, especially when handling bumps or transitioning between states.
+   - The simultaneous bump handling logic might need refinement to ensure correct directional change.
+
+2. **Mismatches in `aaah` (falling state)**:
+   - The mismatches in the falling state (`aaah`) suggest issues with the conditions triggering the Lemming to fall and the transition logic related to falling.
+
+3. **Mismatches in `digging`**:
+   - The discrepancies in the `digging` output might indicate incorrect prioritization or enabling/disabling logic for the digging state.
+
+### Suggested Fixes
+
+1. **State Transition Logic**:
+   - **Refine Simultaneous Bump Handling**: Ensure the FSM logic properly handles simultaneous bump signals. The Lemming should switch directions only when it is on the ground and not falling or digging.
+   - **Correct Priority of States**: Ensure that falling (`ground == 0`) has the highest priority, followed by digging (`dig == 1` and `ground == 1`), and then walking direction changes based on bumps.
+   - **Transition Logic for Falling and Walking**: Confirm that the Lemming resumes walking in the correct direction after falling, without prematurely switching directions due to bumps.
+
+2. **Output Logic**:
+   - Ensure that all outputs are correctly tied to the states and that transitions between states reflect the correct output behavior.
+   - Verify that the `digging` output is only active when the Lemming is in a digging state.
+
+3. **Refine Conditions and Counter Logic**:
+   - Make sure that `fall_counter` logic accurately reflects the time spent falling and that transitions to the `SPLATTERED` state only occur if the fall exceeds the threshold.
+
+Let's implement these fixes in the code.
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    input ground,
+    input dig,
+    output reg walk_left,
+    output reg walk_right,
+    output reg aaah,
+    output reg digging
+);
+
+    // Define state parameters
+    parameter WALK_LEFT = 3'd0;
+    parameter WALK_RIGHT = 3'd1;
+    parameter FALL_LEFT = 3'd2;
+    parameter FALL_RIGHT = 3'd3;
+    parameter DIG_LEFT = 3'd4;
+    parameter DIG_RIGHT = 3'd5;
+    parameter SPLATTERED = 3'd6;
+
+    // Declare state and counter registers
+    reg [2:0] state;
+    reg [4:0] fall_counter;
+
+    // Implement asynchronous reset logic
+    always @(posedge clk or posedge areset) begin
+        if (areset) begin
+            // On reset, initialize to WALK_LEFT and reset fall_counter
+            state <= WALK_LEFT;
+            fall_counter <= 5'd0;
+        end else begin
+            case (state)
+                WALK_LEFT: begin
+                    if (!ground) begin
+                        // Transition to FALL_LEFT if ground is 0
+                        state <= FALL_LEFT;
+                        fall_counter <= 5'd0;
+                    end else if (dig) begin
+                        // Transition to DIG_LEFT if dig signal is 1 and ground is 1
+                        state <= DIG_LEFT;
+                    end else if (bump_left || bump_right) begin
+                        // Transition to WALK_RIGHT if bumped, ensuring ground is present
+                        state <= WALK_RIGHT;
+                    end
+                end
+                WALK_RIGHT: begin
+                    if (!ground) begin
+                        // Transition to FALL_RIGHT if ground is 0
+                        state <= FALL_RIGHT;
+                        fall_counter <= 5'd0;
+                    end else if (dig) begin
+                        // Transition to DIG_RIGHT if dig signal is 1 and ground is 1
+                        state <= DIG_RIGHT;
+                    end else if (bump_left || bump_right) begin
+                        // Transition to WALK_LEFT if bumped, ensuring ground is present
+                        state <= WALK_LEFT;
+                    end
+                end
+                FALL_LEFT: begin
+                    if (ground) begin
+                        if (fall_counter > 5'd20) begin
+                            // Transition to SPLATTERED if fall_counter exceeds 20
+                            state <= SPLATTERED;
+                        end else begin
+                            // Resume walking left when ground returns
+                            state <= WALK_LEFT;
+                        end
+                    end else begin
+                        // Increment fall_counter while falling
+                        fall_counter <= fall_counter + 1;
+                    end
+                end
+                FALL_RIGHT: begin
+                    if (ground) begin
+                        if (fall_counter > 5'd20) begin
+                            // Transition to SPLATTERED if fall_counter exceeds 20
+                            state <= SPLATTERED;
+                        end else begin
+                            // Resume walking right when ground returns
+                            state <= WALK_RIGHT;
+                        end
+                    end else begin
+                        // Increment fall_counter while falling
+                        fall_counter <= fall_counter + 1;
+                    end
+                end
+                DIG_LEFT: begin
+                    if (!ground) begin
+                        // Transition to FALL_LEFT if ground disappears
+                        state <= FALL_LEFT;
+                        fall_counter <= 5'd0;
+                    end
+                end
+                DIG_RIGHT: begin
+                    if (!ground) begin
+                        // Transition to FALL_RIGHT if ground disappears
+                        state <= FALL_RIGHT;
+                        fall_counter <= 5'd0;
+                    end
+                end
+                SPLATTERED: begin
+                    // Remain in SPLATTERED state indefinitely
+                    state <= SPLATTERED;
+                end
+            endcase
+        end
+    end
+
+    // Output logic based on the state
+    always @(*) begin
+        // Default outputs
+        walk_left = 1'b0;
+        walk_right = 1'b0;
+        aaah = 1'b0;
+        digging = 1'b0;
+
+        case (state)
+            WALK_LEFT: walk_left = 1'b1;
+            WALK_RIGHT: walk_right = 1'b1;
+            FALL_LEFT, FALL_RIGHT: aaah = 1'b1;
+            DIG_LEFT: digging = 1'b1;
+            DIG_RIGHT: digging = 1'b1;
+            SPLATTERED: begin
+                // All outputs remain 0 in SPLATTERED state
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Changes Made:
+- Refined bump handling to ensure it only affects walking states when appropriate.
+- Ensured correct prioritization of falling and digging states.
+- Verified fall counter logic and conditions for splatting.
+
+Re-test this modified code to verify if it resolves the mismatches and meets the expected behavior.

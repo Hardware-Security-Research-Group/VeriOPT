@@ -1,0 +1,97 @@
+The simulation output indicates that there are still 66 mismatches in the `done` signal, with the first mismatch occurring at time 110 ps. This suggests that there may be issues with the FSM logic, signal timing, or the handling of specific protocol conditions. Let's evaluate the potential issues and suggest necessary fixes:
+
+### Potential Issues:
+
+1. **State Transition Timing**:
+   - There might be issues with how the FSM transitions between states, especially from `DATA` to `STOP` or from `STOP` back to `IDLE`.
+
+2. **Edge Cases in Protocol Handling**:
+   - The logic might not be correctly handling edge cases, such as when the stop bit is not immediately followed by a new start bit.
+
+3. **Signal Synchronization**:
+   - Ensure that the `done` signal is correctly synchronized with the testbench's expectations for the serial protocol.
+
+### Suggested Fixes:
+
+- **Review State Transition Logic**:
+  - Reevaluate the conditions for state transitions, particularly from `DATA` to `STOP` and `STOP` to `IDLE`. Ensure that all conditions are correctly implemented.
+
+- **Ensure Correct `done` Signal Timing**:
+  - Review the logic for asserting and deasserting the `done` signal. It should be asserted only when a valid byte is completely received and verified.
+
+- **Improve Error Handling**:
+  - Make sure that the FSM correctly handles errors, such as incorrect stop bits, and transitions to the `ERROR` state only when appropriate.
+
+- **Consider Synchronization Issues**:
+  - Verify that the FSM's operation is correctly synchronized with the clock and reset signals used in the testbench.
+
+Here's a possible adjustment in the logic to address these issues:
+
+```verilog
+always @(posedge clk) begin
+    if (reset) begin
+        state <= IDLE;
+        done <= 1'b0;
+        bit_counter <= 3'd0;
+        data_buffer <= 8'd0;
+    end else begin
+        case (state)
+            IDLE: begin
+                done <= 1'b0;  // Ensure `done` is deasserted in IDLE
+                if (in == 1'b0) begin
+                    state <= START;
+                end
+            end
+            
+            START: begin
+                if (in == 1'b0) begin
+                    state <= DATA;
+                    bit_counter <= 3'd0;
+                end else begin
+                    state <= ERROR;  // If not 0, transition to ERROR
+                end
+            end
+            
+            DATA: begin
+                data_buffer <= {in, data_buffer[7:1]};
+                bit_counter <= bit_counter + 1;
+
+                if (bit_counter == 3'd7) begin
+                    state <= STOP;
+                end
+            end
+            
+            STOP: begin
+                if (in == 1'b1) begin
+                    done <= 1'b1;  // Assert done for one cycle
+                    state <= IDLE; // Return to IDLE
+                end else begin
+                    state <= ERROR; // If not 1, go to ERROR
+                end
+            end
+            
+            ERROR: begin
+                done <= 1'b0;  // Ensure `done` is deasserted in ERROR
+                if (in == 1'b1) begin
+                    state <= IDLE;
+                end
+            end
+            
+            default: state <= IDLE;
+        endcase
+    end
+end
+
+// Ensure `done` Signal is a One-Cycle Pulse
+always @(posedge clk) begin
+    if (reset) begin
+        done <= 1'b0;
+    end else if (state == STOP && in == 1'b1) begin
+        done <= 1'b1;
+    end else begin
+        done <= 1'b0;
+    end
+end
+```
+
+Apply these fixes to the Verilog code and re-run the simulation to validate the corrections. Adjustments may be necessary based on further simulation results.

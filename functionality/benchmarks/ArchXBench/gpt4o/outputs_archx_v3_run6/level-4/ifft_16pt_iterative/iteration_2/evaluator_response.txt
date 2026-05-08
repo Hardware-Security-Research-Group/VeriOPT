@@ -1,0 +1,64 @@
+The error message indicates that the testbench is unable to bind to the `done` signal in the `ifft16_iterative` module. This suggests there may be an issue with how the `done` signal is declared or used in the module. Let's evaluate and suggest fixes:
+
+### Evaluation of Errors:
+
+1. **Signal Declaration:**
+   - The `done` signal is declared as a `reg` in the `ifft16_iterative` module. However, in the context of the module's interface, it should be declared as an `output wire`, since it is only assigned within an `always` block.
+
+2. **Signal Binding:**
+   - Since the `done` signal is only driven by the logic inside the module, it should be declared as `output wire` to ensure proper binding in the testbench.
+
+### Suggested Fixes:
+
+1. **Change `done` Signal Declaration:**
+   - Change the `done` signal from `reg` to `wire` in the module to ensure it binds correctly with the testbench. The assignment of `done` within the `always` block will automatically drive it as a wire.
+
+Here's how you can modify the signal declaration in the module:
+
+```verilog
+module ifft16_iterative #(
+    parameter N = 16,
+    parameter DATA_W = 12,
+    parameter COEFF_W = 16,
+    parameter GAIN_W = 4
+)(
+    input clk,
+    input rst,
+    input start,
+    input mode, // 0: FFT, 1: IFFT
+    input signed [DATA_W-1:0] data_real_in [0:N-1],
+    input signed [DATA_W-1:0] data_imag_in [0:N-1],
+    output reg signed [DATA_W+GAIN_W-1:0] data_real_out [0:N-1],
+    output reg signed [DATA_W+GAIN_W-1:0] data_imag_out [0:N-1],
+    output wire done  // Fix: Changed from reg to wire
+);
+
+    // Internal signal declaration
+    reg done_reg;
+    assign done = done_reg;  // Fix: Drive the output wire with an internal reg
+
+    // (Rest of the module implementation remains unchanged)
+
+    // FSM for iterative control
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            state <= IDLE;
+            done_reg <= 1'b0;  // Fix: Use internal reg for logic
+        end else begin
+            case (state)
+                // Other state logic here...
+                DONE: begin
+                    done_reg <= 1'b1;  // Fix: Use internal reg for logic
+                    if (!start) state <= IDLE;
+                end
+                // Other state logic here...
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Summary:
+
+By declaring `done` as an `output wire` and using an internal `done_reg` to drive the logic, the signal should bind correctly with the testbench. Make sure all instances where `done` is used in the module are updated to use `done_reg` for internal logic. This should resolve the binding issue during elaboration.

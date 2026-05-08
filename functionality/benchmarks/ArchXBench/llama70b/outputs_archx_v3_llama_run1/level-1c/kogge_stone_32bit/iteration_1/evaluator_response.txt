@@ -1,0 +1,117 @@
+The errors are due to the fact that the modules `gp_signals`, `prefix_stage`, and `sum_bits` are defined inside the `ksa_32bit` module. In Verilog, modules cannot be defined inside other modules.
+
+To fix these errors, we need to define these modules at the top level, outside the `ksa_32bit` module.
+
+Here are the necessary fixes:
+
+1. Move the `gp_signals`, `prefix_cell`, `prefix_stage`, `sum_bits`, and `final_cout` modules outside the `ksa_32bit` module.
+2. Update the instances of these modules inside the `ksa_32bit` module to match their new locations.
+
+Here is the corrected code:
+
+```verilog
+// Define the gp_signals module
+module gp_signals(
+    input  [31:0] A,
+    input  [31:0] B,
+    output [31:0] G,
+    output [31:0] P
+);
+    assign G = A & B;
+    assign P = A | B;
+endmodule
+
+// Define the prefix_cell module
+module prefix_cell(
+    input  G,
+    input  P,
+    input  Cin,
+    output Cout
+);
+    assign Cout = G | (P & Cin);
+endmodule
+
+// Define the prefix_stage module
+module prefix_stage(
+    input  [31:0] G,
+    input  [31:0] P,
+    input         Cin,
+    output [31:0] Cout
+);
+    wire [31:0] Cout_int;
+    genvar i;
+    generate
+        for (i = 0; i < 32; i = i + 1) begin
+            prefix_cell prefix_cell_i(
+                .G(G[i]),
+                .P(P[i]),
+                .Cin(Cin),
+                .Cout(Cout_int[i])
+            );
+        end
+    endgenerate
+    assign Cout = Cout_int;
+endmodule
+
+// Define the sum_bits module
+module sum_bits(
+    input  [31:0] A,
+    input  [31:0] B,
+    input         Cin,
+    output [31:0] Sum
+);
+    assign Sum = A ^ B ^ Cin;
+endmodule
+
+// Define the final_cout module
+module final_cout(
+    input  [31:0] G,
+    input  [31:0] P,
+    input         Cin,
+    output Cout
+);
+    assign Cout = G[31] | (P[31] & Cin);
+endmodule
+
+// Define the ksa_32bit module
+module ksa_32bit(
+    input  [31:0] A,
+    input  [31:0] B,
+    input         Cin,
+    output [31:0] Sum,
+    output        Cout
+);
+    wire [31:0] G;
+    wire [31:0] P;
+    gp_signals gp_signals_i(
+        .A(A),
+        .B(B),
+        .G(G),
+        .P(P)
+    );
+
+    wire [31:0] Cout_int;
+    prefix_stage prefix_stage_i(
+        .G(G),
+        .P(P),
+        .Cin(Cin),
+        .Cout(Cout_int)
+    );
+
+    sum_bits sum_bits_i(
+        .A(A),
+        .B(B),
+        .Cin(Cin),
+        .Sum(Sum)
+    );
+
+    final_cout final_cout_i(
+        .G(G),
+        .P(P),
+        .Cin(Cin),
+        .Cout(Cout)
+    );
+endmodule
+```
+
+With these fixes, the code should now compile without errors.

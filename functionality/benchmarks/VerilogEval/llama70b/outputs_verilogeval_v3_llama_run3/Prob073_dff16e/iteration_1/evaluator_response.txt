@@ -1,0 +1,82 @@
+The error message "Hint: Your reset should be synchronous, but doesn't appear to be." suggests that the reset is not being implemented correctly. The reset is supposed to be synchronous, meaning it should only be triggered on the positive edge of the clock.
+
+Looking at the code, the reset is being implemented as follows:
+
+```verilog
+always @(posedge clk or negedge resetn) begin
+    if (!resetn) begin // Reset the flip-flops when resetn is low.
+        q_reg <= 16'd0;
+    end else begin
+        // ...
+    end
+end
+```
+
+The issue here is that the reset is being triggered on the negative edge of `resetn`, which is not synchronous with the clock. To fix this, the reset should be triggered on the positive edge of the clock, and the `resetn` signal should be checked inside the `if` statement.
+
+Here's the corrected code:
+
+```verilog
+always @(posedge clk) begin
+    if (!resetn) begin // Reset the flip-flops when resetn is low.
+        q_reg <= 16'd0;
+    end else begin
+        // ...
+    end
+end
+```
+
+This way, the reset is only triggered on the positive edge of the clock, and the `resetn` signal is checked inside the `if` statement, making the reset synchronous.
+
+Additionally, the error message "Hint: Output 'q' has 1 mismatches. First mismatch occurred at time 65." suggests that there is a mismatch between the expected output and the actual output of the module. This could be due to the incorrect implementation of the byte enables.
+
+Looking at the code, the byte enables are being implemented as follows:
+
+```verilog
+if (byteena[1]) begin // Write to the upper byte (d[15:8]) if byteena[1] is high.
+    q_reg[15:8] <= d[15:8];
+end
+if (byteena[0]) begin // Write to the lower byte (d[7:0]) if byteena[0] is high.
+    q_reg[7:0] <= d[7:0];
+end
+```
+
+This implementation looks correct, but it's possible that the issue is due to the fact that the `q_reg` is not being updated correctly when the byte enables are not set.
+
+To fix this, we can add an `else` statement to handle the case when the byte enables are not set:
+
+```verilog
+if (byteena[1]) begin // Write to the upper byte (d[15:8]) if byteena[1] is high.
+    q_reg[15:8] <= d[15:8];
+end else begin
+    q_reg[15:8] <= q_reg[15:8]; // Don't change the upper byte if byteena[1] is low.
+end
+if (byteena[0]) begin // Write to the lower byte (d[7:0]) if byteena[0] is high.
+    q_reg[7:0] <= d[7:0];
+end else begin
+    q_reg[7:0] <= q_reg[7:0]; // Don't change the lower byte if byteena[0] is low.
+end
+```
+
+This way, the `q_reg` is updated correctly even when the byte enables are not set.
+
+Here's the complete corrected code:
+
+```verilog
+always @(posedge clk) begin
+    if (!resetn) begin // Reset the flip-flops when resetn is low.
+        q_reg <= 16'd0;
+    end else begin
+        if (byteena[1]) begin // Write to the upper byte (d[15:8]) if byteena[1] is high.
+            q_reg[15:8] <= d[15:8];
+        end else begin
+            q_reg[15:8] <= q_reg[15:8]; // Don't change the upper byte if byteena[1] is low.
+        end
+        if (byteena[0]) begin // Write to the lower byte (d[7:0]) if byteena[0] is high.
+            q_reg[7:0] <= d[7:0];
+        end else begin
+            q_reg[7:0] <= q_reg[7:0]; // Don't change the lower byte if byteena[0] is low.
+        end
+    end
+end
+```

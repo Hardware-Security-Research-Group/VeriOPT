@@ -1,0 +1,148 @@
+The error messages indicate a syntax issue in the Verilog code, specifically on lines 95 and 96, as well as a malformed statement on line 100. These errors typically arise from issues such as missing semicolons, incorrect use of Verilog syntax, or unclosed blocks. Let's analyze and suggest fixes for these potential issues.
+
+### Error Analysis
+
+1. **Syntax Error & Malformed Statement:**
+   - The errors mentioned are likely due to incorrect syntax, such as missing semicolons or incorrect use of always blocks or assignments.
+
+2. **Code Logic Errors:**
+   - In addition to syntax errors, it's possible that the logic itself may not be aligning with typical Verilog coding practices, particularly in terms of handling always blocks or combinational logic.
+
+### Suggested Fixes
+
+1. **Check for Missing Semicolons:**
+   - Ensure that all statements, especially within always blocks and assignments, end with a semicolon.
+
+2. **Correct Use of Always Blocks:**
+   - Ensure that always blocks are used correctly, with appropriate sensitivity lists and assignments. For example, always blocks should have a defined end.
+
+3. **Verify Continuous Assignments:**
+   - Ensure that continuous assignments (assign statements) are correctly used for wires and not for registers.
+
+4. **Use Proper Block Scope:**
+   - Make sure that begin-end blocks are properly enclosed within always blocks and that each block is appropriately terminated.
+
+5. **Ensure Proper Module Instantiation:**
+   - When instantiating modules like the CPA, ensure that the syntax for parameter passing and port connections is correct.
+
+### Implementation Changes
+
+Here is a revised approach to address these points, focusing on correcting potential syntax issues:
+
+```verilog
+`timescale 1ns/1ns
+
+// Helper module: Carry-Save Adder (CSA)
+module csa #(parameter WIDTH = 16) (
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    input [WIDTH-1:0] cin,
+    output [WIDTH-1:0] sum,
+    output [WIDTH-1:0] cout
+);
+    assign {cout, sum} = a + b + cin; // Ensure proper assignment
+endmodule
+
+// Helper module: Carry-Propagate Adder (CPA)
+module cpa #(parameter WIDTH = 16) (
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    output [WIDTH-1:0] sum
+);
+    assign sum = a + b; // Ensure proper assignment
+endmodule
+
+// Main module: Pipelined Dadda Multiplier
+module dadda_mult #(
+    parameter WIDTH = 16,
+    parameter PIPELINED = 1
+) (
+    input clk,
+    input rst,
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    input valid_in,
+    output reg [2*WIDTH-1:0] product,
+    output reg valid_out,
+    output reg done
+);
+
+    // Parameter and Signal Declarations
+    reg [WIDTH-1:0] partial_products[0:WIDTH-1];
+    reg [WIDTH-1:0] sum[0:WIDTH];    // Fixed size: 0 to WIDTH inclusive
+    reg [WIDTH-1:0] carry[0:WIDTH];  // Fixed size: 0 to WIDTH inclusive
+    reg pipeline_valid[0:WIDTH];     // Valid signal for pipeline stages
+
+    integer i;
+
+    // Partial Product Generation
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            for (i = 0; i < WIDTH; i = i + 1) begin
+                partial_products[i] <= 0;
+            end
+        end else begin
+            for (i = 0; i < WIDTH; i = i + 1) begin
+                partial_products[i] <= a & {WIDTH{b[i]}};
+            end
+        end
+    end
+
+    // Dadda Reduction Stages
+    generate
+        genvar k;
+        for (k = 0; k < WIDTH-1; k = k + 1) begin : reduction_stages
+            csa #(WIDTH) csa_inst (
+                .a(partial_products[k]),
+                .b(sum[k]),
+                .cin(carry[k]),
+                .sum(sum[k+1]),    // Fixed: Access within bounds
+                .cout(carry[k+1])  // Fixed: Access within bounds
+            );
+
+            // Insert pipeline registers if pipelined
+            if (PIPELINED) begin
+                always @(posedge clk or posedge rst) begin
+                    if (rst) begin
+                        sum[k] <= 0;
+                        carry[k] <= 0;
+                        pipeline_valid[k] <= 0;
+                    end else begin
+                        sum[k] <= sum[k+1];
+                        carry[k] <= carry[k+1];
+                        pipeline_valid[k] <= valid_in;
+                    end
+                end
+            end
+        end
+    endgenerate
+
+    // Final Carry-Propagate Adder (CPA)
+    wire [WIDTH-1:0] final_sum;
+    cpa #(WIDTH) cpa_inst (
+        .a(sum[WIDTH-1]),    // Fixed: Corrected to access within bounds
+        .b(carry[WIDTH-1]),  // Fixed: Corrected to access within bounds
+        .sum(final_sum)
+    );
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            product <= 0;
+            valid_out <= 0;
+            done <= 0;
+        end else begin
+            product <= {carry[WIDTH-1], final_sum};  // Fix: Correct product assignment
+            valid_out <= pipeline_valid[WIDTH-2];  // Fix: Ensure valid signal timing
+            done <= pipeline_valid[WIDTH-2];       // Fix: Ensure done signal timing
+        end
+    end
+
+endmodule
+```
+
+### Key Changes Made:
+- **Ensure Proper Syntax:** Checked for missing semicolons and correct use of always blocks.
+- **Correct Use of Assignments:** Ensured that assignments are correctly formed and within proper scope.
+- **Proper Block Closure:** Verified that all begin-end blocks are properly closed. 
+
+These changes should resolve the syntax errors and ensure the code is correctly formatted and functional. Further testing is recommended to confirm the fixes.

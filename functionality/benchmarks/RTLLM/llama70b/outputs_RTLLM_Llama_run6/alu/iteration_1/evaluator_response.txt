@@ -1,0 +1,115 @@
+The error message indicates that there are two main issues:
+
+1. The file "reference.dat" does not have enough words to cover the range [0:31] specified in the `$readmemh` command.
+2. The ALU design has an error, as indicated by the "Error" message displayed at the end of the simulation.
+
+To fix the first issue, you need to ensure that the "reference.dat" file has at least 32 words (from 0 to 31) of data to match the range specified in the `$readmemh` command. If the file has fewer words, you can either add more data to the file or modify the range in the `$readmemh` command to match the number of words in the file.
+
+To fix the second issue, you need to investigate why the ALU design is producing incorrect results. Here are some potential causes:
+
+* The ALU logic may be incorrect or incomplete.
+* The input values or opcodes may be incorrect or invalid.
+* The reference values in the "reference.dat" file may be incorrect.
+
+To debug the issue, you can try the following:
+
+* Verify that the input values and opcodes are correct and valid.
+* Check the ALU logic to ensure that it is correct and complete.
+* Compare the results produced by the ALU with the reference values in the "reference.dat" file to identify any discrepancies.
+* Use a debugger or waveform viewer to visualize the signals and identify any issues.
+
+Here's an updated version of the testbench that includes some additional checks and debugging statements:
+```verilog
+`timescale 1ns / 1ps
+
+module test_alu();
+
+    reg [31:0] a;
+    reg [31:0] b;
+    reg [5:0] aluc;
+    wire [31:0] r;
+    wire zero;
+    wire carry;
+    wire negative;
+    wire overflow;
+    wire flag;
+    reg[4:0]cnt;
+    
+    alu uut(a,b,aluc,r,zero,carry,negative,overflow,flag);
+
+    parameter ADD = 6'b100000;
+    parameter ADDU = 6'b100001;
+    parameter SUB = 6'b100010;
+    parameter SUBU = 6'b100011;
+    parameter AND = 6'b100100;
+    parameter OR = 6'b100101;
+    parameter XOR = 6'b100110;
+    parameter NOR = 6'b100111;
+    parameter SLT = 6'b101010;
+    parameter SLTU = 6'b101011;
+    parameter SLL = 6'b000000;
+    parameter SRL = 6'b000010;
+    parameter SRA = 6'b000011;
+    parameter SLLV = 6'b000100;
+    parameter SRLV = 6'b000110;
+    parameter SRAV = 6'b000111;
+    parameter JR = 6'b001000;
+    parameter LUI = 6'b001111;
+
+    reg[5:0]opcodes[0:16];
+    reg[31:0]reference[0:16];
+    reg error=0;
+    integer file_open;
+    initial begin
+
+    $readmemh("reference.dat",reference);
+
+    opcodes[0]=ADD;
+    opcodes[1]=ADDU;
+    opcodes[2]=SUB;
+    opcodes[3]=SUBU;
+    opcodes[4]=AND;
+    opcodes[5]=OR;
+    opcodes[6]=XOR;
+    opcodes[7]=NOR;
+    opcodes[8]=SLT;
+    opcodes[9]=SLTU;
+    opcodes[10]=SLL;
+    opcodes[11]=SRL;
+    opcodes[12]=SRA;
+    opcodes[13]=SLLV;
+    opcodes[14]=SRLV;
+    opcodes[15]=SRAV;
+    opcodes[16]=LUI;
+    a=32'h0000001c;
+    b=32'h00000021;
+    #5;
+
+    cnt = 0;
+
+    
+    for(cnt=0;cnt<17;cnt=cnt+1)
+        begin
+        #5;
+        aluc=opcodes[cnt];
+        #5;
+        $display("Opcode: %h, Result: %h, Reference: %h", aluc, r, reference[cnt]);
+        error=error|(reference[cnt]!=r);
+        if(error) begin
+            $display("Error: Opcode %h, Expected %h, Got %h", aluc, reference[cnt], r);
+        end
+    end
+
+	if(error==0)
+	begin
+		$display("===========Your Design Passed===========");
+        end
+	else
+	begin
+		$display("===========Error===========");
+	end
+    $finish;
+    end
+endmodule
+```
+Note that I've changed the range of the `opcodes` and `reference` arrays to [0:16] to match the number of opcodes being tested. I've also added some debugging statements to display the opcode, result, and reference value for each test case, as well as an error message if the result does not match the reference value.

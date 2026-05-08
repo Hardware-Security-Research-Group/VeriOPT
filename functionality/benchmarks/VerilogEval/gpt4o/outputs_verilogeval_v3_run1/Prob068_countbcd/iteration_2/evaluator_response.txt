@@ -1,0 +1,107 @@
+The errors in the simulation output indicate mismatches between the expected output from the reference module (`RefModule`) and the actual output from the implemented module (`TopModule`). The significant number of mismatches for both `ena` and `q` suggest persistent issues in the BCD counter implementation. Let's evaluate the potential causes and suggest necessary fixes:
+
+### Evaluation of Potential Issues:
+
+1. **Enable Signal Logic (`ena`)**:
+   - The mismatches in the `ena` signal suggest that the enable logic for incrementing the higher-order BCD digits is still not functioning as expected. This might be due to incorrect handling of carry propagation and enable signal reset.
+
+2. **BCD Counter Logic (`q`)**:
+   - The mismatches in the `q` signal indicate that the BCD counter logic may not be correctly incrementing each digit, or the carry is not being propagated properly across the digits.
+
+3. **Reset Logic**:
+   - Although the testbench doesn't explicitly mention reset issues, ensure that the reset logic is correctly synchronizing and initializing all digits to zero. It is crucial to verify that the reset behavior matches the expected synchronous reset behavior.
+
+### Suggested Fixes:
+
+1. **Review and Correct Enable Logic**:
+   - Ensure that each enable bit in `ena` is set only when its corresponding lower-order digit rolls over from 9 to 0.
+   - Reset the enable bits immediately after they have been used to trigger an increment.
+
+2. **Adjust BCD Counting Logic**:
+   - Double-check the logic that handles incrementing each BCD digit. Ensure that it correctly rolls over from 9 to 0 and that carry propagation is properly handled.
+   - Make sure the increment of higher-order digits is correctly conditioned on the enable signals.
+
+3. **Ensure Correct Reset Initialization**:
+   - Verify that the synchronous reset properly initializes all registers to zero and that this is reflected in both `q` and `ena`.
+
+Let's propose changes to the Verilog code based on these suggestions with a focus on correcting the enable signal logic and ensuring proper carry propagation.
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    output reg [2:0] ena,
+    output reg [15:0] q
+);
+
+// Declare registers for each BCD digit
+reg [3:0] digit0, digit1, digit2, digit3;
+
+// Clock and reset handling
+always @(posedge clk) begin
+    if (reset) begin
+        // Initialize all digits to zero upon reset
+        digit0 <= 4'd0;
+        digit1 <= 4'd0;
+        digit2 <= 4'd0;
+        digit3 <= 4'd0;
+        ena <= 3'b000;  // No enable signal active
+    end else begin
+        // Counter logic
+
+        // Digit 0 (Ones Place)
+        if (digit0 == 4'd9) begin
+            digit0 <= 4'd0;
+            ena[0] <= 1'b1; // Enable next digit increment
+        end else begin
+            digit0 <= digit0 + 1;
+            ena[0] <= 1'b0;
+        end
+
+        // Digit 1 (Tens Place)
+        if (ena[0]) begin
+            if (digit1 == 4'd9) begin
+                digit1 <= 4'd0;
+                ena[1] <= 1'b1; // Enable next digit increment
+            end else begin
+                digit1 <= digit1 + 1;
+                ena[1] <= 1'b0;
+            end
+        end
+
+        // Digit 2 (Hundreds Place)
+        if (ena[1]) begin
+            if (digit2 == 4'd9) begin
+                digit2 <= 4'd0;
+                ena[2] <= 1'b1; // Enable next digit increment
+            end else begin
+                digit2 <= digit2 + 1;
+                ena[2] <= 1'b0;
+            end
+        end
+
+        // Digit 3 (Thousands Place)
+        if (ena[2]) begin
+            if (digit3 == 4'd9) begin
+                digit3 <= 4'd0;
+            end else begin
+                digit3 <= digit3 + 1;
+            end
+        end
+    end
+end
+
+// Output assignment
+always @(*) begin
+    q = {digit3, digit2, digit1, digit0}; // Concatenate digits to form output
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Enable Logic Fixes**: Each `ena` bit is reset immediately after it is used, ensuring that it only triggers the increment of the next digit once.
+- **Correct Carry Propagation**: The condition for setting each enable signal is adjusted so it only triggers when the lower digit rolls over.
+- **Reset Handling Fixes**: Synchronous reset initializes all registers correctly.
+
+Make sure to test this updated code with the testbench to verify that the mismatches have been resolved.

@@ -1,0 +1,58 @@
+The errors are indicative of a misunderstanding in how the coefficients are being initialized within the testbench. The testbench is trying to directly access and modify internal module state, which is not the correct approach in Verilog. Let's address these issues:
+
+### Errors and Suggested Fixes
+
+1. **Register `j` Unknown:**
+
+   - **Error Explanation:** The loop variable `j` is scoped locally within the testbench and cannot be used to access elements within the DUT's internal state directly. This results in an "unknown" error.
+
+   - **Fix:** Coefficients should be passed as an input to the `fp_bandpass_fir` module during instantiation, rather than trying to modify them directly in the testbench.
+
+2. **Variable `dut.coeffs[j]` Not Found:**
+
+   - **Error Explanation:** The testbench attempts to access `dut.coeffs[j]`, which is invalid since `coeffs` is not a visible or modifiable array within the DUT from the testbench's perspective.
+
+   - **Fix:** Ensure that `coeffs_mem` is declared as an input in the `fp_bandpass_fir` module and is correctly passed as an input array during instantiation.
+
+### Proposed Changes
+
+- **Testbench Modification:**
+
+  Pass the `coeffs` array directly to the `fp_bandpass_fir` instance during instantiation. This ensures that the coefficients are set up properly at the start:
+
+  ```verilog
+  fp_bandpass_fir #(
+      .TAP_CNT(TAP_CNT)
+  ) dut (
+      .clk       (clk),
+      .rst       (rst),
+      .valid_in  (valid_in),
+      .data_in   (data_in),
+      .valid_out (valid_out),
+      .data_out  (data_out),
+      .coeffs_mem(coeffs) // Pass the coefficients as an input array
+  );
+  ```
+
+- **Module Declaration:**
+
+  Ensure that `coeffs_mem` is correctly declared as an input in the `fp_bandpass_fir` module:
+
+  ```verilog
+  module fp_bandpass_fir #(
+      parameter TAP_CNT = 63,
+      parameter PIPE_DEPTH = 2
+  ) (
+      input clk,
+      input rst,
+      input valid_in,
+      input [31:0] data_in, // IEEE-754 float, hex
+      input [31:0] coeffs_mem [0:TAP_CNT-1], // Preloaded coefficients
+      output reg valid_out,
+      output reg [31:0] data_out // IEEE-754 float, hex
+  );
+  ```
+
+### Summary
+
+The above changes ensure that the coefficients are properly initialized and passed to the `fp_bandpass_fir` module, resolving the errors related to accessing internal module variables directly from the testbench. This approach adheres to proper Verilog design and testbench practices.

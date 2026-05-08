@@ -1,0 +1,54 @@
+The test results indicate that the current implementation of the `binary_encoder_8to3` module does not correctly handle the encoding of one-hot inputs. The primary issue appears to be with the output `out` being driven to `xxx` across all test cases where valid one-hot inputs are provided. This suggests a logic flaw in how the `X` and `Z` propagation is integrated into the design. Let's evaluate the problem and propose necessary fixes:
+
+### Evaluation
+1. **Propagation of `X` and `Z` States**:
+   - The logic to handle `X` and `Z` propagation is currently disconnected from the main encoding logic. This causes the entire output to be `xxx` when any `X` or `Z` is detected.
+   - We need to ensure that the encoding logic is prioritized and the `X`/`Z` propagation only occurs if those states are present in the input.
+
+2. **Valid One-Hot Detection**:
+   - We need a robust mechanism to detect whether the input is a valid one-hot encoded value. If valid, the encoder should produce the corresponding binary index; otherwise, it should default to zero.
+
+### Suggested Fixes
+
+1. Integrate the `X` and `Z` propagation logic in a manner that it only affects the output when present, without overriding valid one-hot input results.
+
+2. Ensure the encoding logic is executed correctly for valid one-hot inputs:
+   - Implement a priority encoder logic structure using conditional operators to evaluate `in` for one-hot conditions within a combinational always block.
+
+3. Ensure that the output defaults to zero in cases where the input does not correspond to a valid one-hot input, including multiple active bits.
+
+### Updated Code
+```verilog
+module binary_encoder_8to3 (
+    input  [7:0] in,
+    output reg [2:0] out
+);
+
+always @(*) begin
+    // Check for X or Z propagation
+    if (|in === 1'bx || |in === 1'bz) begin
+        out = 3'bxxx;
+    end else begin
+        // One-hot encoding logic
+        case (in)
+            8'b00000001: out = 3'b000;
+            8'b00000010: out = 3'b001;
+            8'b00000100: out = 3'b010;
+            8'b00001000: out = 3'b011;
+            8'b00010000: out = 3'b100;
+            8'b00100000: out = 3'b101;
+            8'b01000000: out = 3'b110;
+            8'b10000000: out = 3'b111;
+            default: out = 3'b000; // Default to 0 if not valid one-hot
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+- **Case Statement**: A case statement is used to decode the one-hot input into a binary index. This ensures that the correct binary representation is selected for each possible valid one-hot input.
+- **X/Z Propagation**: The propagation of `X` or `Z` is correctly integrated at the beginning of the logic using a conditional check.
+
+This updated approach should resolve the issues observed in the original test results. The code is designed to correctly handle valid one-hot inputs while propagating `X` and `Z` states appropriately.

@@ -1,0 +1,108 @@
+The test results indicate that there are still significant mismatches between the expected and actual outputs. Let's analyze potential causes of these mismatches and suggest fixes:
+
+### Potential Issues and Fixes:
+
+1. **Cycle Counting and Transition Logic**:
+   - There may be an issue with how the `cycle_count` is incremented and how the state transitions occur. It's critical to ensure that the state transitions and counting logic are precise.
+
+2. **Output Logic (`z`)**:
+   - The output `z` should only be set after evaluating the count of `w = 1` over three cycles. There might be an issue with how and when `z` is set or reset.
+   - **Fix**: Review the conditions under which `z` is set to ensure it matches the expected behavior.
+
+3. **State Transition Handling**:
+   - Ensure that the FSM correctly handles transitions between states and that the conditions for these transitions are accurate.
+
+### Suggested Fixes:
+
+- **Refine State Transition Handling**:
+  - Ensure transitions between states are based on the correct conditions, and states are being entered and exited as expected.
+
+- **Correct Cycle and Count Logic**:
+  - Verify that `cycle_count` and `counter` are managed correctly and ensure they reflect the correct logic for counting cycles and occurrences.
+
+Here is the updated Verilog code with suggested fixes:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input s,
+    input w,
+    output reg z
+);
+
+// State definitions
+parameter A = 2'b00,  // Initial state
+          B = 2'b01,  // Counting preparation state
+          C = 2'b10;  // Counting state for evaluating 'w'
+
+// Registers for state, counting occurrences, and cycle tracking
+reg [1:0] state;         // Register to hold the current state
+reg [1:0] counter;       // Register to count occurrences of w = 1
+reg [1:0] cycle_count;   // Register to count clock cycles (up to 3)
+
+// Synchronous logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset logic: Initialize state and clear counters
+        state <= A;
+        counter <= 2'b00;
+        cycle_count <= 2'b00;
+        z <= 1'b0;
+    end else begin
+        case (state)
+            // State A Logic: Check for s = 1 to transition to state B
+            A: begin
+                if (s == 1) begin
+                    // Transition to state B
+                    state <= B;
+                    counter <= 2'b00;      // Reset counter
+                    cycle_count <= 2'b00;  // Reset cycle_count
+                end
+            end
+            
+            // State B Logic: Prepare for counting 'w' input
+            B: begin
+                // Move to counting state
+                state <= C;
+            end
+
+            // State C Logic: Count w occurrences over 3 cycles
+            C: begin
+                cycle_count <= cycle_count + 1'b1;
+                if (w == 1) begin
+                    // Increment counter if w is 1
+                    counter <= counter + 1'b1;
+                end
+
+                if (cycle_count == 2'b11) begin  // Corrected condition to 2'b11
+                    // Evaluate counter after 3 cycles
+                    if (counter == 2'b10) begin
+                        // Set z to 1 if there are exactly two 1's
+                        z <= 1'b1;
+                    end else begin
+                        // Set z to 0 otherwise
+                        z <= 1'b0;
+                    end
+                    // Reset counter and cycle_count for next evaluation
+                    counter <= 2'b00;
+                    cycle_count <= 2'b00;
+                    // Return to state B for next evaluation
+                    state <= B;
+                end
+            end
+
+            // Default case to handle any unexpected state
+            default: state <= A;
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Key Changes:
+- **Cycle Count**: Ensure the condition for cycle counting is correct and that evaluations occur at the correct time.
+- **State Transitions**: Ensure clear transitions between states based on the correct evaluation of conditions.
+
+These changes aim to address the evaluation and state transition logic to correct the mismatches observed in the testbench results.

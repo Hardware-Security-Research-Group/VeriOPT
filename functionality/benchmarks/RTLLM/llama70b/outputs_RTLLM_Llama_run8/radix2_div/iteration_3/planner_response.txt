@@ -1,0 +1,113 @@
+To solve this problem, I'll outline the implementation steps as a planner. Here are the steps to implement the radix-2 divider:
+
+**Parameters and Registers**
+
+* Define parameters for the module, such as the width of the operands (8 bits) and the width of the result (16 bits).
+* Define registers to store the dividend, divisor, remainder, quotient, and other temporary values.
+* Define a counter (cnt) to keep track of the division process and a flag (start_cnt) to indicate when the division process should start.
+
+**Implementation Steps**
+
+1. **Operation Start**: When opn_valid is high and res_valid is low, the module should:
+	* Save the inputs dividend and divisor.
+	* Initialize the shift register SR with the absolute value of the dividend shifted left by one bit.
+	* Set NEG_DIVISOR to the negated absolute value of the divisor.
+	* Set the counter cnt to 1 and start_cnt to 1 to begin the division process.
+2. **Division Process**: If start_cnt is high, the module should:
+	* Check if the counter cnt has reached 8 (most significant bit of cnt is set). If so:
+		+ Clear cnt and start_cnt.
+		+ Update the shift register SR with the final remainder and quotient.
+	* Otherwise:
+		+ Increment the counter cnt.
+		+ Compute the subtraction of NEG_DIVISOR from the current value of SR.
+		+ Use a multiplexer to select the appropriate result based on the carry-out.
+		+ Update SR by shifting left and inserting the carry-out.
+3. **Result Validity**: Manage res_valid based on the reset signal, the counter, and whether the result has been consumed.
+4. **Reset and Initialization**: Reset the module when the reset signal is high, and initialize the registers and counters to their default values.
+5. **Multiplexer and Shifter**: Implement the multiplexer and shifter to update the shift register SR based on the subtraction result and carry-out.
+6. **Final Result**: Update the result register with the final remainder and quotient when the division process is complete.
+
+**Registers and Wires**
+
+* Define registers for the dividend, divisor, remainder, quotient, and other temporary values.
+* Define wires for the inputs, outputs, and temporary values.
+
+**Always Blocks**
+
+* Define always blocks to implement the operation start, division process, and result validity logic.
+* Use posedge clk and negedge rst to trigger the always blocks.
+
+**Assign Statements**
+
+* Use assign statements to connect the inputs and outputs to the internal registers and wires.
+
+Now, as a programmer, I will implement these steps in Verilog code. Here is the code:
+```verilog
+module radix2_div(
+    input clk,
+    input rst,
+    input [7:0] dividend,
+    input [7:0] divisor,
+    input sign,
+    input opn_valid,
+    output res_valid,
+    output [15:0] result
+);
+
+parameter WIDTH = 8;
+parameter RESULT_WIDTH = 16;
+
+reg [WIDTH-1:0] dividend_reg;
+reg [WIDTH-1:0] divisor_reg;
+reg [RESULT_WIDTH-1:0] result_reg;
+reg [WIDTH-1:0] remainder_reg;
+reg [WIDTH-1:0] quotient_reg;
+reg [WIDTH:0] shift_reg;
+reg [WIDTH:0] neg_divisor;
+reg cnt;
+reg start_cnt;
+reg res_valid_reg;
+
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Reset and initialization
+        dividend_reg <= 0;
+        divisor_reg <= 0;
+        result_reg <= 0;
+        remainder_reg <= 0;
+        quotient_reg <= 0;
+        shift_reg <= 0;
+        neg_divisor <= 0;
+        cnt <= 0;
+        start_cnt <= 0;
+        res_valid_reg <= 0;
+    end else if (opn_valid && !res_valid_reg) begin
+        // Operation start
+        dividend_reg <= dividend;
+        divisor_reg <= divisor;
+        shift_reg <= {1'b0, dividend_reg};
+        neg_divisor <= ~divisor_reg;
+        cnt <= 1;
+        start_cnt <= 1;
+    end else if (start_cnt) begin
+        // Division process
+        if (cnt == 8) begin
+            // Division complete
+            cnt <= 0;
+            start_cnt <= 0;
+            result_reg <= {remainder_reg, quotient_reg};
+            res_valid_reg <= 1;
+        end else begin
+            // Update shift register and counter
+            shift_reg <= {shift_reg[WIDTH-1], shift_reg[WIDTH-1:1]} + (neg_divisor[WIDTH-1] ? 1'b1 : 1'b0);
+            cnt <= cnt + 1;
+        end
+    end
+end
+
+assign res_valid = res_valid_reg;
+assign result = result_reg;
+
+endmodule
+```
+Note that this is just one possible implementation of the radix-2 divider, and there may be other ways to implement it. As a reviewer, I will review the code to ensure that it meets the requirements and is free of errors. As an evaluator, I will test the code using a testbench to verify its correctness.

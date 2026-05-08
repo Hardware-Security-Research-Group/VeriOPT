@@ -1,0 +1,58 @@
+The persistent mismatches indicate that the current implementation is still not meeting the expected behavior of a dual-edge triggered flip-flop as defined in the reference module. Let's evaluate potential issues and propose a more effective solution.
+
+### Evaluation of Issues
+
+1. **Simultaneous Update Logic**:
+   - The current method of updating `q` using both `q_pos` and `q_neg` based on the clock level might not accurately emulate a dual-edge triggered flip-flop. It might be causing incorrect timing due to how the clock signal is directly used for conditional assignment.
+
+2. **Race Conditions**:
+   - The logic for determining which value to use for `q` might be introducing race conditions or timing issues, which leads to mismatches.
+
+### Suggested Fixes
+
+To address these issues, a possible approach is to use a more methodical, balanced update strategy that fully leverages the dual-edge nature of the design:
+
+1. **Use Intermediate Registers**: Ensure that updates to `q` are based on stable, deterministic logic rather than direct clock-based conditions.
+
+2. **Stable Update Logic**: Implement a mechanism that ensures `q` is updated in a controlled manner, potentially using both captured values in a more reliable sequence.
+
+Here’s a revised approach:
+
+```verilog
+module TopModule (
+    input clk,   // Clock input
+    input d,     // Data input
+    output reg q // Output
+);
+
+// Temporary registers to store values on positive and negative clock edges
+reg q_pos; // Stores the value of d on the positive edge of the clock
+reg q_neg; // Stores the value of d on the negative edge of the clock
+
+// Positive Edge Capture
+// Capture the input 'd' into 'q_pos' on the positive edge of the clock
+always @(posedge clk) begin
+    q_pos <= d;
+end
+
+// Negative Edge Capture
+// Capture the input 'd' into 'q_neg' on the negative edge of the clock
+always @(negedge clk) begin
+    q_neg <= d;
+end
+
+// Combine results from both edges
+// Update 'q' to reflect dual-edge behavior by using a stable update mechanism
+always @(posedge clk or negedge clk) begin
+    q <= clk ? q_neg : q_pos; // Use q_neg on posedge, q_pos on negedge
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Intermediate Registers**: The use of `q_pos` and `q_neg` ensures that each edge of the clock captures the input independently.
+- **Stable Logic**: The `always` block ensures `q` is updated consistently based on the captured values, helping to avoid race conditions and reflect dual-edge behavior more accurately.
+
+Please re-run the simulation with this updated code to verify correctness. The goal is to provide a more stable dual-edge triggered flip-flop implementation.

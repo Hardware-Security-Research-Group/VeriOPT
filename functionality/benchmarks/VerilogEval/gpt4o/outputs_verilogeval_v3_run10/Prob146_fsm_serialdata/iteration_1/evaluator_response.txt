@@ -1,0 +1,111 @@
+The simulation output indicates that there are mismatches in both the `out_byte` and `done` signals, with mismatches starting at the same time (110 ps). This suggests that the FSM may not be correctly handling the state transitions or output logic. Here are a few possible issues and suggested fixes:
+
+1. **State Transition Timing:**
+   - The FSM may not be transitioning between states correctly due to incorrect timing or conditions. Ensure that the state transitions occur exactly at the right time, especially when moving from `DATA` to `STOP` and `STOP` to `DONE`.
+
+2. **Output Logic:**
+   - The `done` signal and `out_byte` may not be set correctly in the `DONE` state. Ensure that `done` is only asserted when a valid byte is received and that `out_byte` is correctly loaded with the data from the shift register.
+
+3. **Stop Bit Handling:**
+   - The FSM should wait for a stop bit (`1`) before transitioning from `DATA` to `STOP`. If the stop bit is not `1`, the FSM should reset back to `IDLE` without asserting `done`.
+
+4. **Bit Shifting Logic:**
+   - Ensure that the bits are being shifted correctly into the `shift_reg`. The least significant bit should be shifted in first (LSB-first order).
+
+5. **Reset Logic:**
+   - Double-check the reset logic to ensure that all registers, including `bit_count`, `shift_reg`, and `done`, are correctly reset to their initial values.
+
+### Suggested Code Fixes:
+
+Let's modify the code to address these issues:
+
+```verilog
+module TopModule (
+    input wire clk,
+    input wire in,
+    input wire reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+// Parameters for state encoding
+parameter IDLE  = 3'b000;
+parameter START = 3'b001;
+parameter DATA  = 3'b010;
+parameter STOP  = 3'b011;
+parameter DONE  = 3'b100;
+
+// Registers to hold the current state and data
+reg [2:0] state;
+reg [2:0] bit_count;
+reg [7:0] shift_reg;
+
+// State Machine Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset Logic
+        state <= IDLE;
+        bit_count <= 3'b000;
+        shift_reg <= 8'b00000000;
+        done <= 1'b0;
+        out_byte <= 8'b00000000;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (in == 1'b0) begin
+                    // Detect start bit
+                    state <= START;
+                end
+                done <= 1'b0; // Ensure done is de-asserted
+            end
+
+            START: begin
+                if (in == 1'b0) begin
+                    // Confirm start bit, move to DATA state
+                    state <= DATA;
+                    bit_count <= 3'b000;
+                end else begin
+                    // If not start bit, return to IDLE
+                    state <= IDLE;
+                end
+            end
+
+            DATA: begin
+                // Shift in the data bits
+                shift_reg <= {in, shift_reg[7:1]};
+                bit_count <= bit_count + 1;
+                if (bit_count == 3'b111) begin
+                    // After 8 bits, move to STOP state
+                    state <= STOP;
+                end
+            end
+
+            STOP: begin
+                if (in == 1'b1) begin
+                    // Correct stop bit, move to DONE state
+                    state <= DONE;
+                end else begin
+                    // Incorrect stop bit, return to IDLE
+                    state <= IDLE;
+                end
+            end
+
+            DONE: begin
+                // Assert done and output the received byte
+                done <= 1'b1;
+                out_byte <= shift_reg;
+                // Return to IDLE to process the next byte
+                state <= IDLE;
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Summary of Changes:
+- Ensured `done` is de-asserted in the `IDLE` state.
+- Corrected the handling of the stop bit in the `STOP` state.
+- Ensured the `out_byte` is only updated in the `DONE` state.
+- Verified that the reset logic properly initializes all necessary registers.

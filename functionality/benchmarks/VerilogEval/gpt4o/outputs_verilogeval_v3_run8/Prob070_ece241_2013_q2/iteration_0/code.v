@@ -1,0 +1,25 @@
+module TopModule(
+    input a,
+    input b,
+    input c,
+    input d,
+    output out_sop,
+    output out_pos
+);
+
+    // Step 2: Derive the Logical Expressions
+
+    // Implementing SOP (Sum-of-Products) logic
+    // SOP: out_sop = (a'b'cd') + (a'bcd) + (abcd)
+    assign out_sop = (~a & ~b & c & ~d) |  // Minterm for 2 (0010)
+                     (~a & b & c & d) |   // Minterm for 7 (0111)
+                     (a & b & c & d);     // Minterm for 15 (1111)
+
+    // Implementing POS (Product-of-Sums) logic
+    // POS: out_pos = (a+b+c+d)(a+b+c'+d)(a'+b+c'+d')(a'+b'+c+d')
+    assign out_pos = (a | b | c | d) &     // Maxterm for 0 (0000)
+                     (a | b | ~c | d) &    // Maxterm for 1 (0001)
+                     (~a | ~b | c | ~d) &  // Maxterm for 4 (0100)
+                     (~a | ~b | ~c | ~d);  // Maxterm for 13 (1101)
+
+endmodule

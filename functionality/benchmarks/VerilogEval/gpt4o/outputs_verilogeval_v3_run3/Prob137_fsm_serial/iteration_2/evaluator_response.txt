@@ -1,0 +1,129 @@
+Based on the error messages and simulation output, it seems that there are still mismatches occurring in the `done` signal. Here are some potential issues and suggested fixes:
+
+### Potential Issues and Suggested Fixes
+
+1. **FSM State Transition Errors:**
+   - Ensure that the FSM transitions correctly between states, especially from `DATA` to `STOP` and then back to `IDLE` after verifying the stop bit.
+
+2. **Handling of Reset Conditions:**
+   - Make sure that all registers and internal states are correctly reset when the `reset` signal is active. Verify that the `reset` signal handling is consistent throughout the FSM.
+
+3. **Incorrect State Assignments:**
+   - Double-check state assignments in the `ERROR` state. It should correctly handle transitions back to `IDLE` when the line is idle.
+
+4. **Timing and Synchronization Issues:**
+   - Ensure that your input synchronization logic does not introduce timing issues. The `done` signal should only be set once the stop bit is correctly verified.
+
+5. **Error State Logic:**
+   - The `ERROR` state should ensure the FSM waits for an idle line before transitioning back to `IDLE`. Ensure that the transition conditions are correctly specified.
+
+### Revised State Transition Logic
+
+- Ensure that the `ERROR` state immediately checks for the line to be idle (`in_sync == 1`) and then transitions to `IDLE`.
+
+- Verify that the `done` signal is set for exactly one clock cycle and only when the entire sequence (start bit, 8 data bits, stop bit) is correctly received.
+
+### Code Modifications
+
+Here is the suggested revised code to address these issues:
+
+```verilog
+module TopModule (
+    input wire clk,
+    input wire reset,
+    input wire in,
+    output reg done
+);
+
+// State Definitions
+localparam IDLE  = 2'b00,
+           START = 2'b01,
+           DATA  = 2'b10,
+           STOP  = 2'b11,
+           ERROR = 2'b10;  // New state for handling errors
+
+// Registers for FSM, counter, and data storage
+reg [1:0] state, next_state;
+reg [3:0] bit_count; // To count data bits (0 to 8)
+reg [7:0] data_shift_reg; // To store the received data bits
+reg in_sync; // Synchronized input
+
+// Input Synchronization
+always @(posedge clk or posedge reset) begin
+    if (reset)
+        in_sync <= 1'b1; // Assume line is idle when reset
+    else
+        in_sync <= in;
+end
+
+// State Transition and Output Logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= IDLE;
+        bit_count <= 4'd0;
+        data_shift_reg <= 8'd0;
+        done <= 1'b0;
+    end else begin
+        state <= next_state;
+        
+        // Data reception and bit counting
+        if (state == DATA) begin
+            data_shift_reg <= {in_sync, data_shift_reg[7:1]};
+            bit_count <= bit_count + 1'b1;
+        end else if (state != DATA) begin
+            bit_count <= 4'd0;
+        end
+
+        // Output Logic
+        done <= 1'b0;
+        if (state == STOP && in_sync == 1'b1)
+            done <= 1'b1;
+    end
+end
+
+// Next State Logic
+always @(*) begin
+    next_state = state; // Default to hold state
+    case (state)
+        IDLE: begin
+            // Wait for start bit (0)
+            if (!in_sync)
+                next_state = START;
+        end
+        
+        START: begin
+            // Transition to DATA state
+            next_state = DATA;
+        end
+        
+        DATA: begin
+            // Wait for 8 data bits
+            if (bit_count == 4'd8)
+                next_state = STOP;
+        end
+        
+        STOP: begin
+            // Verify stop bit (1)
+            if (in_sync)
+                next_state = IDLE; // Byte received correctly, go idle
+            else
+                next_state = ERROR; // Incorrect stop bit, handle error
+        end
+
+        ERROR: begin
+            // Wait for line to go idle before attempting to receive again
+            if (in_sync)
+                next_state = IDLE;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Key Adjustments:
+- Ensure `done` is set only when a correct sequence is detected.
+- Adjust `ERROR` state logic to transition back to `IDLE` when the line is idle.
+- Reset `done` at every clock cycle unless a valid sequence is detected. 
+
+These modifications should help address timing and logic issues, resulting in fewer mismatches during testing.

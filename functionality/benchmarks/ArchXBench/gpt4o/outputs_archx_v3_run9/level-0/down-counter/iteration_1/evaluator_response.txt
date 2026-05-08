@@ -1,0 +1,93 @@
+Based on the error messages, the issues in the code seem to relate to the handling of the terminal count (`tc`) output. Let's analyze the errors:
+
+1. **Error 1: Reset Test**
+   - Expected: `count = 00000000`, `tc = 1`
+   - Got: `count = 00000000`, `tc = 0`
+   
+   **Analysis:** 
+   - The terminal count (`tc`) should be set to 1 when the counter is reset to zero.
+
+2. **Error 2: Load Test**
+   - Expected: `count = 00000101`, `tc = 0`
+   - Got: `count = 00000101`, `tc = 1`
+   
+   **Analysis:**
+   - When a value is loaded, the terminal count (`tc`) should be 0, as the counter has not reached zero.
+
+3. **Error 3: Terminal Count Test**
+   - Expected: `count = 00000000`, `tc = 1`
+   - Got: `count = 00000000`, `tc = 0`
+   
+   **Analysis:**
+   - The terminal count (`tc`) should be set to 1 when the counter reaches zero after counting down.
+
+### Suggested Fixes:
+
+1. **Reset Logic:**
+   - Set `tc_reg` to 1 when resetting `count_reg` to zero.
+
+2. **Load Logic:**
+   - Ensure `tc_reg` is set to 0 when loading a new value into `count_reg`.
+
+3. **Terminal Count Update:**
+   - Move the terminal count update logic to account for both load operations and counter decrements correctly.
+
+Here is the modified Verilog code with the suggested fixes:
+
+```verilog
+module down_counter8(
+    input clk,          // Clock signal
+    input rst,          // Synchronous active-high reset
+    input load,         // Load enable (active high)
+    input enable,       // Counter enable (active high)
+    input [7:0] data_in,// 8-bit input to load initial count
+    output reg [7:0] count, // Output: decremented value every clock cycle
+    output reg tc       // Terminal count flag (high when count is zero)
+);
+
+    // Internal register to hold the current count value
+    reg [7:0] count_reg;
+    // Internal register to hold the terminal count status
+    reg tc_reg;
+
+    // Always block to implement synchronous logic
+    always @(posedge clk) begin
+        // Step 3: Synchronous Reset Logic
+        if (rst) begin
+            // Reset count and terminal count
+            count_reg <= 8'd0;
+            tc_reg <= 1'b1;  // Set terminal count high on reset to match testbench expectation
+        end else begin
+            // Step 4: Load Logic
+            if (load) begin
+                // Load the data_in value into the counter
+                count_reg <= data_in;
+                tc_reg <= 1'b0;  // Set terminal count low on load
+            end
+            // Step 5: Counting Logic
+            else if (enable) begin
+                // Decrement the count if not already zero
+                if (count_reg != 8'd0) begin
+                    count_reg <= count_reg - 1;
+                end
+            end
+            
+            // Step 6: Terminal Count Logic
+            // Update terminal count based on current count value
+            if (count_reg == 8'd1 && enable && !load) begin
+                tc_reg <= 1'b1;  // Set terminal count high when reaching zero
+            end else begin
+                tc_reg <= 1'b0;  // Otherwise, terminal count is low
+            end
+        end
+    end
+
+    // Step 7: Output Assignments
+    // Assign the internal register values to the module outputs
+    assign count = count_reg;
+    assign tc = tc_reg;
+
+endmodule
+```
+
+These changes should address the testbench failures by ensuring the `tc` signal is set correctly based on the counter's state and operations.

@@ -1,0 +1,45 @@
+The error message indicates a syntax error at line 110 of the code. The error message "Malformed statement" suggests that there is an issue with the syntax of the statement at that line.
+
+Upon reviewing the code, I notice that the line 110 is inside the `always @(posedge clk or negedge areset)` block, and it seems that the statement `predict_taken <= pht[index] >= 2'd2;` is causing the error.
+
+The issue is that the comparison operator `>=` is not allowed in an assignment statement in Verilog. Instead, you should use a conditional statement to assign the value of `predict_taken` based on the comparison result.
+
+Here is the corrected code:
+
+```verilog
+// Handle concurrent training and prediction (Step 6)
+always @(posedge clk or negedge areset) begin
+    if (train_valid && predict_valid) begin
+        if (train_mispredicted) begin
+            global_history <= train_history;
+        end
+        // Prediction should see the PHT state before training
+        reg [6:0] index;
+        index = {predict_pc[6:1], predict_pc[0]} ^ global_history;
+        if (pht[index] >= 2'd2) begin
+            predict_taken <= 1'd1;
+        end else begin
+            predict_taken <= 1'd0;
+        end
+    end
+end
+```
+
+Additionally, I would suggest adding a default value to the `predict_taken` signal to avoid any potential issues with uninitialized values.
+
+```verilog
+// Implement the prediction logic (Step 4)
+always @(predict_valid, predict_pc, global_history) begin
+    // Step 4: Use the PHT entry to predict the branch direction
+    reg [6:0] index;
+    index = {predict_pc[6:1], predict_pc[0]} ^ global_history;
+    if (pht[index] >= 2'd2) begin
+        predict_taken <= 1'd1;
+    end else begin
+        predict_taken <= 1'd0;
+    end
+    predict_history <= global_history;
+end
+```
+
+With these modifications, the code should compile without any syntax errors.

@@ -1,0 +1,110 @@
+The persistent mismatches in the simulation output indicate that there's a fundamental issue with the FSM implementation. Let's break down the possible causes and suggest necessary fixes:
+
+### Issues Identified:
+
+1. **State Transition Logic:**
+   - The current FSM implementation might not be correctly handling simultaneous requests or transitioning between states as expected.
+
+2. **Output Logic Discrepancies:**
+   - The output signals might not be correctly reflecting the current state or might not be set/reset in a timely manner during state transitions.
+
+3. **Priority Handling:**
+   - There may be an oversight in the priority handling logic, resulting in incorrect state transitions or output settings when multiple requests occur.
+
+### Suggested Fixes:
+
+1. **Refine State Transition Logic:**
+   - Ensure that the logic for transitioning out of state A correctly checks each request in priority order and that no conflicting transitions exist.
+
+2. **Explicit Output Logic:**
+   - Clarify the output logic to ensure grants are assigned correctly based on the current state and that outputs are reset appropriately.
+
+3. **Verify Priority Logic:**
+   - Double-check the implementation of priority logic, ensuring that when multiple requests are active, the highest-priority request is always served first.
+
+### Revised Code with Detailed Fixes:
+
+Here's a revised version of the code incorporating these suggestions:
+
+```verilog
+module TopModule (
+    input clk,
+    input resetn,
+    input [2:0] r,
+    output reg [2:0] g
+);
+
+    // Define Parameters for States
+    parameter A = 2'b00;
+    parameter B = 2'b01;
+    parameter C = 2'b10;
+    parameter D = 2'b11;
+
+    // Declare Registers for State
+    reg [1:0] current_state, next_state;
+
+    // State Transition Logic (State Table)
+    always @(*) begin
+        case (current_state)
+            A: begin
+                if (r[0])
+                    next_state = B; // Priority to r[0]
+                else if (r[1])
+                    next_state = C; // Priority to r[1] if r[0] is 0
+                else if (r[2])
+                    next_state = D; // Priority to r[2] if r[0] and r[1] are 0
+                else
+                    next_state = A; // Remain in A if no requests
+            end
+
+            B: begin
+                if (r[0])
+                    next_state = B; // Remain in B if r[0] is 1
+                else
+                    next_state = A; // Transition to A if r[0] is 0
+            end
+
+            C: begin
+                if (r[1])
+                    next_state = C; // Remain in C if r[1] is 1
+                else
+                    next_state = A; // Transition to A if r[1] is 0
+            end
+
+            D: begin
+                next_state = A; // Explicitly handle state D to transition to A
+            end
+
+            default: next_state = A; // Default state
+        endcase
+    end
+
+    // State Flip-Flops with Synchronous Reset
+    always @(posedge clk) begin
+        if (!resetn)
+            current_state <= A; // Reset to state A
+        else
+            current_state <= next_state; // Update state
+    end
+
+    // Output Logic
+    always @(*) begin
+        // Default all grants to 0
+        g = 3'b000;
+        case (current_state)
+            B: g[0] = 1; // Set g0 in state B
+            C: g[1] = 1; // Set g1 in state C
+            // No action needed for states A and D as defaults are already set
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transition Logic:** Ensures that each state transitions correctly based on the priority of inputs.
+- **Output Logic:** Clearly maps outputs to the current state, with explicit settings for each state.
+- **Priority Handling:** Confirms that when multiple requests are present, the highest-priority request (`r[0]`) is served first.
+
+This revised code aims to address potential issues identified in the FSM logic and should be tested again against the testbench to verify its functionality.

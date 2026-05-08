@@ -1,0 +1,96 @@
+The error message indicates that the FSM design did not pass the testbench because the `MATCH` output is not correctly asserted at the expected times. Let's evaluate the potential issues and suggest necessary fixes:
+
+### Potential Issues:
+
+1. **State Transition Errors**: The FSM might not be transitioning correctly between states based on the input sequence.
+2. **Output Assertion Timing**: The `MATCH` output may not be asserted correctly at the end of the sequence detection, particularly when handling continuous or overlapping sequences.
+
+### Suggested Fixes:
+
+1. **Review State Transitions**:
+   - Ensure that each state correctly transitions to the next state based on the input `IN`. Specifically, check transitions from states `S4` to `S5` and ensure the FSM resets appropriately after detecting a match.
+
+2. **Correct Output Logic**:
+   - Ensure that `MATCH` is asserted only at the correct time, specifically when the entire sequence "10011" is detected.
+   - Verify that the state logic allows for proper reset of the `MATCH` output after the detection to handle continuous sequences.
+
+### Code Fixes:
+
+```verilog
+module fsm(
+    input CLK,       // Clock signal
+    input RST,       // Reset signal
+    input IN,        // Input signal
+    output reg MATCH // Output signal indicating the match condition
+);
+
+    // Define States
+    typedef enum reg [2:0] {
+        S0 = 3'b000, // Initial state, waiting for '1'
+        S1 = 3'b001, // Detected '1', waiting for '0'
+        S2 = 3'b010, // Detected '10', waiting for another '0'
+        S3 = 3'b011, // Detected '100', waiting for '1'
+        S4 = 3'b100, // Detected '1001', waiting for '1'
+        S5 = 3'b101  // Detected '10011', MATCH condition
+    } state_t;
+
+    // Declare Registers
+    reg [2:0] current_state, next_state;
+
+    // State Transition Logic
+    always @(posedge CLK or negedge RST) begin
+        if (!RST) begin
+            current_state <= S0; // Reset Logic
+            MATCH <= 1'b0;       // Reset MATCH to 0
+        end else begin
+            current_state <= next_state; // Update current state
+        end
+    end
+
+    // Next State and Output Logic
+    always @(*) begin
+        // Default values
+        next_state = current_state;
+        MATCH = 1'b0; // Default MATCH output
+
+        case (current_state)
+            S0: begin
+                if (IN) next_state = S1; // Transition from S0 to S1 on '1'
+                else next_state = S0;    // Stay in S0 if '0'
+            end
+            S1: begin
+                if (!IN) next_state = S2; // Transition from S1 to S2 on '0'
+                else next_state = S1;     // Stay in S1 if '1'
+            end
+            S2: begin
+                if (!IN) next_state = S3; // Transition from S2 to S3 on '0'
+                else next_state = S1;     // Reset to S1 if '1'
+            end
+            S3: begin
+                if (IN) next_state = S4; // Transition from S3 to S4 on '1'
+                else next_state = S0;    // Reset to S0 if '0'
+            end
+            S4: begin
+                if (IN) begin
+                    next_state = S5; // Transition from S4 to S5 on '1'
+                    MATCH = 1'b1;    // Output MATCH on detecting the sequence
+                end else next_state = S2; // Return to S2 for overlapping detection
+            end
+            S5: begin
+                if (!IN) next_state = S2; // Move to S2 for continuous sequence detection
+                else next_state = S1;     // Transition to S1 if '1'
+                MATCH = 1'b0;             // Reset MATCH after detection
+            end
+            default: next_state = S0; // Default case to reset to initial state
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transitions**: Reviewed and adjusted transitions between states to ensure correct sequence detection. Specifically, ensured that the FSM resets correctly after detecting the sequence.
+- **Output Logic**: Ensured that `MATCH` is asserted only in state `S5` and reset immediately afterward to handle continuous sequence detection.
+
+These changes should address the issues observed in the testbench results. Please test the revised FSM to confirm functionality.

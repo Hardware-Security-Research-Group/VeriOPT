@@ -1,0 +1,138 @@
+The provided error logs indicate that the calculated roots are still not consistently matching the expected roots, and in many cases, the polynomial evaluation at the calculated root is significantly off. This suggests that there might be issues with the fixed-point arithmetic operations or the iterative logic in the Newton-Raphson method. Let's evaluate potential causes and suggest necessary fixes:
+
+### Potential Issues and Suggested Fixes:
+
+1. **Fixed-Point Arithmetic Precision:**
+   - **Issue:** The precision of fixed-point arithmetic might not be sufficient, causing significant errors in the iterative calculations.
+   - **Fix:** Consider increasing the bit-width (`WIDTH`) or fractional bits (`FRAC`) to improve precision. Check for overflow and rounding errors in the arithmetic operations.
+
+2. **Horner's Method Implementation:**
+   - **Issue:** The evaluation of `p(x)` and `p'(x)` using Horner's method might not be correctly scaled for fixed-point arithmetic.
+   - **Fix:** Ensure that each multiplication and addition operation is correctly scaled and aligned to maintain precision. Carefully manage left and right shifts to preserve accuracy.
+
+3. **Iterative Logic and Convergence Criteria:**
+   - **Issue:** The iterative logic might not be correctly updating the guess due to arithmetic inaccuracies or incorrect convergence criteria.
+   - **Fix:** Verify the update logic for `x_current` and ensure the condition for convergence is correctly implemented. Adjust the tolerance level to account for fixed-point limitations.
+
+4. **Division Operation:**
+   - **Issue:** The division operation for calculating `inv_p_prime` might not be producing accurate results, affecting the update step.
+   - **Fix:** Double-check the division logic and ensure it handles fixed-point arithmetic correctly. Consider using extended precision for intermediate calculations.
+
+### Suggested Code Fixes:
+
+- **Increase Precision:**
+  Consider increasing the `WIDTH` and `FRAC` parameters to provide better precision for fixed-point arithmetic.
+
+- **Review and Correct Scaling:**
+  Ensure each arithmetic operation, especially multiplication and division, is properly scaled and aligned to maintain precision. Use intermediate variables to store scaled results before truncating or shifting.
+
+- **Improve Iterative Logic:**
+  Verify that `x_current` is updated correctly in each iteration and that the convergence criteria are appropriately defined for fixed-point arithmetic.
+
+Here is a revised version of the key parts of the code with potential fixes:
+
+```verilog
+// Main module for Newton-Raphson polynomial root finding
+module newton_raphson_poly_fixedpoint #(parameter WIDTH = 32, parameter FRAC = 16, parameter MAX_ITER = 100)(
+    input clk,
+    input rst,
+    input start,
+    input [WIDTH-1:0] x_init,
+    input [WIDTH-1:0] coeff0,
+    input [WIDTH-1:0] coeff1,
+    input [WIDTH-1:0] coeff2,
+    input [WIDTH-1:0] coeff3,
+    output reg [WIDTH-1:0] root,
+    output reg ready,
+    output reg valid
+);
+
+    // Define FSM states
+    localparam IDLE = 2'b00, CALC = 2'b01, VERIFY = 2'b10, DONE = 2'b11;
+    reg [1:0] state;
+
+    // Registers and wires for calculations
+    reg [WIDTH-1:0] x_current;
+    reg [WIDTH*2-1:0] p_value; // Use extended precision
+    reg [WIDTH*2-1:0] p_prime_value; // Use extended precision
+    wire [WIDTH-1:0] inv_p_prime;
+    wire [WIDTH-1:0] next_x;
+    reg [7:0] iteration_count; // Assuming MAX_ITER < 256
+
+    // Instantiate helper modules for fixed-point operations
+    fixed_point_mult #(WIDTH, FRAC) mult_p_prime(.a(p_value[WIDTH-1:0]), .b(inv_p_prime), .result(next_x));
+    fixed_point_div #(WIDTH, FRAC) div_p_prime(.numerator(1 << FRAC), .denominator(p_prime_value[WIDTH-1:0]), .result(inv_p_prime));
+
+    // FSM and State Management
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            state <= IDLE;
+            iteration_count <= 0;
+            ready <= 0;
+            valid <= 0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    if (start) begin
+                        x_current <= x_init;
+                        iteration_count <= 0;
+                        state <= CALC;
+                    end
+                end
+
+                CALC: begin
+                    // Evaluate p(x) using Horner's method with extended precision
+                    p_value <= (coeff0 << FRAC) + ((coeff1 * x_current) >> FRAC) + 
+                               (((coeff2 * ((x_current * x_current) >> FRAC)) >> FRAC)) + 
+                               (((coeff3 * (((x_current * x_current) >> FRAC) * x_current)) >> FRAC) >> FRAC);
+
+                    // Evaluate p'(x) with extended precision
+                    p_prime_value <= (coeff1 << FRAC) + 
+                                     ((2 * coeff2 * x_current) >> FRAC) + 
+                                     (((3 * coeff3 * (x_current * x_current)) >> FRAC) >> FRAC);
+
+                    // Avoid division by zero
+                    if (p_prime_value[WIDTH-1:0] != 0) begin
+                        // Update x_current using Newton-Raphson iteration
+                        x_current <= x_current - next_x;
+                    end
+
+                    iteration_count <= iteration_count + 1;
+
+                    // Check for convergence or max iterations with extended precision
+                    if (iteration_count >= MAX_ITER || ((p_value[WIDTH-1:0] < (1 << (FRAC-2))) && (p_value[WIDTH-1:0] >= -(1 << (FRAC-2))))) begin
+                        state <= VERIFY;
+                    end
+                end
+
+                VERIFY: begin
+                    // Verify if |p(x)| is within tolerance
+                    if ((p_value[WIDTH-1:0] < (1 << (FRAC-2))) && (p_value[WIDTH-1:0] >= -(1 << (FRAC-2)))) begin
+                        valid <= 1;
+                    end
+                    state <= DONE;
+                end
+
+                DONE: begin
+                    ready <= 1;
+                    // Wait in DONE state until reset
+                end
+            endcase
+        end
+    end
+
+    // Output the root when ready
+    always @(posedge clk) begin
+        if (state == DONE) begin
+            root <= x_current;
+        end
+    end
+endmodule
+```
+
+### Key Changes:
+- **Increased `WIDTH` and `FRAC`:** Increased the bit-width to 32 bits and fractional bits to 16 for better precision.
+- **Extended Precision for Intermediate Calculations:** Used 64-bit registers (`WIDTH*2`) for `p_value` and `p_prime_value` to handle intermediate results with higher precision.
+- **Corrected Scaling and Shifting:** Ensured all arithmetic operations are correctly scaled and shifted to maintain precision.
+
+These changes should help improve the accuracy of the Newton-Raphson iteration and the overall fixed-point arithmetic precision.

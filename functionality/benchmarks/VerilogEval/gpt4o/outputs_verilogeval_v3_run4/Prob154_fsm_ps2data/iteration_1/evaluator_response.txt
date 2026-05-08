@@ -1,0 +1,110 @@
+The testbench indicates that there are mismatches in the `out_bytes` and `done` outputs compared to the reference module. The first mismatches occur at time 210 ps, which suggests an issue with the state transitions or output logic of the FSM. Let's evaluate the possible causes and suggest necessary fixes.
+
+### Possible Issues and Fixes
+
+1. **Reset Condition**:
+   - The reset condition in the code is synchronous, but the testbench uses a synchronous active-high reset (`reset <= !($random & 31);`). Ensure that the reset logic in the FSM is correctly handled in the synchronous block.
+
+2. **State Transitions**:
+   - Verify that the state transitions occur correctly based on the input conditions. Specifically, ensure that the transition from `WAIT_FOR_START` to `BYTE_1` only happens when `in[3]` is set and that subsequent state transitions handle all possible input conditions correctly.
+
+3. **Output Logic**:
+   - Ensure that `out_bytes` is assigned correctly only when `done` is set. It should hold the previous value until a new valid message is received and `done` is asserted.
+
+4. **FSM Logic**:
+   - Double-check the FSM logic to ensure that it correctly handles the sequence of bytes and transitions back to `WAIT_FOR_START` after signaling `done`.
+
+5. **Glitch Handling**:
+   - Ensure that `done` is only asserted for one clock cycle immediately after the third byte is successfully received.
+
+### Suggested Fixes in the Code
+
+Let's suggest changes based on these observations:
+
+1. **Ensure Correct Reset Handling**:
+   - Verify that `reset` is handled correctly in all parts of the FSM.
+
+2. **Correct State Transition Conditions**:
+   - Ensure that the FSM transitions are based on the correct conditions and that `done` is set and held for only one clock cycle.
+
+3. **Update Output Assignment Logic**:
+   - Ensure `out_bytes` is updated only when `done` is asserted and not cleared immediately after.
+
+Let's implement these fixes in the code.
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+// Define states for the FSM
+localparam WAIT_FOR_START = 2'd0;
+localparam BYTE_1 = 2'd1;
+localparam BYTE_2 = 2'd2;
+localparam BYTE_3 = 2'd3;
+
+// State register to hold the current state of the FSM
+reg [1:0] state;
+
+// Register to hold the 24-bit buffer for storing 3 bytes of the message
+reg [23:0] buffer;
+
+// Always block to handle state transitions and output logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset condition
+        state <= WAIT_FOR_START; // Set the initial state
+        done <= 0;               // Reset done signal
+        buffer <= 24'd0;         // Clear the buffer
+        out_bytes <= 24'd0;      // Clear the output bytes
+    end else begin
+        case (state)
+            WAIT_FOR_START: begin
+                // Wait for the first byte with in[3] = 1
+                if (in[3] == 1) begin
+                    state <= BYTE_1;  // Transition to BYTE_1 state
+                    buffer[23:16] <= in; // Store the first byte
+                end
+                done <= 0; // Ensure done is low
+            end
+            
+            BYTE_1: begin
+                // Handle the second byte
+                state <= BYTE_2;       // Transition to BYTE_2 state
+                buffer[15:8] <= in;    // Store the second byte
+            end
+            
+            BYTE_2: begin
+                // Handle the third byte
+                state <= BYTE_3;       // Transition to BYTE_3 state
+                buffer[7:0] <= in;     // Store the third byte
+            end
+            
+            BYTE_3: begin
+                // Complete the message, signal done
+                done <= 1;             // Set done to indicate message complete
+                out_bytes <= buffer;   // Output the complete message
+                state <= WAIT_FOR_START; // Transition back to WAIT_FOR_START
+            end
+            
+            default: begin
+                state <= WAIT_FOR_START; // Default case to handle undefined state
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Reset Handling**: The reset condition ensures `out_bytes` is cleared as well.
+- **State Transitions**: The transitions are correctly defined with the `done` signal asserted only for one cycle after a complete message is received.
+- **Output Logic**: The `out_bytes` assignment is correctly handled whenever `done` is asserted. 
+
+These changes should address the mismatches noted in the testbench and provide the correct functionality.

@@ -1,0 +1,60 @@
+The error message indicates that the variable `dut.coeffs[j]` is not found in the `tb_bandpass_fir` module. This is because the `coeffs` array is not a port of the `fp_bandpass_fir` module, but rather an internal variable.
+
+To fix this error, you need to modify the `fp_bandpass_fir` module to include the `coeffs` array as an input port. However, since the `coeffs` array is a large array of 32-bit floating-point numbers, it's not feasible to pass it as an input port.
+
+A better approach would be to modify the testbench to load the coefficients into the `fp_bandpass_fir` module using a different method. One way to do this is to add a separate module that loads the coefficients into the `fp_bandpass_fir` module.
+
+Here is an updated version of the `fp_bandpass_fir` module with a separate input port for loading coefficients:
+
+```verilog
+module fp_bandpass_fir #(
+    parameter TAP_CNT = 63,
+    parameter PIPE_DEPTH = 2
+) (
+    input clk,
+    input rst,
+    input valid_in,
+    input [31:0] data_in,
+    input load_coeff,
+    input [5:0] coeff_addr,
+    input [31:0] coeff_data,
+    output valid_out,
+    output [31:0] data_out
+);
+    // ... (rest of the module remains the same)
+    
+    reg [31:0] coeffs [0:TAP_CNT-1];
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            for (int i = 0; i < TAP_CNT; i++) begin
+                coeffs[i] <= 32'd0;
+            end
+        end else if (load_coeff) begin
+            coeffs[coeff_addr] <= coeff_data;
+        end
+    end
+    // ... (rest of the module remains the same)
+endmodule
+```
+
+And here is an updated version of the testbench that loads the coefficients into the `fp_bandpass_fir` module:
+
+```verilog
+module tb_bandpass_fir;
+    // ... (rest of the module remains the same)
+    
+    // Load coefficients into DUT
+    for (j = 0; j < TAP_CNT; j = j + 1) begin
+      @(posedge clk);
+      load_coeff = 1;
+      coeff_addr = j;
+      coeff_data = coeffs[j];
+    end
+    @(posedge clk);
+    load_coeff = 0;
+    
+    // ... (rest of the module remains the same)
+endmodule
+```
+
+With these changes, the `coeffs` array is loaded into the `fp_bandpass_fir` module using a separate input port, and the testbench is modified to load the coefficients into the module using this input port.

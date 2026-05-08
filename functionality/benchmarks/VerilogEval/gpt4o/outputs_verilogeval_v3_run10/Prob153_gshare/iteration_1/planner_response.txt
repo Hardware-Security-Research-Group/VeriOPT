@@ -1,0 +1,46 @@
+To implement the `TopModule` as described, we'll need to follow a structured approach. Here's a step-by-step plan to achieve the required functionality. 
+
+### Parameters and Registers:
+- **Parameters:**
+  - None explicitly needed, but we will use constants for sizes.
+  
+- **Registers and Wires:**
+  - `global_history`: 7-bit register for global branch history.
+  - `pht`: 128-entry array of 2-bit counters for the Pattern History Table (PHT).
+  - `index`: 7-bit wire for calculating the PHT index.
+  - `predict_index`: 7-bit wire for storing the prediction index.
+  - `train_index`: 7-bit wire for storing the training index.
+  - `predict_taken_int`: 1-bit wire for internal prediction result.
+  - `predict_history_int`: 7-bit wire for internal prediction history.
+
+### Implementation Steps:
+
+1. **Module Declaration:**
+   - Declare the `TopModule` with the specified input and output ports.
+
+2. **Index Calculation:**
+   - **Step 2.1:** Calculate the index for prediction using `predict_pc` and `global_history` with XOR to get `predict_index`.
+   - **Step 2.2:** Calculate the index for training using `train_pc` and `train_history` with XOR to get `train_index`.
+
+3. **Prediction Logic:**
+   - **Step 3.1:** When `predict_valid` is high, use `predict_index` to access the PHT and determine the `predict_taken` based on the 2-bit counter value.
+   - **Step 3.2:** Output the current `global_history` to `predict_history`.
+
+4. **Training Logic:**
+   - **Step 4.1:** When `train_valid` is high, update the PHT entry at `train_index`.
+     - **Sub-step 4.1.1:** If `train_taken` is true, increment the counter unless it’s already at maximum (3).
+     - **Sub-step 4.1.2:** If `train_taken` is false, decrement the counter unless it’s already at minimum (0).
+   - **Step 4.2:** If `train_mispredicted` is high, update `global_history` with `train_history`.
+   - **Step 4.3:** If `train_mispredicted` is low, update `global_history` by shifting left and appending `train_taken`.
+
+5. **Priority Handling:**
+   - **Step 5.1:** If both prediction and training happen in the same cycle, ensure training takes precedence over updating `global_history`.
+
+6. **Sequential Logic for Clock Edge:**
+   - **Step 6.1:** Use a `always_ff` block triggered on the `posedge clk` for updating `global_history` and PHT entries.
+   - **Step 6.2:** Implement asynchronous reset (`areset`) to clear `global_history` and reset PHT counters to a neutral state (e.g., '01').
+
+7. **Output Assignment:**
+   - **Step 7.1:** Connect the internal wires `predict_taken_int` and `predict_history_int` to the module outputs `predict_taken` and `predict_history`.
+
+By following these steps, the `TopModule` will implement a gshare branch predictor as required. Each step ensures that the module handles predictions and training according to the specifications provided, with attention to simultaneous operations and asynchronous reset conditions.

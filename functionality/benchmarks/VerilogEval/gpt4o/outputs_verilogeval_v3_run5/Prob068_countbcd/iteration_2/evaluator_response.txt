@@ -1,0 +1,109 @@
+Based on the error report, there are significant mismatches in both the `ena` and `q` outputs, indicating that the BCD counting and enable signal logic may still have issues. Let's analyze the code and suggest potential fixes.
+
+### Potential Issues:
+
+1. **Incorrect Enable Signal Timing:**
+   - The enable signals may not be resetting correctly after each increment operation, leading to incorrect incrementing of higher digits.
+
+2. **Improper Carry Propagation:**
+   - The carry propagation logic from one digit to the next might not be functioning as expected, causing the BCD counter to behave incorrectly.
+
+3. **State Transition Errors:**
+   - There might be errors in the logic that transitions between the states of the BCD digits, particularly when handling the overflow from 9 to 0.
+
+### Suggested Fixes:
+
+1. **Refine Enable Signal Logic:**
+   - Ensure that enable signals (`ena`) are set only when a digit overflows from 9 to 0, and reset immediately after being used to increment the next significant digit.
+
+2. **Correct Carry Propagation:**
+   - Re-evaluate the logic for carrying over from one BCD digit to the next. Ensure that the carry flag is correctly managed and propagated.
+
+3. **Review State Transitions:**
+   - Double-check the transitions between different BCD states to ensure they are correctly managing the counter's state.
+
+### Code Modifications:
+
+Let's make the necessary corrections in the Verilog code with comments to clarify the changes.
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    output reg [2:0] ena,
+    output reg [15:0] q
+);
+
+    // Registers for each BCD digit
+    reg [3:0] ones;
+    reg [3:0] tens;
+    reg [3:0] hundreds;
+    reg [3:0] thousands;
+    
+    // Synchronous logic triggered on the positive edge of the clock
+    always @(posedge clk) begin
+        if (reset) begin
+            // Fix: Reset logic - Set all BCD digits and enable signals to 0
+            ones <= 4'd0;
+            tens <= 4'd0;
+            hundreds <= 4'd0;
+            thousands <= 4'd0;
+            ena <= 3'b000;
+        end else begin
+            // Fix: Increment logic for the ones digit
+            if (ones == 4'd9) begin
+                ones <= 4'd0;
+                ena[0] <= 1'b1; // Enable tens digit increment
+            end else begin
+                ones <= ones + 1'b1;
+                ena[0] <= 1'b0;
+            end
+
+            // Fix: Increment logic for the tens digit
+            if (ena[0]) begin
+                if (tens == 4'd9) begin
+                    tens <= 4'd0;
+                    ena[1] <= 1'b1; // Enable hundreds digit increment
+                end else begin
+                    tens <= tens + 1'b1;
+                    ena[1] <= 1'b0;
+                end
+            end
+
+            // Fix: Increment logic for the hundreds digit
+            if (ena[1]) begin
+                if (hundreds == 4'd9) begin
+                    hundreds <= 4'd0;
+                    ena[2] <= 1'b1; // Enable thousands digit increment
+                end else begin
+                    hundreds <= hundreds + 1'b1;
+                    ena[2] <= 1'b0;
+                end
+            end
+
+            // Fix: Increment logic for the thousands digit
+            if (ena[2]) begin
+                if (thousands == 4'd9) begin
+                    thousands <= 4'd0;
+                end else begin
+                    thousands <= thousands + 1'b1;
+                end
+                ena[2] <= 1'b0;
+            end
+        end
+    end
+
+    // Fix: Combine BCD digits into a 16-bit output
+    always @* begin
+        q = {thousands, hundreds, tens, ones};
+    end
+
+endmodule
+```
+
+### Key Changes:
+- **Enable Signal Logic:** Ensure enable signals are set and reset correctly.
+- **Carry Propagation:** Ensure carry-over logic is correct for each digit transition.
+- **State Transitions:** Ensure transitions between BCD states are handled properly. 
+
+These modifications should address the issues observed in the simulation output.

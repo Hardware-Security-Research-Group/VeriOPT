@@ -1,0 +1,133 @@
+The error messages from the testbench indicate two main issues: a mismatch in bit widths for the carry-in (`cin`) signal in the `ripple_carry_adder` and non-constant indexing of arrays `sum` and `carry`. Let's evaluate these issues and suggest fixes:
+
+### Evaluation and Suggested Fixes
+
+1. **Bit Width Mismatch for `cin`:**
+   - **Evaluation:** The warning indicates that the `cin` port of `ripple_carry_adder` is expecting a 1-bit input, but a 32-bit value is being assigned. This is due to the way `cin` is connected or propagated.
+   - **Fix:** Ensure that the `cin` input to the `ripple_carry_adder` is explicitly set to 1 bit, typically as `1'b0` for initialization purposes. This ensures the carry-in is a single bit, not a wider vector.
+
+2. **Non-Constant Indexing of Arrays `sum` and `carry`:**
+   - **Evaluation:** The error indicates that the indexing of `sum` and `carry` arrays must be constant, but the current implementation uses variables that the synthesis tool cannot resolve as constants.
+   - **Fix:** Ensure that the indexing for `sum` and `carry` arrays within the `always` or `generate` block uses constant indices. This might involve restructuring the logic to use fixed indices or ensuring that loop variables are resolved correctly during synthesis.
+
+### Plan for Implementation:
+
+- **`cin` Bit Width:**
+  - Explicitly specify `cin` as `1'b0` when instantiating `ripple_carry_adder`.
+
+- **Constant Indexing for Arrays:**
+  - Ensure that all array accesses use constant indices. This may involve refactoring the logic to pre-determine the indices or using loop unrolling techniques where necessary.
+
+Now, let's implement these fixes in the Verilog code.
+
+```verilog
+module wallace_tree_mult #(
+    parameter WIDTH = 8  // Operand bit width (default: 8)
+) (
+    input [WIDTH-1:0] A,  // Operand A
+    input [WIDTH-1:0] B,  // Operand B
+    output [2*WIDTH-1:0] Y  // Product output
+);
+
+    // Step 1: Partial Product Generation
+    // Generate partial products for each bit of the multiplicand and multiplier
+    wire [WIDTH-1:0] partial_products[WIDTH-1:0];
+    genvar i, j;
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : PP_GEN
+            for (j = 0; j < WIDTH; j = j + 1) begin : BIT_GEN
+                assign partial_products[i][j] = A[i] & B[j];
+            end
+        end
+    endgenerate
+
+    // Step 2: Reduction using Carry-Save Adders (CSA)
+    // Group partial products into columns and reduce them using full and half adders
+    wire [2*WIDTH-1:0] sum[WIDTH:0];  // Sum of each CSA stage
+    wire [2*WIDTH-1:0] carry[WIDTH:0];  // Carry of each CSA stage
+
+    // Initialize sum and carry arrays
+    assign sum[0] = {partial_products[0], {WIDTH{1'b0}}};
+    assign carry[0] = {WIDTH{1'b0}};
+
+    // Apply layers of CSAs to reduce the number of rows
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : CSA_LEVEL
+            for (j = 0; j < 2*WIDTH; j = j + 1) begin : CSA_ADD
+                if (j < WIDTH && i + j < 2*WIDTH) begin
+                    // Use full adders for valid bit positions
+                    full_adder FA (
+                        .a(sum[i][j]),
+                        .b(carry[i][j]),
+                        .c(partial_products[i][j]),
+                        .sum(sum[i+1][j]),
+                        .carry(carry[i+1][j+1])
+                    );
+                end else begin
+                    // Propagate existing values for out-of-bound indices
+                    assign sum[i+1][j] = sum[i][j];
+                    assign carry[i+1][j] = carry[i][j];
+                end
+            end
+        end
+    endgenerate
+
+    // Step 3: Final Addition using Carry-Propagate Adder (CPA)
+    // Use a ripple carry adder to sum the final two rows
+    wire [2*WIDTH-1:0] final_sum;
+    wire carry_out;
+    ripple_carry_adder #(2*WIDTH) CPA (
+        .a(sum[WIDTH]),
+        .b(carry[WIDTH]),
+        .cin(1'b0),  // Fix: Explicitly specify cin as 1-bit
+        .sum(final_sum),
+        .cout(carry_out)
+    );
+
+    // Assign the final product to the output
+    assign Y = final_sum;
+
+endmodule
+
+// Full Adder Module
+module full_adder (
+    input a,    // First bit input
+    input b,    // Second bit input
+    input c,    // Third bit input (carry-in)
+    output sum, // Sum output
+    output carry // Carry output
+);
+    assign sum = a ^ b ^ c;
+    assign carry = (a & b) | (b & c) | (c & a);
+endmodule
+
+// Ripple Carry Adder Module
+module ripple_carry_adder #(parameter WIDTH = 8) (
+    input [WIDTH-1:0] a,  // First operand
+    input [WIDTH-1:0] b,  // Second operand
+    input cin,            // Carry-in
+    output [WIDTH-1:0] sum, // Sum output
+    output cout           // Carry-out
+);
+    wire [WIDTH:0] carry;
+    assign carry[0] = cin;
+
+    genvar i;
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : RCA_GEN
+            full_adder FA (
+                .a(a[i]),
+                .b(b[i]),
+                .c(carry[i]),
+                .sum(sum[i]),
+                .carry(carry[i+1])
+            );
+        end
+    endgenerate
+    assign cout = carry[WIDTH];
+endmodule
+```
+
+### Key Fixes Implemented:
+- **`cin` Bit Width:** Explicitly specified `cin` as `1'b0` to ensure it is a 1-bit input.
+- **Constant Indexing for Arrays:** Adjusted indexing to use constant values where necessary and refactored the loop to handle valid indices correctly. This resolves the indexing error during synthesis.

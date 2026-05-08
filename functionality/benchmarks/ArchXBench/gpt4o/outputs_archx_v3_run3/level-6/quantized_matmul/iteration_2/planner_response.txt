@@ -1,0 +1,64 @@
+Certainly! As a planner, I will break down the problem statement into a series of implementation steps, focusing on both the design of the module and the supporting infrastructure required to ensure its correctness and functionality.
+
+### Implementation Steps
+
+#### Module: `qgemm`
+
+**Parameters:**
+- `WIDTH`, `DEPTH`, `FP_W`, `QBW`, `ACC_W`, `SCALE_W`, `SCALE_Q`, `VLEN`, `K`
+
+**Registers and Wires:**
+- `A_q`, `B_q`: Quantized integer matrices
+- `C_acc`: Accumulator for intermediate integer results
+- `state`: Control FSM state
+- `quantization_done`, `gemm_done`, `dequantization_done`: Flags for pipeline stages
+- `scale_A_float`, `scale_B_float`: Converted floating-point scale factors
+
+**Implementation Steps:**
+
+**Step 1: Module Declaration and Parameters**
+- Declare the module `qgemm` with the specified input and output ports.
+- Define parameters for various widths and tile sizes as described in the problem.
+
+**Step 2: Floating-Point to Quantized Integer Conversion**
+- Implement logic for converting input matrices `A_fp` and `B_fp` to quantized integer matrices `A_q` and `B_q`.
+  - Use the formula: `A_q[i][k] = round(A_fp[i][k] / scale_A) + zp_A`
+  - Use the formula: `B_q[k][j] = round(B_fp[k][j] / scale_B) + zp_B`
+- Convert `scale_A` and `scale_B` from Q15 to floating-point for internal computation.
+
+**Step 3: Quantized GEMM Computation**
+- Implement the core matrix multiplication in the integer domain.
+  - Subtract zero-points and perform dot-product: `C_acc[i][j] = Σ(A_q[i][k] - zp_A) * (B_q[k][j] - zp_B)`
+- Use a pipelined and parallelized approach for efficient computation.
+
+**Step 4: Dequantization**
+- Convert the integer accumulation back to floating-point using combined scales.
+  - Use the formula: `C_fp[i][j] = scale_A * scale_B * C_acc[i][j]`
+- Ensure that the dequantization effectively uses the computed scales to provide an accurate floating-point result.
+
+**Step 5: Control FSM**
+- Implement a finite state machine (FSM) to control the operation of the pipeline.
+  - States: `IDLE`, `QUANTIZE`, `GEMM`, `DEQUANTIZE`, `DONE`
+  - Transition between states based on the `start` signal and completion flags.
+
+**Step 6: Synchronization and Output Signaling**
+- Ensure that `done` signal is asserted once the computation is complete and outputs are valid.
+- Manage synchronization issues between different stages of the pipeline.
+
+**Step 7: Integration with Dual-Port RAM**
+- Implement dual-port RAM or equivalent storage to facilitate the storage and access of matrices and results.
+
+**Step 8: Testbench Development**
+- Develop a testbench to validate the functionality of the module.
+  - Generate random floating-point matrices and compare the output against a reference Python model.
+  - Use JSON-based stimuli to provide inputs and validate outputs.
+
+**Step 9: Output Comparison Script**
+- Create a script to compare the module's output with a golden reference, allowing for a tolerance in floating-point precision.
+
+#### Additional Considerations
+- **Error Handling:** Implement mechanisms to check for overflow and handle potential errors during quantization and dequantization.
+- **Performance Optimization:** Look for opportunities to optimize the RTL code for speed and area efficiency.
+- **Extensibility:** Prepare the design for future enhancements like per-channel quantization and alternative quantization formats.
+
+These steps should guide the implementation of the `qgemm` module, ensuring it meets the design objectives and performance expectations outlined in the problem statement.

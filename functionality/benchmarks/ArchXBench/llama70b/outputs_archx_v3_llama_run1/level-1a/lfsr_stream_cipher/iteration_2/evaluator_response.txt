@@ -1,0 +1,71 @@
+The errors are due to the fact that the `reg_state` is not being updated correctly in the `lfsr_stream_cipher` module. 
+
+The issue lies in the line where the `reg_state` is assigned the value of `seed` when the reset signal is asserted. 
+
+```verilog
+if (!rst) begin
+    if (seed != 0) begin
+        reg_state <= seed;
+    end else begin
+        reg_state <= {N{1'b1}}; // default to all ones if seed is zero
+    end
+end
+```
+
+However, this is not the root cause of the problem. The issue is that when the `enable` signal is asserted, the `reg_state` is not being updated correctly. 
+
+```verilog
+if (enable) begin
+    reg [N-1:0] new_state;
+    bit feedback;
+    // Compute the feedback bit
+    feedback = 0;
+    for (int j = 0; j < N; j = j + 1) begin
+        if (LFSR_POLY[j]) begin
+            feedback = feedback ^ reg_state[j];
+        end
+    end
+    // Shift the current state and insert the feedback at the MSB
+    new_state[N-1] = feedback;
+    new_state[N-2:0] = reg_state[N-1:1];
+    reg_state <= new_state;
+end
+```
+
+The problem is that when the `enable` signal is asserted, the `reg_state` is not being updated to the `new_state` value. 
+
+However, looking at the testbench output, it seems like the `reg_state` is stuck at the initial value `a5` and not being updated at all.
+
+This could be due to the fact that the `reg_state` is not being clocked correctly. The `reg_state` should be updated on the positive edge of the clock signal `clk`.
+
+To fix this, we need to make sure that the `reg_state` is being clocked correctly and that the `new_state` value is being assigned to `reg_state` on the positive edge of the clock.
+
+Here is the corrected code:
+
+```verilog
+always @(posedge clk) begin
+    if (!rst) begin
+        if (seed != 0) begin
+            reg_state <= seed;
+        end else begin
+            reg_state <= {N{1'b1}}; // default to all ones if seed is zero
+        end
+    end else if (enable) begin
+        reg [N-1:0] new_state;
+        bit feedback;
+        // Compute the feedback bit
+        feedback = 0;
+        for (int j = 0; j < N; j = j + 1) begin
+            if (LFSR_POLY[j]) begin
+                feedback = feedback ^ reg_state[j];
+            end
+        end
+        // Shift the current state and insert the feedback at the MSB
+        new_state[N-1] = feedback;
+        new_state[N-2:0] = reg_state[N-1:1];
+        reg_state <= new_state;
+    end
+end
+```
+
+With this correction, the `reg_state` should be updated correctly on the positive edge of the clock signal `clk`, and the testbench should pass without any errors.

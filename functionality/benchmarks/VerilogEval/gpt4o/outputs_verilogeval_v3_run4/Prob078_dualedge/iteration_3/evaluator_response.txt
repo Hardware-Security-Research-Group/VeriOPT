@@ -1,0 +1,54 @@
+The persistent mismatches between the `TopModule` and the reference module suggest that the current approach isn't effectively emulating a dual-edge triggered flip-flop. The key challenge with dual-edge triggering in Verilog is that most synthesis tools and FPGAs do not directly support dual-edge flip-flops. Therefore, we need to address this by leveraging existing resources in a more creative manner.
+
+### Analysis of the Problem
+
+1. **Edge Triggering Approach:** The current design captures data on both edges but does not effectively synchronize or stabilize the output `q` across both edges.
+
+2. **State Consistency:** The approach might not be maintaining the state of `q` correctly across clock edges, leading to frequent mismatches.
+
+### Suggested Fixes
+
+A more reliable approach involves simulating dual-edge behavior using two positive-edge triggered flip-flops and combining their outputs. Here's a refined strategy:
+
+1. **Two Positive-Edge Flip-Flops:** Use two separate positive-edge triggered flip-flops to capture the input `d`. One flip-flop captures `d` directly, while the other captures the output of the first flip-flop.
+
+2. **Combining Logic:** Use a multiplexer-like structure to combine the outputs of the two flip-flops.
+
+3. **Clock Gating or Phase Shift:** Although not directly implementable without additional resources, consider phase-shifting the clock signal to assist with edge simulation. However, this is more of a theoretical approach and would need careful consideration in an actual hardware design.
+
+Here is the revised implementation:
+
+```verilog
+module TopModule (
+    input clk,  // Clock signal
+    input d,    // Data input
+    output reg q // Output
+);
+
+    reg q1, q2;  // Two registers to simulate dual-edge behavior
+
+    // First positive-edge triggered flip-flop
+    always @(posedge clk) begin
+        q1 <= d;  // Capture data on positive edge
+    end
+
+    // Second positive-edge triggered flip-flop
+    always @(posedge clk) begin
+        q2 <= q1; // Capture the output of the first flip-flop
+    end
+
+    // Logic to combine the results
+    always @(posedge clk or negedge clk) begin
+        q <= clk ? q1 : q2; // Select between q1 and q2 based on clk phase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Two Flip-Flops:** By using two positive-edge triggered flip-flops (`q1` and `q2`), we effectively capture the input `d` and its transition across clock edges.
+
+- **Combining Logic:** The `always` block at the end combines the two captured states to produce the output `q`, simulating dual-edge behavior.
+
+Implementing these fixes should better align `TopModule` with the expected behavior of the reference module. Further refinements might be necessary based on synthesis capabilities and the specific FPGA architecture used.

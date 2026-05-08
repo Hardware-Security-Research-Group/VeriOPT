@@ -1,0 +1,134 @@
+`timescale 1ns/1ps
+
+// Define the top-level module for Newton-Raphson Polynomial Root Finding
+module newton_raphson_poly_fixedpoint #(
+    parameter N = 16, // Total bit-width
+    parameter M = 8   // Fractional bits
+)(
+    input clk,
+    input rst,
+    input start,
+    input [N-1:0] x_init,
+    input [N-1:0] coeff0,
+    input [N-1:0] coeff1,
+    input [N-1:0] coeff2,
+    input [N-1:0] coeff3,
+    output reg [N-1:0] root,
+    output reg ready,
+    output reg valid
+);
+
+    // Declare internal parameters and state encoding for FSM
+    localparam IDLE = 2'b00, CALC = 2'b01, VERIFY = 2'b10, DONE = 2'b11;
+
+    // Internal Registers and Wires
+    reg [N-1:0] current_x, next_x;
+    reg [N-1:0] p_value, p_prime_value, inv_p_prime;
+    reg [N-1:0] iter_count;
+    reg [1:0] state, next_state;
+    reg converged;
+    
+    // IDLE State: Wait for the 'start' signal
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            state <= IDLE;
+            ready <= 1'b0;
+            valid <= 1'b0;
+        end else begin
+            state <= next_state;
+        end
+    end
+
+    // FSM State Transitions
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (start) begin
+                    next_state = CALC;
+                end else begin
+                    next_state = IDLE;
+                end
+            end
+            CALC: begin
+                if (converged) begin
+                    next_state = VERIFY;
+                end else begin
+                    next_state = CALC;
+                end
+            end
+            VERIFY: begin
+                next_state = DONE;
+            end
+            DONE: begin
+                if (!start) begin
+                    next_state = IDLE;
+                end else begin
+                    next_state = DONE;
+                end
+            end
+            default: next_state = IDLE;
+        endcase
+    end
+
+    // CALC State: Perform Newton-Raphson Iterative Calculation
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            current_x <= 0;
+            p_value <= 0;
+            p_prime_value <= 0;
+            inv_p_prime <= 0;
+            iter_count <= 0;
+            converged <= 0;
+        end else if (state == CALC) begin
+            // Evaluate p(x) using Horner's method
+            p_value <= coeff0 + (current_x * (coeff1 + (current_x * (coeff2 + (current_x * coeff3) >> M))) >> M) >> M;
+            // Evaluate p'(x)
+            p_prime_value <= coeff1 + ((2 * coeff2 * current_x) >> M) + ((3 * coeff3 * (current_x * current_x) >> M) >> M);
+            // Calculate the reciprocal of p'(x)
+            inv_p_prime <= fixed_point_division(1 << M, p_prime_value); // Division placeholder
+            // Newton-Raphson Update
+            next_x <= current_x - ((p_value * inv_p_prime) >> M);
+            // Update the current x for next iteration
+            current_x <= next_x;
+            // Check for convergence
+            if (iter_count >= 10 || p_value < (1 << (M-2))) begin
+                converged <= 1'b1;
+            end else begin
+                iter_count <= iter_count + 1;
+            end
+        end
+    end
+
+    // Verify State: Perform root verification
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            valid <= 1'b0;
+        end else if (state == VERIFY) begin
+            // Check if the candidate root satisfies the condition
+            if (p_value < (1 << (M-2))) begin
+                valid <= 1'b1;
+            end else begin
+                valid <= 1'b0;
+            end
+        end
+    end
+
+    // DONE State: Latch the computed root and set ready flag
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            root <= 0;
+            ready <= 1'b0;
+        end else if (state == DONE) begin
+            root <= current_x;
+            ready <= 1'b1;
+        end
+    end
+
+    // Helper function for fixed-point division
+    function [N-1:0] fixed_point_division(input [N-1:0] numerator, input [N-1:0] denominator);
+        // Placeholder for an actual division function
+        // Implement extended precision division as needed
+        fixed_point_division = numerator / denominator;
+    endfunction
+
+endmodule

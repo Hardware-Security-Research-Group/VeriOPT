@@ -1,0 +1,45 @@
+The errors are due to the fact that `result_exponent` and `result_significand` are declared as wires, but they are being assigned values as if they were registers.
+
+To fix these errors, we need to declare `result_exponent` and `result_significand` as registers instead of wires. We also need to make sure that we are assigning values to them in a valid way.
+
+Here are the necessary fixes:
+
+```verilog
+reg [7:0] result_exponent;
+reg [23:0] result_significand;
+```
+
+We should also make sure that we are assigning values to `result_exponent` and `result_significand` in a valid way. For example, we can assign values to them in an always block:
+
+```verilog
+always @(posedge clk) begin
+    if (rst) begin
+        result_exponent <= 0;
+        result_significand <= 0;
+    end else if (valid_in) begin
+        // Assign values to result_exponent and result_significand here
+        result_exponent <= (a_exponent > b_exponent) ? a_exponent : b_exponent;
+        result_significand <= (add_sub == 0) ? ({1'b0, aligned_a_significand} + {1'b0, aligned_b_significand}) : ({1'b0, aligned_a_significand} - {1'b0, aligned_b_significand});
+    end
+end
+```
+
+We should also remove the assignments to `result_exponent` and `result_significand` that are outside of the always block, as they are not valid.
+
+Additionally, we should make sure that we are handling the case where the result significand is greater than 23 bits correctly. We can do this by checking the most significant bit of `result_significand` and shifting the value to the right if it is set:
+
+```verilog
+if (result_significand[23] == 1'b1) begin
+    result_exponent <= result_exponent + 1;
+    result_significand <= result_significand >> 1;
+end
+```
+
+We should also make sure that we are handling the case where the result significand is less than 23 bits correctly. We can do this by checking the most significant bit of `result_significand` and shifting the value to the left if it is not set:
+
+```verilog
+if (result_significand[23] == 1'b0 && result_significand[22] == 1'b1) begin
+    result_exponent <= result_exponent - 1;
+    result_significand <= result_significand << 1;
+end
+```

@@ -1,0 +1,53 @@
+The errors reported indicate that the Verilog code attempts to assign entire arrays or array slices in a way that is not supported. In Verilog, you cannot directly assign entire arrays or array slices using the assignment operator. This issue occurs in the `line_buffer` module, where the assignments to `line_out` and buffers are attempted as whole array assignments.
+
+### Suggested Fixes:
+
+1. **Iterate Over Array Elements:**
+   Instead of assigning entire arrays or slices, iterate over the array elements and assign them individually. This applies to both the initialization and the updating of line buffers.
+
+2. **Modify the `line_buffer` Module:**
+   Update the `line_buffer` module to handle individual array element assignments instead of entire arrays. Here's how you can do it:
+
+```verilog
+module line_buffer #(
+    parameter IMG_WIDTH = 128,
+    parameter PIXEL_W = 8
+)(
+    input clk,
+    input rst,
+    input [PIXEL_W-1:0] pixel_in,
+    input valid_in,
+    output reg [PIXEL_W-1:0] line_out [2:0][IMG_WIDTH-1:0]
+);
+    reg [PIXEL_W-1:0] buffer_0 [IMG_WIDTH-1:0];
+    reg [PIXEL_W-1:0] buffer_1 [IMG_WIDTH-1:0];
+    integer i;
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            for (i = 0; i < IMG_WIDTH; i = i + 1) begin
+                buffer_0[i] <= 0;
+                buffer_1[i] <= 0;
+                line_out[0][i] <= 0;
+                line_out[1][i] <= 0;
+                line_out[2][i] <= 0;
+            end
+        end else if (valid_in) begin
+            for (i = 0; i < IMG_WIDTH; i = i + 1) begin
+                line_out[2][i] <= buffer_1[i];
+                line_out[1][i] <= buffer_0[i];
+                line_out[0][i] <= pixel_in;
+                buffer_1[i] <= buffer_0[i];
+                buffer_0[i] <= pixel_in;
+            end
+        end
+    end
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Iterative Assignment:** By iterating through the array indices, you assign each individual element. This is the standard way to handle array assignments in Verilog.
+- **Initialization and Updates:** During reset, initialize each element to zero. During normal operation, shift the data through the buffers element by element.
+
+These changes should resolve the errors related to array assignments, allowing the module to be synthesized and simulated without issues. Make sure to apply similar iterative logic wherever array assignments are needed in your code.

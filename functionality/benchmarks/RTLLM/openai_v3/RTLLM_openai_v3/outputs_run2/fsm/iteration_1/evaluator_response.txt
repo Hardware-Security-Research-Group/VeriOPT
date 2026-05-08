@@ -1,0 +1,92 @@
+Based on the testbench and the error message, it seems that the FSM is not correctly detecting the sequence "10011" as per the expected behavior. Let's evaluate the potential issues:
+
+### Potential Issues:
+1. **State Transition Logic**: The state transitions might not be correctly handling the input sequence "10011".
+2. **Output Logic**: The `MATCH` signal might not be set correctly at the right time.
+
+### Suggested Fixes:
+
+1. **State Transition Logic**:
+   - The logic for the state transitions needs to be reviewed to ensure that it correctly handles each bit in the sequence "10011".
+   - Specifically, the transition from `S4` to `S5` and back to `S2` might need adjustment to correctly recognize the sequence and handle overlapping sequences.
+
+2. **Output Logic**:
+   - The `MATCH` signal should be asserted in state `S5` when the sequence "10011" is detected. However, ensure that `MATCH` is asserted only when the sequence is fully matched.
+
+### Code Fixes:
+
+```verilog
+module fsm(
+    input CLK,       // Clock signal
+    input RST,       // Reset signal
+    input IN,        // Input signal
+    output reg MATCH // Output signal indicating the match condition
+);
+
+    // Define States
+    typedef enum reg [2:0] {
+        S0 = 3'b000, // Initial state, waiting for '1'
+        S1 = 3'b001, // Detected '1', waiting for '0'
+        S2 = 3'b010, // Detected '10', waiting for another '0'
+        S3 = 3'b011, // Detected '100', waiting for '1'
+        S4 = 3'b100, // Detected '1001', waiting for '1'
+        S5 = 3'b101  // Detected '10011', MATCH condition
+    } state_t;
+
+    // Declare Registers
+    reg [2:0] current_state, next_state;
+
+    // State Transition Logic
+    always @(posedge CLK or negedge RST) begin
+        if (!RST) begin
+            current_state <= S0; // Reset Logic
+            MATCH <= 1'b0;       // Reset MATCH to 0
+        end else begin
+            current_state <= next_state; // Update current state
+        end
+    end
+
+    // Next State and Output Logic
+    always @(*) begin
+        // Default values
+        next_state = current_state;
+        MATCH = 1'b0; // Default MATCH output
+
+        case (current_state)
+            S0: begin
+                if (IN) next_state = S1; // Transition from S0 to S1 on '1'
+            end
+            S1: begin
+                if (!IN) next_state = S2; // Transition from S1 to S2 on '0'
+            end
+            S2: begin
+                if (!IN) next_state = S3; // Transition from S2 to S3 on '0'
+                else next_state = S1;     // If '1' is detected, reset to S1
+            end
+            S3: begin
+                if (IN) next_state = S4; // Transition from S3 to S4 on '1'
+            end
+            S4: begin
+                if (IN) begin
+                    next_state = S5; // Transition from S4 to S5 on '1'
+                    MATCH = 1'b1;    // Output MATCH on detecting the sequence
+                end else next_state = S2; // If '0', back to S2 for overlapping detection
+            end
+            S5: begin
+                // Immediately move to S2 to handle continuous sequence detection
+                if (!IN) next_state = S2;
+                else next_state = S1;
+            end
+            default: next_state = S0; // Default case to reset to initial state
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **State Transitions**: Adjusted transitions in `S2` and `S4` to correctly handle the sequence detection and potential overlapping sequences.
+- **Output Logic**: Ensured `MATCH` is set when the sequence "10011" is detected in `S5` and adjusted transitions to allow for continuous matching. 
+
+These changes should address the issues observed in the testbench results. Please test the revised FSM to confirm functionality.

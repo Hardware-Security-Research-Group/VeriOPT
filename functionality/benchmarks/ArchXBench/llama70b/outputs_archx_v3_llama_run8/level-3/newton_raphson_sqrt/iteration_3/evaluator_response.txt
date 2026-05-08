@@ -1,0 +1,54 @@
+The error message "Timeout" indicates that the simulation has timed out, meaning that it has not completed within a certain time limit. This is likely due to an infinite loop in the code.
+
+After reviewing the code, I have identified the issue:
+
+1. The FSM does not transition to the DONE state immediately when the input `X` is zero.
+2. The iteration counter `iteration` is not reset to zero when the FSM transitions back to the IDLE state.
+
+To fix this issue, we need to add a check to handle zero input in the FSM logic and reset the iteration counter to zero when the FSM transitions back to the IDLE state.
+
+Here are the necessary fixes:
+
+* Add a check to handle zero input in the FSM logic:
+```verilog
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        state <= 2'b00; // IDLE state
+    end else begin
+        case (state)
+            2'b00: // IDLE state
+                if (start_sync) begin
+                    if (X == 0) begin
+                        state <= 2'b10; // Transition to DONE state immediately
+                    end else begin
+                        state <= 2'b01; // Transition to CALC state
+                    end
+                end
+            2'b01: // CALC state
+                if (y == (y + (X_reg << M) / y) / 2) begin // Convergence checking
+                    state <= 2'b10; // Transition to DONE state
+                end else if (iteration >= ITER_MAX) begin // Iteration limit
+                    state <= 2'b10; // Transition to DONE state
+                end
+            2'b10: // DONE state
+                state <= 2'b10; // Stay in DONE state
+        endcase
+    end
+end
+```
+* Reset the iteration counter to zero when the FSM transitions back to the IDLE state:
+```verilog
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        iteration <= 0;
+    end else if (state == 2'b00) begin
+        iteration <= 0; // Reset iteration counter to zero
+    end else if (state == 2'b01) begin
+        iteration <= iteration + 1;
+        if (iteration >= ITER_MAX) begin // Iteration limit
+            state <= 2'b10; // Transition to DONE state
+        end
+    end
+end
+```
+With these fixes, the code should complete the simulation without timing out.

@@ -1,0 +1,45 @@
+The error message "Timeout" indicates that the testbench is not completing within the expected time. This is likely due to the fact that the `while` loops in the testbench are not terminating.
+
+Upon reviewing the code, I notice that the issue lies in the fact that `dout_valid` is not being reset to 0 when `din_valid` is 0 and `cnt` is not equal to 7. This is causing the `while` loop to wait indefinitely for `dout_valid` to become 0.
+
+To fix this issue, we need to modify the code to reset `dout_valid` to 0 when `din_valid` is 0. We can do this by adding an additional condition to the `dout_valid_reg` assignment.
+
+Here is the modified code:
+
+```verilog
+// Step 5: Validity signal logic
+always @(posedge clk or negedge rst_n) begin
+    // Step 5a: If the reset signal is low, reset the validity signal to 0
+    if (~rst_n) begin
+        dout_valid_reg <= 1'd0;
+    end else if (~din_valid) begin
+        // Fix: Reset the validity signal to 0 when din_valid is 0
+        dout_valid_reg <= 1'd0;
+    end else if (din_valid) begin
+        // Step 5b: If the counter reaches 7, set the validity signal to 1
+        if (cnt == 4'd7) begin
+            dout_valid_reg <= 1'd1;
+        end else if (dout_valid_reg == 1'd1) begin
+            dout_valid_reg <= 1'd0;
+        end
+    end
+end
+```
+
+Additionally, we need to modify the `while` loop in the testbench to wait for a maximum of 100 clocks before timing out. This can be done by adding a counter to the `while` loop.
+
+Here is the modified testbench:
+
+```verilog
+reg [7:0] timeout_counter = 8'd0;
+while(dout_valid == 0) begin
+  #5;
+  timeout_counter <= timeout_counter + 1'd1;
+  if (timeout_counter == 8'd100) begin
+    $display("Timeout!");
+    $finish;
+  end
+end
+```
+
+With these modifications, the code should correctly reset `dout_valid` to 0 when `din_valid` is 0, and the testbench should timeout after 100 clocks if `dout_valid` remains 0.

@@ -1,0 +1,55 @@
+The error message indicates that the `data_out` signal is not a valid l-value in the `tb_highpass_fir` module. This is because the `data_out` signal is declared as a wire, which means it can only be assigned a value using a continuous assignment statement, not inside a procedural block.
+
+To fix this error, you need to change the way you assign values to `coeffs` in the `dut` module. Instead of trying to assign values to `coeffs` directly, you should create a separate input port for the coefficients and use that to load the coefficients into the `dut` module.
+
+Here is an updated version of the testbench code:
+
+```verilog
+// Instantiate DUT
+fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .coeff_in  (coeff_in),
+    .coeff_addr(coeff_addr),
+    .valid_out (valid_out),
+    .data_out  (data_out)
+);
+
+// Load taps into DUT
+reg [31:0] coeff_in;
+reg [5:0] coeff_addr;
+initial begin
+    // Initialize taps
+    for (j = 0; j < TAP_CNT; j = j + 1) begin
+        coeff_in = coeffs[j];
+        coeff_addr = j;
+        @(posedge clk);
+    end
+end
+```
+
+And here is an updated version of the `fp_highpass_fir` module:
+
+```verilog
+module fp_highpass_fir #(
+    parameter TAP_CNT    = 31,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input   [31:0]          data_in,         // IEEE-754 float, hex
+    input   [31:0]          coeff_in,        // Coefficient input
+    input   [5:0]            coeff_addr,      // Coefficient address
+    output                  valid_out,
+    output  [31:0]          data_out         // IEEE-754 float, hex
+);
+
+// ... rest of the module remains the same ...
+```
+
+With these changes, you should be able to load the coefficients into the `dut` module correctly and avoid the error message.

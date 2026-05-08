@@ -1,0 +1,70 @@
+The error messages indicate that there are syntax errors in the code. The errors are occurring at lines 33 and 43 of the code.
+
+After reviewing the code, I notice that the `coeffs` array is being used as a port of the `fp_bandpass_fir` module, but it is not declared as a port in the `fp_bandpass_fir` module.
+
+To fix the errors, we need to declare the `coeffs` array as a port of the `fp_bandpass_fir` module. However, in the previous code, we declared the `coeffs` array as an input port, but it was not being used correctly.
+
+Instead of using the `coeffs` array as an input port, we can use a separate module to load the coefficients into the `fp_bandpass_fir` module. We can create a new module, say `fp_coeff_loader`, that loads the coefficients into the `fp_bandpass_fir` module.
+
+Here is an example of how we can modify the code:
+```verilog
+module fp_bandpass_fir #(
+    parameter TAP_CNT    = 63,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input       [31:0]      data_in,         // IEEE-754 float, hex
+    output                  valid_out,
+    output      [31:0]      data_out,         // IEEE-754 float, hex
+    output [31:0] coeffs [0:TAP_CNT-1] // Output port to store coefficients
+);
+
+// ... rest of the code remains the same ...
+```
+
+```verilog
+module fp_coeff_loader #(
+    parameter TAP_CNT = 31
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input       [31:0]      data_in,
+    output                  valid_out,
+    output      [31:0]      data_out,
+    output [31:0] coeffs [0:TAP_CNT-1]
+);
+
+fp_bandpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .valid_out (valid_out),
+    .data_out  (data_out),
+    .coeffs    (coeffs)
+);
+
+endmodule
+```
+
+In the testbench, we can instantiate the `fp_coeff_loader` module instead of the `fp_bandpass_fir` module:
+```verilog
+fp_coeff_loader #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .valid_out (valid_out),
+    .data_out  (data_out),
+    .coeffs    (coeffs)
+);
+```
+
+With these changes, the code should compile correctly, and the errors should be resolved.

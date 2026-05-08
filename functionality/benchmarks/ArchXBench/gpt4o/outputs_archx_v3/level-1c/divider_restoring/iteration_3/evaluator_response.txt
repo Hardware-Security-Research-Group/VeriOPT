@@ -1,0 +1,72 @@
+The error message "Timeout" indicates that the testbench has timed out, which means that it has not completed its execution within a certain time limit. This can happen if the testbench enters an infinite loop or if it gets stuck in a state where it is waiting for a signal that never changes.
+
+After reviewing the code, I suspect that the issue is with the `done` signal. The `done` signal is set to 1 when the division is complete, but it is not properly reset to 0 after the division result is sampled.
+
+To fix this issue, we need to add a reset condition for the `done` signal after the division result is sampled. We can do this by adding a small delay before resetting the `done` signal.
+
+Here is the modified code:
+
+```verilog
+// Step 6: Combine the FSM and Datapath
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Step 2: Reset the FSM
+        state <= IDLE;
+        // Step 3: Reset the Datapath
+        remainder_reg <= 0;
+        quotient_reg <= 0;
+        counter_reg <= 0;
+        valid_out <= 0; // Fix: Initialize valid_out
+        done <= 0; // Fix: Initialize done
+    end else begin
+        case (state)
+            IDLE: begin
+                // Step 2: Transition to START when start is high
+                if (start) begin
+                    state <= START;
+                end
+            end
+            START: begin
+                // Step 2: Transition to DIVIDE when valid_in is high
+                if (valid_in) begin
+                    state <= DIVIDE;
+                    // Step 3: Initialize the Datapath
+                    remainder_reg <= dividend;
+                    quotient_reg <= 0;
+                    counter_reg <= 0;
+                end
+            end
+            DIVIDE: begin
+                // Step 4: Implement the Division Algorithm
+                temp_remainder <= {remainder_reg[WIDTH-2:0], 1'b0};
+                if (temp_remainder >= divisor) begin
+                    temp_quotient <= quotient_reg + 1;
+                    temp_remainder <= temp_remainder - divisor;
+                end else begin
+                    temp_quotient <= quotient_reg;
+                    temp_remainder <= temp_remainder;
+                end
+                // Step 3: Update the Datapath
+                remainder_reg <= temp_remainder;
+                quotient_reg <= temp_quotient;
+                counter_reg <= counter_reg + 1;
+                // Step 2: Transition to DONE when division is complete
+                if (counter_reg == WIDTH - 1) begin
+                    state <= DONE;
+                    valid_out <= 1; // Fix: Set valid_out to 1 when done
+                    done <= 1; // Fix: Set done to 1 when done
+                end
+            end
+            DONE: begin
+                // Step 2: Stay in DONE state for one clock cycle
+                @(posedge clk);
+                state <= IDLE; // Fix: Reset state to IDLE after division is complete
+                valid_out <= 0; // Fix: Reset valid_out to 0 after division is complete
+                done <= 0; // Fix: Reset done to 0 after division is complete
+            end
+        endcase
+    end
+end
+```
+
+With this modification, the `done` signal should be properly reset to 0 after the division result is sampled, and the testbench should be able to complete its execution without timing out.

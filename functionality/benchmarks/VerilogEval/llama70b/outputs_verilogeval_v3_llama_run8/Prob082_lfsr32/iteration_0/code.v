@@ -1,0 +1,33 @@
+module TopModule(
+    input clk,
+    input reset,
+    output reg [31:0] q
+);
+
+// Step 1: Define the module interface
+// The module interface has been defined above as per the problem statement
+
+// Step 2: Initialize the LFSR
+// Define the initial value of the LFSR as 32'h1
+// Define the reset logic to reset the LFSR to its initial value when reset is high
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset the LFSR to its initial value when reset is high
+        q <= 32'h1;
+    end else begin
+        // Step 3: Define the LFSR taps
+        // Define the tap positions as 32, 22, 2, and 1
+        // Calculate the next state of the LFSR
+        reg [31:0] next_q;
+        next_q[31] <= q[30] ^ q[21] ^ q[1] ^ q[0];
+        next_q[30:22] <= q[29:21];
+        next_q[21:2] <= q[20:1];
+        next_q[1] <= q[0] ^ q[30] ^ q[21] ^ q[1];
+        next_q[0] <= q[31] ^ q[30] ^ q[21] ^ q[1];
+        
+        // Update the LFSR with the next state
+        q <= next_q;
+    end
+end
+
+endmodule

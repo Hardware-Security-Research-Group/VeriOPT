@@ -1,0 +1,103 @@
+The error report indicates that the mismatches for the `done` signal still persist, with 110 mismatches out of 400 samples. This suggests that there might still be a misunderstanding or misalignment in the expected signaling of `done`. Let's evaluate the potential issues and suggest further fixes:
+
+### Evaluation of Possible Issues:
+
+1. **State Transition Timing and Conditions:**
+   - The FSM might not be correctly handling the transition conditions or timing in relation to the `done` signal. It is important to ensure that the `done` signal is asserted precisely after `BYTE_3` is processed.
+
+2. **Handling of `in[3]`:**
+   - The FSM should only begin processing a message when `in[3]` is high and remain in the message processing states (`BYTE_1`, `BYTE_2`, `BYTE_3`) irrespective of the value of `in[3]` in those states.
+
+3. **Cycle-Exact Assertion of `done`:**
+   - Ensure that `done` is asserted for exactly one cycle immediately following the completion of the third byte, which means transitioning from `BYTE_3` to `IDLE`.
+
+4. **Reset Logic:**
+   - Ensure that all state and control logic is reset properly when `reset` is asserted.
+
+### Suggested Fixes:
+
+1. **Refine State Transition Logic:**
+   - Ensure state transitions correctly follow the message protocol. Specifically, ensure `BYTE_3` transitions to `IDLE` and `done` is asserted for one cycle during this transition.
+
+2. **Ensure Cycle-Exact Timing:**
+   - Double-check that the `assert_done` is set and cleared in a way that aligns with the exact cycle requirements.
+
+3. **Verify Logic for `done` Signal:**
+   - Ensure that `done` is only high for one clock cycle immediately after processing the third byte and before returning to `IDLE`.
+
+### Implementation of Fixes:
+
+Let's refine the logic to address these potential issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+    // State Declaration
+    typedef enum logic [1:0] {
+        IDLE = 2'b00,   // Waiting for the first byte with in[3]=1
+        BYTE_1 = 2'b01, // First byte detected
+        BYTE_2 = 2'b10, // Second byte detected
+        BYTE_3 = 2'b11  // Third byte detected, message complete
+    } state_t;
+
+    // Register Declaration
+    state_t state;
+    reg assert_done; // Intermediate signal to control done assertion
+
+    // State Transition Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset condition: Set state to IDLE and clear signals
+            state <= IDLE;
+            done <= 1'b0;
+            assert_done <= 1'b0;
+        end else begin
+            // State Transitions
+            case (state)
+                IDLE: begin
+                    // Wait for the first byte with in[3]=1
+                    if (in[3] == 1'b1) begin
+                        state <= BYTE_1;
+                    end
+                end
+                BYTE_1: begin
+                    // Transition to BYTE_2 unconditionally
+                    state <= BYTE_2;
+                end
+                BYTE_2: begin
+                    // Transition to BYTE_3 unconditionally
+                    state <= BYTE_3;
+                end
+                BYTE_3: begin
+                    // Signal done for one cycle and return to IDLE
+                    assert_done <= 1'b1;
+                    state <= IDLE;
+                end
+            endcase
+        end
+    end
+
+    // Output Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Ensure done is reset when reset signal is high
+            done <= 1'b0;
+        end else begin
+            // Fix: Set done based on assert_done, then immediately clear it
+            done <= assert_done;
+            assert_done <= 1'b0; // Clear assert_done for the next cycle
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- Ensure `assert_done` is correctly used to manage the `done` signal for one cycle.
+- Verify that the reset condition and state transitions are correctly handled.
+- Revalidate against the testbench to ensure alignment with expected behavior.

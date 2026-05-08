@@ -1,0 +1,85 @@
+The error message indicates an issue with binding the `done` signal in the `ifft16_iterative` module. This suggests there may still be a problem with the connection or usage of the `done` signal in the module. Let's evaluate and suggest fixes:
+
+### Evaluation of Errors:
+
+1. **Signal Declaration:**
+   - The `done` signal is correctly declared as an `output wire`, and an internal `done_reg` is used to drive it. However, the error suggests there might still be a mismatch in how this signal is perceived in the testbench or the module is not correctly driving this signal.
+
+2. **Possible Causes:**
+   - The binding error could also arise if the `done` signal is not being driven continuously or if there are unintended resets or conditions in the FSM that prevent it from reaching the `DONE` state.
+
+### Suggested Fixes:
+
+1. **Continuous Drive of `done`:**
+   - Ensure the `done` signal is continuously driven by the internal logic and that the logic correctly sets `done_reg` to `1'b1` upon completion and holds it until reset or a new operation begins.
+
+2. **FSM Logic Review:**
+   - Review the FSM logic to ensure the `DONE` state is correctly reached and the `done_reg` is set appropriately. Check for any conditions that might cause the FSM to exit the `DONE` state prematurely.
+
+3. **Verify Reset Logic:**
+   - Ensure that the reset logic is correctly implemented and that `done_reg` is reset properly during initialization.
+
+Here is a revised portion of the module focusing on the `done` signal logic:
+
+```verilog
+module ifft16_iterative #(
+    parameter N = 16,
+    parameter DATA_W = 12,
+    parameter COEFF_W = 16,
+    parameter GAIN_W = 4
+)(
+    input clk,
+    input rst,
+    input start,
+    input mode, // 0: FFT, 1: IFFT
+    input signed [DATA_W-1:0] data_real_in [0:N-1],
+    input signed [DATA_W-1:0] data_imag_in [0:N-1],
+    output reg signed [DATA_W+GAIN_W-1:0] data_real_out [0:N-1],
+    output reg signed [DATA_W+GAIN_W-1:0] data_imag_out [0:N-1],
+    output wire done  // Ensure correct binding and continuous drive
+);
+
+    reg done_reg;
+    assign done = done_reg; 
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            state <= IDLE;
+            done_reg <= 1'b0;  // Reset done_reg on reset
+        end else begin
+            case (state)
+                IDLE: begin
+                    if (start) begin
+                        state <= LOAD;
+                        done_reg <= 1'b0; // Clear done_reg when starting
+                        stage <= 0;
+                        pair_idx <= 0;
+                    end
+                end
+
+                UNLOAD: begin
+                    // Output results and set done_reg
+                    for (int i = 0; i < N; i = i + 1) begin
+                        data_real_out[i] <= real_buffer[i] >>> GAIN_W;
+                        data_imag_out[i] <= imag_buffer[i] >>> GAIN_W;
+                    end
+                    done_reg <= 1'b1;  // Assert done_reg in UNLOAD state
+                    state <= DONE;
+                end
+
+                DONE: begin
+                    // Keep done_reg high until reset or new start
+                    if (!start) state <= IDLE;
+                end
+
+                // Handle other states...
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Summary:
+
+Ensure `done_reg` is driven correctly and consistently in the FSM, particularly ensuring it is asserted when the operation completes, and remains asserted until reset or a new operation is initiated. Verify that the `DONE` state logic is correctly implemented to prevent premature exits. This should address the binding issue and ensure proper operation with the testbench.

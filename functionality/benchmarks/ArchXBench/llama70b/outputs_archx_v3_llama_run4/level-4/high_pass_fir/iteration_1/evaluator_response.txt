@@ -1,0 +1,50 @@
+The error message indicates that there are two errors in the code:
+
+1. `data_out` is not a valid l-value in `tb_highpass_fir.dut`.
+2. `valid_out` is not a valid l-value in `tb_highpass_fir.dut`.
+
+The error message also indicates that `data_out` and `valid_out` are declared as wires, which means they are read-only signals.
+
+The issue here is that in the testbench, you are trying to assign values to `data_out` and `valid_out` using the `$fwrite` function, which is not allowed because they are wires.
+
+To fix this issue, you need to remove the `$fwrite` statements that are trying to assign values to `data_out` and `valid_out`. Instead, you can use these signals as inputs to other modules or use them in conditional statements to verify the correctness of the output.
+
+Here is an example of how you can modify the testbench to fix the issue:
+```verilog
+// ...
+
+// Stream input samples and capture valid outputs
+for (idx = 0; idx < N; idx = idx + 1) begin
+  @(posedge clk);
+  valid_in = 1;
+  data_in  = samples[idx];
+  if (valid_out) begin
+    $display("Output: %d", data_out);
+  end
+end
+
+// ...
+```
+In this modified version, we are using `$display` to print the value of `data_out` when `valid_out` is high, instead of trying to assign a value to it using `$fwrite`.
+
+Alternatively, you can also use a separate variable to store the output value and then use that variable in the `$fwrite` statement:
+```verilog
+// ...
+
+reg [DATA_W+GAIN_W-1:0] output_value;
+
+// Stream input samples and capture valid outputs
+for (idx = 0; idx < N; idx = idx + 1) begin
+  @(posedge clk);
+  valid_in = 1;
+  data_in  = samples[idx];
+  if (valid_out) begin
+    output_value = data_out;
+    $fwrite(outfile, "  %0d", output_value);
+    $fwrite(outfile, (idx < N-1) ? ",\n" : "\n");
+  end
+end
+
+// ...
+```
+In this version, we are using a separate variable `output_value` to store the value of `data_out` when `valid_out` is high, and then using that variable in the `$fwrite` statement.

@@ -1,0 +1,120 @@
+Based on the given error/simulation output, it appears that there are a significant number of mismatches in both the `out_bytes` and `done` signals when compared to the reference module. The first mismatches occur at time 210 ps, indicating that the FSM may not be correctly handling state transitions or output logic. Let's evaluate the possible issues and suggest fixes:
+
+### Potential Issues:
+
+1. **State Transition Logic:**
+   - Ensure that the FSM correctly transitions from `IDLE` to `BYTE1` only when `in[3] == 1`.
+   - Verify that the FSM correctly counts the bytes and transitions through `BYTE1`, `BYTE2`, and `DONE` appropriately.
+   - Check if the reset logic correctly initializes the state machine.
+
+2. **Output Logic:**
+   - Confirm that `done` is asserted correctly in the `DONE` state.
+   - Ensure that `out_bytes` contains the correct 3-byte message when `done` is asserted.
+
+3. **Message Construction:**
+   - Verify that each byte is captured and shifted into the `message` register correctly.
+   - Ensure that `message` is shifted and stored in the correct order.
+
+### Suggested Fixes:
+
+1. **Correct State Transition and Byte Capture:**
+   - Ensure that the state transitions and byte capturing are implemented correctly, especially ensuring that each state captures the correct byte and transitions at the right time.
+
+2. **Initialize Registers on Reset:**
+   - Make sure all registers, including `message`, `state`, and `byte_count`, are initialized correctly during a reset.
+
+3. **Correct Output Assignment:**
+   - Ensure that `out_bytes` is assigned the correct value from `message` when `done` is asserted.
+   - Make sure `done` is asserted only in the cycle after the third byte is captured.
+
+### Corrected Code:
+Let's implement these fixes in the Verilog code.
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+// State declarations
+parameter IDLE  = 2'b00;
+parameter BYTE1 = 2'b01;
+parameter BYTE2 = 2'b10;
+parameter DONE  = 2'b11;
+
+// Register declarations for state and message handling
+reg [1:0] state, next_state;
+reg [23:0] message;
+
+// State transition logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Synchronous reset
+        state <= IDLE;
+        message <= 24'b0;
+        done <= 0;
+    end else begin
+        // Update state
+        state <= next_state;
+    end
+end
+
+// Next state logic and message construction
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset message and done signal
+        message <= 24'b0;
+        done <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                // Check for the start of a message
+                if (in[3] == 1) begin
+                    next_state <= BYTE1;
+                    message[23:16] <= in; // Capture first byte
+                end else begin
+                    next_state <= IDLE;
+                end
+                done <= 0;
+            end
+            
+            BYTE1: begin
+                // Capture second byte
+                next_state <= BYTE2;
+                message[15:8] <= in;
+                done <= 0;
+            end
+            
+            BYTE2: begin
+                // Capture third byte
+                next_state <= DONE;
+                message[7:0] <= in;
+                done <= 0;
+            end
+            
+            DONE: begin
+                // Signal done and output the message
+                done <= 1;
+                out_bytes <= message;
+                next_state <= IDLE;
+            end
+            
+            default: begin
+                next_state <= IDLE;
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Key Changes:
+- **Reset Logic:** Ensure all registers are reset properly.
+- **State Transition:** Maintain correct state transitions and byte capturing.
+- **Output Logic:** Ensure `done` and `out_bytes` are assigned correctly.
+
+After making these changes, test the module again to see if the errors are resolved.

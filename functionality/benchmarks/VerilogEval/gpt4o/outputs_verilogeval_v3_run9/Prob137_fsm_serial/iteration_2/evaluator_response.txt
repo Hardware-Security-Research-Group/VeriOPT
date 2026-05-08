@@ -1,0 +1,111 @@
+Based on the error output from the testbench, there are still mismatches in the `done` signal between the `TopModule` and the `RefModule`. Let's evaluate the potential issues and suggest necessary fixes:
+
+### Potential Issues and Suggested Fixes:
+
+1. **Transition Timing:**
+   - The `done` signal may not be correctly synchronized with the transition from the `STOP` state back to the `IDLE` state. It should only assert for one clock cycle.
+   - **Fix:** Ensure that `done` is asserted only when transitioning from `STOP` to `IDLE` during the correct stop bit detection.
+
+2. **Handling the `DATA` State:**
+   - The current bit counter logic might be incorrect in terms of detecting the exact number of bits. The condition should be set to transition to the `STOP` state after the eighth bit is received.
+   - **Fix:** Adjust the bit counter logic to ensure it transitions to the `STOP` state after exactly 8 data bits have been received.
+
+3. **Reset Handling:**
+   - Ensure that reset logic covers all necessary states and counters effectively.
+   - **Fix:** Verify that the reset condition properly resets all relevant registers and counters to initial values.
+
+4. **State Transition Glitches:**
+   - Ensure that the state transitions are glitch-free and do not cause unintended behavior.
+   - **Fix:** Reassess the state transition conditions and ensure they are robust against noise or glitches in the input signal.
+
+5. **Synchronization Issues:**
+   - The FSM might not be correctly synchronized with the input bit stream.
+   - **Fix:** Ensure that all transitions and logic are properly synchronized with the clock edge.
+
+### Suggested Verilog Code Fixes:
+
+Below are suggested modifications to the Verilog code based on the identified issues:
+
+```verilog
+module TopModule (
+    input  clk,
+    input  reset,
+    input  in,
+    output reg done
+);
+
+// Define state enumeration
+typedef enum logic [1:0] {
+    IDLE  = 2'b00,  // Idle state
+    START = 2'b01,  // Start bit detected
+    DATA  = 2'b10,  // Receiving data bits
+    STOP  = 2'b11   // Stop bit verification
+} state_t;
+
+// Declare registers for state and counters
+state_t state, next_state;
+reg [3:0] bit_counter; // Counts the bits received
+reg [7:0] data_bits;   // Stores the received data bits
+
+// Sequential logic for state transition
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        // Initialize state and registers on reset
+        state <= IDLE;       
+        bit_counter <= 0;    
+        data_bits <= 0;      
+        done <= 0;           
+    end else begin
+        state <= next_state; // Update state
+    end
+end
+
+// Combinational logic for next state and output generation
+always @(*) begin
+    // Default assignments
+    next_state = state;
+    done = 0;
+
+    case (state)
+        IDLE: begin
+            if (in == 0) begin
+                next_state = START; 
+                bit_counter = 0;    // Reset bit counter for new byte
+            end
+        end
+
+        START: begin
+            next_state = DATA; // Move to DATA state
+        end
+
+        DATA: begin
+            data_bits = {in, data_bits[7:1]}; // Shift in the data bit
+            bit_counter = bit_counter + 1;
+
+            if (bit_counter == 8) begin // Fix: Transition to STOP after 8 data bits
+                next_state = STOP;  
+            end
+        end
+
+        STOP: begin
+            if (in == 1) begin
+                done = 1;           // Assert done on correct stop bit
+                next_state = IDLE;  // Transition to IDLE
+            end else begin
+                done = 0;           // De-assert done if stop bit is incorrect
+                next_state = IDLE;  // Stay in STOP until stop bit is correct
+            end
+        end
+
+    endcase
+end
+
+endmodule
+```
+
+### Additional Considerations:
+
+- Test the modified design thoroughly with the testbench to confirm that it behaves as expected under different scenarios.
+- Ensure that all transitions are correctly synchronized with the clock to avoid any unwanted glitches. 
+
+These changes should address the mismatches observed in the testbench results.

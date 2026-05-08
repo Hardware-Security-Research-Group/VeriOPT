@@ -1,0 +1,107 @@
+The simulation output indicates that the implementation still has mismatches with the expected behavior of the `ena` and `q` signals. Here are potential issues and suggested fixes based on the error report:
+
+### Issues and Suggested Fixes:
+
+1. **Carry Propagation:**
+   - The current logic might be incorrectly handling the carry propagation between BCD digits. Ensure that carry signals are correctly reset and propagated when digits roll over.
+
+2. **Enable Signal (`ena`) Logic:**
+   - The `ena` signals should be set only when a higher-order digit needs to be incremented due to a lower-order digit rolling over from `9` to `0`. Ensure these signals are not set unintentionally or left high.
+
+3. **Digit Increment Logic:**
+   - Review the increment conditions for each BCD digit to make sure they correctly handle the transition from `9` to `0`, and propagate the carry correctly.
+
+### Detailed Suggestions:
+
+1. **Refactor Carry Logic:**
+   - Make sure each carry signal is reset after it is used to increment the next higher digit. This ensures that the carry signal does not persist beyond the required clock cycle.
+
+2. **Verify `ena` Update Conditions:**
+   - Ensure `ena` signals are asserted only for one cycle when a digit rolls over. Use the carry signals to control the `ena` assertion and de-assertion properly.
+
+3. **Recheck BCD Increment Logic:**
+   - Ensure the increment logic for each digit correctly handles the values from `0` to `9`, and any condition that causes the digit to exceed `9` should reset it to `0` and propagate a carry.
+
+4. **Simulation and Debugging:**
+   - Consider adding additional simulation assertions or debug outputs to verify the state of each digit and carry at each clock cycle. This can help identify where the mismatch begins.
+
+Let's apply these suggestions and rewrite the code:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    output reg [2:0] ena,
+    output reg [15:0] q
+);
+
+    // Internal carry signals for managing BCD increments
+    reg carry1, carry2, carry3;
+
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset all BCD digits and enable signals
+            q <= 16'b0;
+            ena <= 3'b0;
+            carry1 <= 1'b0;
+            carry2 <= 1'b0;
+            carry3 <= 1'b0;
+        end else begin
+            // Increment Logic for Ones Digit (q[3:0])
+            if (q[3:0] == 4'd9) begin
+                q[3:0] <= 4'b0000;
+                carry1 <= 1'b1;
+            end else begin
+                q[3:0] <= q[3:0] + 1'b1;
+                carry1 <= 1'b0;
+            end
+
+            // Increment Logic for Tens Digit (q[7:4])
+            if (carry1) begin
+                if (q[7:4] == 4'd9) begin
+                    q[7:4] <= 4'b0000;
+                    carry2 <= 1'b1;
+                    ena[0] <= 1'b1;
+                end else begin
+                    q[7:4] <= q[7:4] + 1'b1;
+                    carry2 <= 1'b0;
+                    ena[0] <= 1'b0;
+                end
+            end else begin
+                ena[0] <= 1'b0;
+            end
+
+            // Increment Logic for Hundreds Digit (q[11:8])
+            if (carry2) begin
+                if (q[11:8] == 4'd9) begin
+                    q[11:8] <= 4'b0000;
+                    carry3 <= 1'b1;
+                    ena[1] <= 1'b1;
+                end else begin
+                    q[11:8] <= q[11:8] + 1'b1;
+                    carry3 <= 1'b0;
+                    ena[1] <= 1'b0;
+                end
+            end else begin
+                ena[1] <= 1'b0;
+            end
+
+            // Increment Logic for Thousands Digit (q[15:12])
+            if (carry3) begin
+                if (q[15:12] == 4'd9) begin
+                    q[15:12] <= 4'b0000;
+                    ena[2] <= 1'b1;
+                end else begin
+                    q[15:12] <= q[15:12] + 1'b1;
+                    ena[2] <= 1'b0;
+                end
+            end else begin
+                ena[2] <= 1'b0;
+            end
+        end
+    end
+
+endmodule
+```
+
+These changes ensure that the carry signals and `ena` signals are correctly managed and do not persist longer than needed. This should reduce mismatches and improve the accuracy of the counter logic.

@@ -1,0 +1,131 @@
+The error message indicates that the testbench is trying to access `dut.coeffs[j]`, but it cannot find this variable. This is because in the `fp_bandpass_fir` module, `coeffs_mem` is defined as an input array, and not an internal variable that can be directly accessed as `dut.coeffs[j]`. In Verilog, arrays passed as ports cannot be directly indexed from outside the module. Instead, the coefficients should be passed into the module during instantiation or through another means, such as a bus.
+
+### Suggested Fixes
+
+1. **Use a Coefficient Load Mechanism**: Since Verilog does not support passing arrays directly through ports in a way that allows indexing from the testbench, you need to pass coefficients through a different method.
+
+2. **Pass Coefficients via a Bus or Load Mechanism**: Modify the module to accept coefficients via a load mechanism by using a bus or sequentially loading the coefficients on reset.
+
+### Revised Verilog Code
+
+Here's how you can modify the `fp_bandpass_fir` module to accept coefficients using a bus:
+
+```verilog
+`timescale 1ns/1ps
+
+// Main FIR Filter Module
+module fp_bandpass_fir #(
+    parameter TAP_CNT    = 63,       // Number of filter taps
+    parameter PIPE_DEPTH = 2         // Pipeline depth per operation
+) (
+    input                   clk,        // System clock
+    input                   rst,        // Active-high synchronous reset
+    input                   valid_in,   // Input handshake signal
+    input       [31:0]      data_in,    // Input data (IEEE-754 float)
+    input       [31:0]      coeffs_bus, // Coefficients input bus
+    input                   load_coeffs,// Signal to load coefficients
+    output reg              valid_out,  // Output handshake signal
+    output reg  [31:0]      data_out    // Output data (IEEE-754 float)
+);
+
+    // Internal storage for coefficients
+    reg [31:0] coeffs_mem [0:TAP_CNT-1];
+    integer i;
+
+    // Internal shift register for sample storage
+    reg [31:0] sample_reg [0:TAP_CNT-1]; // Shift register of length TAP_CNT
+    integer j;
+
+    // Pipeline registers for multipliers and adders
+    wire [31:0] mult_out [0:TAP_CNT-1];
+    wire [31:0] add_out [0:TAP_CNT/2-1];
+
+    // Counter to track the number of loaded samples
+    reg [31:0] sample_count;
+
+    // Load coefficients on reset or on load_coeffs signal
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            for (i = 0; i < TAP_CNT; i = i + 1) begin
+                coeffs_mem[i] <= 32'd0;
+            end
+        end else if (load_coeffs) begin
+            for (i = 0; i < TAP_CNT; i = i + 1) begin
+                coeffs_mem[i] <= coeffs_bus; // Load coefficients from bus
+            end
+        end
+    end
+
+    // Instantiate multipliers for each tap
+    generate
+        genvar m;
+        for (m = 0; m < TAP_CNT; m = m + 1) begin: multipliers
+            fp_multiplier #(.PIPE_DEPTH(PIPE_DEPTH)) mul (
+                .clk(clk),
+                .rst(rst),
+                .a(sample_reg[m]),
+                .b(coeffs_mem[m]), // Use loaded coefficients
+                .result(mult_out[m])
+            );
+        end
+    endgenerate
+
+    // Instantiate adders in a tree to accumulate results
+    generate
+        genvar a;
+        for (a = 0; a < TAP_CNT/2; a = a + 1) begin: adders
+            fp_adder #(.PIPE_DEPTH(PIPE_DEPTH)) adder (
+                .clk(clk),
+                .rst(rst),
+                .a(mult_out[2*a]),
+                .b(mult_out[2*a+1]),
+                .sum(add_out[a])
+            );
+        end
+    endgenerate
+
+    // Additional adder stages for final sum (tree reduction)
+    reg [31:0] final_sum;
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset logic
+            valid_out <= 1'b0;
+            data_out <= 32'd0;
+            final_sum <= 32'd0;
+            sample_count <= 32'd0;
+            for (j = 0; j < TAP_CNT; j = j + 1) begin
+                sample_reg[j] <= 32'd0;
+            end
+        end else if (valid_in) begin
+            // Shift in new data
+            for (j = TAP_CNT-1; j > 0; j = j - 1) begin
+                sample_reg[j] <= sample_reg[j-1];
+            end
+            sample_reg[0] <= data_in;
+
+            // Increment sample count
+            if (sample_count < TAP_CNT) begin
+                sample_count <= sample_count + 1;
+            end
+
+            // Pipeline fill logic: Check if enough samples have been loaded
+            if (sample_count >= TAP_CNT) begin
+                valid_out <= 1'b1;
+                // Final reduction to get the output
+                final_sum <= add_out[0];
+                data_out <= final_sum;
+            end else begin
+                valid_out <= 1'b0;
+            end
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Coefficient Load Mechanism**: The module now includes a `coeffs_bus` input and a `load_coeffs` signal to load coefficients into internal storage. This allows for flexible coefficient loading from the testbench.
+- **Testbench Update**: You will need to update the testbench to use this loading mechanism, setting `load_coeffs` to `1` during the coefficient loading phase and providing the coefficients through `coeffs_bus`.
+
+By adopting this approach, you can correctly load coefficients from the testbench without directly accessing internal module variables, aligning with the constraints of Verilog.

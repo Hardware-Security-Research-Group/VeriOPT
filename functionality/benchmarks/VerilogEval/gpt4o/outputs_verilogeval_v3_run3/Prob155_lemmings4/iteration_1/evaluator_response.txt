@@ -1,0 +1,105 @@
+Based on the error logs, there are discrepancies in the outputs `walk_left`, `walk_right`, `aaah`, and `digging`, indicating that the finite state machine (FSM) does not fully align with the expected behavior defined by the testbench. Here's an evaluation of potential issues and suggestions for fixes:
+
+### Potential Issues and Fixes:
+
+1. **State Transition Logic:**
+   - **Problem:** The FSM might not transition between states correctly, especially under simultaneous conditions.
+   - **Fix:** Ensure that the priority of conditions is set correctly. According to the problem statement, falling has the highest priority, followed by digging, and finally switching directions. Re-evaluate the case statements to ensure this priority is respected.
+
+2. **Output Logic:**
+   - **Problem:** The outputs `walk_left`, `walk_right`, `aaah`, and `digging` might not reflect the correct state.
+   - **Fix:** Verify the assignment of outputs in the `always @(*)` block to ensure they match the expected state behavior. Consider edge cases like when `ground` transitions from 0 to 1 or when a reset occurs.
+
+3. **Handling of `SPLATTERED` State:**
+   - **Problem:** The transition to the `SPLATTERED` state might not work correctly, or outputs might not remain 0 once splattered.
+   - **Fix:** Ensure that once the `SPLATTERED` state is entered, it should not transition out unless reset. The outputs should also remain 0 when in this state.
+
+4. **Counter Logic for Falling:**
+   - **Problem:** The `fall_counter` logic might not be accurately counting clock cycles or resetting properly.
+   - **Fix:** Double-check the increment and reset conditions for `fall_counter`. Ensure that it resets correctly when `ground` is detected and only increments when falling.
+
+5. **Reset Logic:**
+   - **Problem:** The module might not reset correctly, causing initial or intermittent mismatches.
+   - **Fix:** Verify that the reset logic correctly initializes all states and counters to their intended values.
+
+### Code Fixes
+
+Here are the suggested changes to address the above issues:
+
+```verilog
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        state <= WALK_LEFT; // Ensure reset sets the correct initial state
+        fall_counter <= 5'd0; // Reset fall counter
+    end else begin
+        state <= next_state; // Update state
+        if (aaah) begin
+            fall_counter <= fall_counter + 1; // Increment fall counter if falling
+        end else begin
+            fall_counter <= 5'd0; // Reset fall counter if not falling
+        end
+    end
+end
+
+always @(*) begin
+    case (state)
+        WALK_LEFT: begin
+            if (!ground) begin
+                next_state = FALLING_LEFT; // Prioritize falling
+            end else if (dig) begin
+                next_state = DIGGING_LEFT; // Then digging
+            end else if (bump_left) begin
+                next_state = WALK_RIGHT; // Then switching directions
+            end else begin
+                next_state = WALK_LEFT;
+            end
+        end
+        WALK_RIGHT: begin
+            if (!ground) begin
+                next_state = FALLING_RIGHT; // Prioritize falling
+            end else if (dig) begin
+                next_state = DIGGING_RIGHT; // Then digging
+            end else if (bump_right) begin
+                next_state = WALK_LEFT; // Then switching directions
+            end else begin
+                next_state = WALK_RIGHT;
+            end
+        end
+        FALLING_LEFT, FALLING_RIGHT: begin
+            if (ground) begin
+                if (fall_counter > 20) begin
+                    next_state = SPLATTERED; // Correct splatter logic
+                end else begin
+                    next_state = (state == FALLING_LEFT) ? WALK_LEFT : WALK_RIGHT;
+                end
+            end else begin
+                next_state = state;
+            end
+        end
+        DIGGING_LEFT, DIGGING_RIGHT: begin
+            if (!ground) begin
+                next_state = (state == DIGGING_LEFT) ? FALLING_LEFT : FALLING_RIGHT;
+            end else begin
+                next_state = state;
+            end
+        end
+        SPLATTERED: begin
+            next_state = SPLATTERED; // Remain splattered
+        end
+        default: begin
+            next_state = WALK_LEFT; // Default state
+        end
+    endcase
+end
+
+always @(*) begin
+    walk_left = (state == WALK_LEFT);
+    walk_right = (state == WALK_RIGHT);
+    aaah = (state == FALLING_LEFT) || (state == FALLING_RIGHT);
+    digging = (state == DIGGING_LEFT) || (state == DIGGING_RIGHT);
+end
+```
+
+### Further Testing
+
+After applying these fixes, it is essential to rerun the testbench and verify that the outputs match the expected behavior. Adjustments may be necessary based on additional feedback from the simulation.

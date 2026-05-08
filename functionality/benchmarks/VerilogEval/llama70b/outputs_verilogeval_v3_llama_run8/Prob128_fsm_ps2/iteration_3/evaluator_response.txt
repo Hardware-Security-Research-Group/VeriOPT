@@ -1,0 +1,63 @@
+Based on the error output, it appears that the `done` signal in the `TopModule` is not matching the `done` signal in the `RefModule` for 90 out of 400 samples. The first mismatch occurs at time 210.
+
+After reviewing the code, I notice that the issue is likely due to the fact that the `DONE` state is defined as `2'b10`, which is the same as the `BYTE2` state. This could potentially cause a conflict between the two states.
+
+To fix this, I suggest changing the definition of the `DONE` state to a unique value, such as `2'b100`. This will ensure that the `DONE` state is distinct from the `BYTE2` and `BYTE3` states.
+
+However, since we are using a 2-bit register to store the state, we cannot use `2'b100` as the value for the `DONE` state. Instead, we can use a 3-bit register to store the state.
+
+Here is the corrected code:
+
+```verilog
+reg [2:0] state; // 3-bit register to hold the current state
+parameter IDLE = 3'b000; // initial state, waiting for a byte with in[3]=1
+parameter BYTE1 = 3'b001; // first byte of a message received, waiting for the next two bytes
+parameter BYTE2 = 3'b010; // second byte of a message received, waiting for the third byte
+parameter BYTE3 = 3'b011; // third byte of a message received
+parameter DONE = 3'b100; // done state, hold done signal high for at least one clock cycle
+```
+
+With this change, the `DONE` state is distinct from the `BYTE2` and `BYTE3` states, and the code should work correctly.
+
+Additionally, I suggest updating the always block to handle the new state values:
+
+```verilog
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= IDLE;
+        done <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                done <= 0;
+                if (in[3] == 1'b1) begin
+                    state <= BYTE1;
+                end else begin
+                    state <= IDLE;
+                end
+            end
+            BYTE1: begin
+                done <= 0;
+                state <= BYTE2;
+            end
+            BYTE2: begin
+                done <= 0;
+                state <= BYTE3;
+            end
+            BYTE3: begin
+                if (in[3] == 1'b0) begin
+                    state <= DONE;
+                end else begin
+                    state <= IDLE;
+                end
+            end
+            DONE: begin
+                done <= 1;
+                state <= IDLE;
+            end
+        endcase
+    end
+end
+```
+
+With these changes, the code should work correctly and the `done` signal should match the `done` signal in the `RefModule`.

@@ -1,0 +1,111 @@
+The "Timeout" error in the testbench usually indicates that the simulation is waiting indefinitely for a signal change or is stuck in a state where the expected condition is never met. In this context, the error suggests that the `res_valid` signal is not being asserted as expected, causing the testbench to wait indefinitely for it to become high.
+
+### Possible Causes and Fixes:
+
+1. **Division Process Logic:**
+   - The division logic may not be correctly updating the shift register (`SR`) or the counter (`cnt`), preventing `res_valid` from being asserted.
+
+2. **Counter and Shift Register Logic:**
+   - Ensure that the counter increments correctly and that the division logic updates the shift register (`SR`) properly. The subtraction and restore logic might be incorrect or not functioning as intended.
+
+3. **Result Validity Management:**
+   - Verify that `res_valid_reg` is being set correctly once the division process is complete. The logic should ensure that when `cnt` reaches 8, the division process is marked as complete.
+
+4. **Signal Initialization:**
+   - Check the initialization of signals such as `SR` and `NEG_DIVISOR` to ensure they are initialized correctly based on the input conditions.
+
+### Suggested Fixes:
+
+- **Debug Division Logic:**
+  - Print debug messages at key points to ensure that the division logic is correctly implemented and that `cnt` and `start_cnt` are set/reset as expected.
+  
+- **Review and Correct Shift and Subtraction Logic:**
+  - Double-check the logic for updating the shift register and handling the subtraction result. Ensure the conditions for restoring values are correct.
+
+- **Ensure `res_valid` Assertion:**
+  - Verify that `res_valid_reg` is set high when the division is complete and that the shift register values are properly assigned to `result`.
+
+Below is an updated version of the division logic with additional comments for debugging:
+
+```verilog
+module radix2_div (
+    input clk,
+    input rst,
+    input sign,
+    input [7:0] dividend,
+    input [7:0] divisor,
+    input opn_valid,
+    input res_ready,  // New input port for result readiness
+    output reg res_valid,
+    output reg [15:0] result
+);
+
+    // Parameters
+    parameter WIDTH = 8;
+
+    // Registers and Wires
+    reg [15:0] SR;  // Shift register for intermediate storage
+    reg [7:0] abs_dividend, abs_divisor;  // Absolute values of dividend and divisor
+    reg [8:0] NEG_DIVISOR;  // Negated absolute value of divisor
+    reg [3:0] cnt;  // Counter for division iterations
+    reg start_cnt;  // Indicates the start of the division process
+    reg res_valid_reg;  // Internal register for result validity
+
+    // Reset Logic and Operation Start
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            cnt <= 0;
+            start_cnt <= 0;
+            res_valid_reg <= 0;
+            SR <= 0;
+            result <= 0;
+        end else if (opn_valid && !res_valid_reg) begin
+            // Capture inputs and initialize
+            abs_dividend <= sign ? (dividend[7] ? -dividend : dividend) : dividend;
+            abs_divisor <= sign ? (divisor[7] ? -divisor : divisor) : divisor;
+            SR <= {8'b0, abs_dividend} << 1;  // Initialize SR with shifted dividend
+            NEG_DIVISOR <= -abs_divisor;  // Calculate negated divisor
+            cnt <= 1;
+            start_cnt <= 1;
+        end
+    end
+
+    // Division Process
+    always @(posedge clk) begin
+        if (start_cnt) begin
+            if (cnt == 8) begin
+                // Division complete
+                cnt <= 0;
+                start_cnt <= 0;
+                res_valid_reg <= 1;
+                if (sign && (dividend[7] ^ divisor[7])) begin
+                    result <= {SR[15:8], -SR[7:0]};  // Adjust for signed division
+                end else begin
+                    result <= {SR[15:8], SR[7:0]};  // Normal unsigned result
+                end
+            end else begin
+                // Increment counter and update SR
+                cnt <= cnt + 1;
+                {SR[15:0], SR[15]} <= {SR[14:0], 1'b0} - {NEG_DIVISOR, 1'b1};
+                if (SR[15]) begin
+                    SR[7:0] <= SR[7:0] + abs_divisor;  // Restore if subtraction is negative
+                end
+            end
+        end
+    end
+
+    // Result Validity Management
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            res_valid <= 0;
+        end else if (res_ready) begin
+            res_valid <= 0;  // Fix: Clear res_valid when the result is consumed
+        end else begin
+            res_valid <= res_valid_reg;
+        end
+    end
+
+endmodule
+```
+
+With these adjustments, test the module again to see if it resolves the timeout issue. If the problem persists, further debugging may be required to ensure that the division logic correctly completes within the expected cycles.

@@ -1,0 +1,122 @@
+The persistent mismatches in the `done` signal output indicate that the FSM may still have issues handling the serial communication protocol. Here are some potential issues and suggested fixes:
+
+### Potential Issues and Suggested Fixes
+
+1. **Start Bit Handling:**
+   - Ensure the transition from `IDLE` to `START` only occurs when the line is idle and then transitions to low, indicating the start bit. The condition `if (in_sync && !in)` should be properly checked.
+
+2. **Transition Timing for `done` Signal:**
+   - The `done` signal should be set precisely when transitioning from `STOP` to `IDLE` after a successful stop bit verification. Ensure that this timing is correct.
+
+3. **Error Handling:**
+   - Double-check the transition conditions in the `ERROR` state to ensure it transitions to `IDLE` only when the line is confirmed idle.
+
+4. **Debugging FSM Transitions:**
+   - Verify that all state transitions are correctly implemented and align with the expected protocol behavior. This includes ensuring the bit counting and transitions between states are correctly implemented.
+
+### Revised Code with Potential Fixes
+
+Here is a revised approach with potential fixes:
+
+- Adjust the `IDLE` to `START` transition logic to ensure it only occurs after a valid idle state.
+- Ensure all state transitions are robust and correctly handle the logic for the start, data, and stop bits.
+
+```verilog
+module TopModule (
+    input wire clk,
+    input wire reset,
+    input wire in,
+    output reg done
+);
+
+// State Definitions
+localparam IDLE  = 2'b00,
+           START = 2'b01,
+           DATA  = 2'b10,
+           STOP  = 2'b11,
+           ERROR = 2'b10;  // New state for handling errors
+
+// Registers for FSM, counter, and data storage
+reg [1:0] state, next_state;
+reg [3:0] bit_count; // To count data bits (0 to 8)
+reg [7:0] data_shift_reg; // To store the received data bits
+reg in_sync; // Synchronized input
+
+// Input Synchronization
+always @(posedge clk or posedge reset) begin
+    if (reset)
+        in_sync <= 1'b1; // Assume line is idle when reset
+    else
+        in_sync <= in;
+end
+
+// State Transition and Output Logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= IDLE;
+        bit_count <= 4'd0;
+        data_shift_reg <= 8'd0;
+        done <= 1'b0;
+    end else begin
+        state <= next_state;
+        
+        // Data reception and bit counting
+        if (state == DATA) begin
+            data_shift_reg <= {in_sync, data_shift_reg[7:1]};
+            bit_count <= bit_count + 1'b1;
+        end else if (state != DATA) begin
+            bit_count <= 4'd0;
+        end
+
+        // Output Logic
+        done <= 1'b0; // Reset the done signal
+        if (state == STOP && in_sync == 1'b1 && next_state == IDLE) // Check stop bit and transition to IDLE
+            done <= 1'b1; // Set done when a full byte is correctly received
+    end
+end
+
+// Next State Logic
+always @(*) begin
+    next_state = state; // Default to hold state
+    case (state)
+        IDLE: begin
+            // Wait for start bit (0) from an idle line
+            if (in_sync && !in)
+                next_state = START;
+        end
+        
+        START: begin
+            // Transition to DATA state
+            next_state = DATA;
+        end
+        
+        DATA: begin
+            // Wait for 8 data bits
+            if (bit_count == 4'd8)
+                next_state = STOP;
+        end
+        
+        STOP: begin
+            // Verify stop bit (1)
+            if (in_sync)
+                next_state = IDLE; // Byte received correctly, go idle
+            else
+                next_state = ERROR; // Incorrect stop bit, handle error
+        end
+
+        ERROR: begin
+            // Wait for line to go idle before attempting to receive again
+            if (in_sync)
+                next_state = IDLE;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Key Adjustments:
+- Ensure the correct detection of the start bit from an idle state.
+- Adjust state transition logic to ensure correct handling of the `done` signal and robust state transitions.
+
+These modifications should help address the mismatches and ensure proper functionality.

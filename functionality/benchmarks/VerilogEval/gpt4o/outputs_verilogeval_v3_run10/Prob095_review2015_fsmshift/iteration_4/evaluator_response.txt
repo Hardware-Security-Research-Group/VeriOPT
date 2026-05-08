@@ -1,0 +1,90 @@
+The testbench results indicate a significant number of mismatches with the `shift_ena` signal, starting at time 390, with 123 mismatches out of 200 samples. This suggests that the FSM logic is not correctly handling the `shift_ena` assertion across different scenarios, especially with respect to the reset behavior and state transitions.
+
+### Evaluation of Errors:
+
+1. **Reset Handling**:
+   - The FSM logic may not be correctly initializing or transitioning states upon reset. The reset condition needs to be handled in a way that ensures consistent behavior across different clock cycles.
+   
+2. **State Transition and Counter Logic**:
+   - The transition logic from `SHIFTING` to `IDLE`, and back to `SHIFTING` after a reset, may not be correctly implemented or synchronized, leading to unexpected behavior in `shift_ena`.
+
+3. **Output Logic Synchronization**:
+   - There might be an issue with the way `shift_ena` is being driven, particularly in ensuring that it is asserted for exactly 4 cycles and then consistently deasserted.
+
+### Suggested Fixes:
+
+1. **Ensure Proper Synchronous Reset Handling**:
+   - Make sure the reset logic is properly synchronized with the clock edge to ensure consistent initialization and state transitions.
+
+2. **Review State Transition Logic**:
+   - Ensure that state transitions properly handle all conditions, especially for transitions from `SHIFTING` to `IDLE` and vice versa.
+
+3. **Refine Counter Logic**:
+   - Ensure the counter logic is precise and only increments as intended, resetting correctly when transitioning back to `IDLE`.
+
+4. **Verify Output Logic**:
+   - Ensure `shift_ena` is driven correctly and consistently reflects the state of the FSM, particularly during transitions and reset conditions.
+
+Below is a refined version of the code with these considerations:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    output reg shift_ena
+);
+
+// Step 1: Parameters for FSM states
+parameter IDLE = 1'b0;
+parameter SHIFTING = 1'b1;
+
+// Step 2: Registers for FSM state and shift counter
+reg state, next_state;
+reg [2:0] shift_counter;  // 3-bit counter to count up to 4
+
+// Step 3: State Transition Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Ensure initial state is properly set on reset
+        state <= SHIFTING;
+        shift_counter <= 3'b000;  // Reset the counter
+    end else begin
+        // Update the state based on next_state logic
+        state <= next_state;
+    end
+end
+
+// Step 4: Output Logic and Next State Logic
+always @(*) begin
+    case (state)
+        IDLE: begin
+            // In IDLE state, shift_ena should be 0
+            shift_ena = 1'b0;
+            if (reset) begin
+                // Transition to SHIFTING on reset
+                next_state = SHIFTING;
+                shift_counter = 3'b000;  // Reset counter on entering SHIFTING
+            end else begin
+                next_state = IDLE;
+            end
+        end
+
+        SHIFTING: begin
+            // In SHIFTING state, assert shift_ena and increment counter
+            shift_ena = 1'b1;
+            if (shift_counter == 3'd3) begin
+                // Transition to IDLE after exactly 4 cycles
+                next_state = IDLE;
+                shift_counter = 3'b000;  // Reset counter
+            end else begin
+                shift_counter = shift_counter + 1'b1;  // Increment counter
+                next_state = SHIFTING;
+            end
+        end
+    endcase
+end
+
+endmodule
+```
+
+This version should address the mismatches by ensuring consistent behavior across different scenarios, especially with respect to reset and state transitions.

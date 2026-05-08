@@ -1,0 +1,88 @@
+module radix2_div (
+    input wire clk,             // Clock signal for synchronous operation
+    input wire rst,             // Reset signal
+    input wire sign,            // Sign indicator for signed (1) / unsigned (0) operation
+    input wire [7:0] dividend,  // 8-bit dividend input
+    input wire [7:0] divisor,   // 8-bit divisor input
+    input wire opn_valid,       // Operation valid signal
+    input wire res_ready,       // Result ready signal for consumption
+    output reg res_valid,       // Result valid signal
+    output reg [15:0] result    // 16-bit result (remainder: upper 8 bits, quotient: lower 8 bits)
+);
+
+    // Internal Parameters
+    parameter WIDTH = 8;
+    parameter RESULT_WIDTH = 16;
+
+    // Internal Registers and Wires
+    reg [RESULT_WIDTH-1:0] SR;        // Shift register for intermediate results
+    reg [WIDTH-1:0] NEG_DIVISOR;      // Negated divisor value
+    reg [3:0] cnt;                    // Counter for division steps
+    reg start_cnt;                    // Flag to start counting
+    wire [WIDTH-1:0] dividend_abs;    // Absolute value of dividend
+    wire [WIDTH-1:0] divisor_abs;     // Absolute value of divisor
+    reg [WIDTH:0] subtraction_result; // Change from wire to reg for subtraction result
+    wire carry_out;                   // Carry-out from subtraction
+
+    // Step 2: Input Handling
+    wire [WIDTH-1:0] dividend_signed = sign ? (dividend[WIDTH-1] ? ~dividend + 1 : dividend) : dividend;
+    wire [WIDTH-1:0] divisor_signed = sign ? (divisor[WIDTH-1] ? ~divisor + 1 : divisor) : divisor;
+    
+    assign dividend_abs = dividend_signed;
+    assign divisor_abs = divisor_signed;
+
+    // Step 3: Initial Setup
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            SR <= 0;
+            NEG_DIVISOR <= 0;
+            cnt <= 0;
+            start_cnt <= 0;
+            res_valid <= 0;
+        end else if (opn_valid && !res_valid) begin
+            SR <= {dividend_abs, 1'b0};  // Initialize shift register with dividend_abs shifted left
+            NEG_DIVISOR <= ~divisor_abs + 1; // Calculate two's complement for NEG_DIVISOR
+            cnt <= 1;
+            start_cnt <= 1;
+        end
+    end
+
+    // Step 4: Division Process
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            cnt <= 0;
+            start_cnt <= 0;
+        end else if (start_cnt) begin
+            if (cnt == 8) begin
+                // Division complete
+                cnt <= 0;
+                start_cnt <= 0;
+                // Step 4b: Update SR with final result
+                if (!sign) begin
+                    result <= SR; // Unsigned result
+                end else begin
+                    // Signed result handling, adjust signs if necessary
+                    result <= (dividend[7] ^ divisor[7]) ? ~SR + 1 : SR;
+                end
+                res_valid <= 1;
+            end else begin
+                // Step 4c: Increment counter and process division
+                cnt <= cnt + 1;
+                // Perform subtraction
+                subtraction_result = {SR[RESULT_WIDTH-2:0], 1'b0} + NEG_DIVISOR;
+                // Update SR based on subtraction result
+                if (!subtraction_result[WIDTH]) begin
+                    SR <= {subtraction_result[WIDTH-1:0], 1'b1}; // Successful subtraction
+                end else begin
+                    SR <= {SR[RESULT_WIDTH-2:0], 1'b0}; // Unsuccessful subtraction
+                end
+            end
+        end else if (res_valid && res_ready) begin
+            // Step 5: Result Management
+            res_valid <= 0;
+        end
+    end
+
+    // Step 6: Output Assignment (handled in Step 4b)
+
+endmodule

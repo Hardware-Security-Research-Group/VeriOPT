@@ -1,0 +1,147 @@
+Based on the simulation output, it appears that there are 121 mismatches between the expected output and the actual output of the TopModule. The first mismatch occurs at time 5.
+
+After reviewing the code, I notice that the issue might be due to the fact that the walk_left and walk_right outputs are being assigned values based on the current_state, but the current_state is not being updated correctly.
+
+To fix this issue, I suggest modifying the code to update the current_state correctly based on the bump_left and bump_right inputs. Here is an example of how the code could be modified:
+```verilog
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        current_state <= WALK_LEFT;
+        walk_left <= 1'b1;
+        walk_right <= 1'b0;
+    end else begin
+        case ({bump_left, bump_right})
+            2'b00: begin
+                walk_left <=!current_state;
+                walk_right <= current_state;
+            end
+            2'b01: begin
+                current_state <= WALK_RIGHT;
+                walk_left <= 1'b0;
+                walk_right <= 1'b1;
+            end
+            2'b10: begin
+                current_state <= WALK_LEFT;
+                walk_left <= 1'b1;
+                walk_right <= 1'b0;
+            end
+            2'b11: begin
+                current_state <=!current_state;
+                if (current_state) begin
+                    walk_left <= 1'b0;
+                    walk_right <= 1'b1;
+                end else begin
+                    walk_left <= 1'b1;
+                    walk_right <= 1'b0;
+                end
+            end
+        endcase
+    end
+end
+```
+However, this code still has an issue. The problem is that the current_state is being updated based on its own value, which can cause a problem when both bump_left and bump_right are 1. To fix this issue, we need to update the current_state based on the previous value of current_state, not the current value. Here is an example of how the code could be modified:
+```verilog
+reg prev_current_state;
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        current_state <= WALK_LEFT;
+        prev_current_state <= WALK_LEFT;
+        walk_left <= 1'b1;
+        walk_right <= 1'b0;
+    end else begin
+        case ({bump_left, bump_right})
+            2'b00: begin
+                walk_left <=!prev_current_state;
+                walk_right <= prev_current_state;
+            end
+            2'b01: begin
+                current_state <= WALK_RIGHT;
+                prev_current_state <= WALK_RIGHT;
+                walk_left <= 1'b0;
+                walk_right <= 1'b1;
+            end
+            2'b10: begin
+                current_state <= WALK_LEFT;
+                prev_current_state <= WALK_LEFT;
+                walk_left <= 1'b1;
+                walk_right <= 1'b0;
+            end
+            2'b11: begin
+                current_state <=!prev_current_state;
+                prev_current_state <=!prev_current_state;
+                if (prev_current_state) begin
+                    walk_left <= 1'b0;
+                    walk_right <= 1'b1;
+                end else begin
+                    walk_left <= 1'b1;
+                    walk_right <= 1'b0;
+                end
+            end
+        endcase
+    end
+end
+```
+This code should fix the issue and provide the correct output. 
+
+The complete code should look like this:
+```verilog
+module TopModule(
+    input clk,
+    input areset,
+    input bump_left,
+    input bump_right,
+    output reg walk_left,
+    output reg walk_right
+);
+
+// Define the states
+localparam WALK_LEFT = 1'b0;
+localparam WALK_RIGHT = 1'b1;
+
+// Define the current state
+reg current_state;
+reg prev_current_state;
+
+// Step 1: Define the states and inputs of the finite state machine
+// Step 2: Determine the state transition logic
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        current_state <= WALK_LEFT;
+        prev_current_state <= WALK_LEFT;
+        walk_left <= 1'b1;
+        walk_right <= 1'b0;
+    end else begin
+        case ({bump_left, bump_right})
+            2'b00: begin
+                walk_left <=!prev_current_state;
+                walk_right <= prev_current_state;
+            end
+            2'b01: begin
+                current_state <= WALK_RIGHT;
+                prev_current_state <= WALK_RIGHT;
+                walk_left <= 1'b0;
+                walk_right <= 1'b1;
+            end
+            2'b10: begin
+                current_state <= WALK_LEFT;
+                prev_current_state <= WALK_LEFT;
+                walk_left <= 1'b1;
+                walk_right <= 1'b0;
+            end
+            2'b11: begin
+                current_state <=!prev_current_state;
+                prev_current_state <=!prev_current_state;
+                if (prev_current_state) begin
+                    walk_left <= 1'b0;
+                    walk_right <= 1'b1;
+                end else begin
+                    walk_left <= 1'b1;
+                    walk_right <= 1'b0;
+                end
+            end
+        endcase
+    end
+end
+
+endmodule
+```

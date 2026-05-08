@@ -1,0 +1,69 @@
+After analyzing the error messages, it appears that the code still has some issues with the state machine. The output signals `walk_left`, `walk_right`, `aaah`, and `digging` are not matching the expected values, indicating that the state machine is not transitioning correctly.
+
+To fix these issues, I would suggest the following:
+
+1. Review the state machine transitions: Double-check the state machine transitions to ensure that they are correct and consistent with the problem statement. Make sure that the transitions are handled correctly for all possible input combinations.
+2. Check for missing or incorrect edge cases: Verify that all possible edge cases are handled correctly, including cases where multiple inputs are true at the same time.
+3. Verify the output signal assignments: Ensure that the output signal assignments are correct and consistent with the state machine transitions.
+4. Check for asynchronous reset issues: Verify that the asynchronous reset is handled correctly and that the state machine is reset to the correct state when the reset signal is asserted.
+
+Specifically, the error messages indicate that the `walk_left` and `walk_right` signals are not matching the expected values, suggesting that the state machine is not transitioning correctly between the walking left and walking right states. The `aaah` signal is also not matching the expected value, indicating that the state machine is not transitioning correctly to the falling state. The `digging` signal is also not matching the expected value, suggesting that the state machine is not transitioning correctly to the digging state.
+
+To fix these issues, I would suggest reviewing the state machine transitions and output signal assignments to ensure that they are correct and consistent with the problem statement. Additionally, I would suggest verifying that all possible edge cases are handled correctly and that the asynchronous reset is handled correctly.
+
+Here is an updated version of the code with some potential fixes:
+```verilog
+always @(*) begin
+    // Initialize next_state to current_state
+    next_state = current_state;
+
+    // State transitions
+    case (current_state)
+        `WALK_LEFT: begin
+            // If bump_left is 1, switch to walking right
+            if (bump_left) next_state = `WALK_RIGHT;
+            // If bump_right is 1, switch to walking left
+            else if (bump_right) next_state = `WALK_LEFT; // no change
+            // If ground is 0, switch to falling
+            else if (!ground) next_state = `FALLING;
+            // If dig is 1, switch to digging
+            else if (dig && ground) next_state = `DIGGING; // only dig if on ground
+            // Handle both bump_left and bump_right being true at the same time
+            else if (bump_left && bump_right) begin
+                next_state = (current_state == `WALK_LEFT) ? `WALK_RIGHT : `WALK_LEFT;
+                // Update direction accordingly
+                direction <= (current_state == `WALK_LEFT) ? 1'b1 : 1'b0;
+            end
+        end
+        `WALK_RIGHT: begin
+            // If bump_right is 1, switch to walking left
+            if (bump_right) next_state = `WALK_LEFT;
+            // If bump_left is 1, switch to walking right
+            else if (bump_left) next_state = `WALK_RIGHT; // no change
+            // If ground is 0, switch to falling
+            else if (!ground) next_state = `FALLING;
+            // If dig is 1, switch to digging
+            else if (dig && ground) next_state = `DIGGING; // only dig if on ground
+            // Handle both bump_left and bump_right being true at the same time
+            else if (bump_left && bump_right) begin
+                next_state = (current_state == `WALK_RIGHT) ? `WALK_LEFT : `WALK_RIGHT;
+                // Update direction accordingly
+                direction <= (current_state == `WALK_RIGHT) ? 1'b0 : 1'b1;
+            end
+        end
+        `FALLING: begin
+            // If ground is 1, switch to walking in the same direction as before the fall
+            if (ground) next_state = (prev_direction == 1'b0) ? `WALK_LEFT : `WALK_RIGHT;
+            // Handle bump_left and bump_right being true at the same time
+            else if (bump_left && bump_right) next_state = `FALLING;
+        end
+        `DIGGING: begin
+            // If ground is 0, switch to falling
+            if (!ground) next_state = `FALLING;
+            // Handle bump_left and bump_right being true at the same time
+            else if (bump_left && bump_right) next_state = `DIGGING;
+        end
+    endcase
+end
+```
+Note that this is just one possible solution, and you may need to modify the code further to ensure that it works correctly in all cases.

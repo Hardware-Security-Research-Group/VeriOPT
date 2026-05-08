@@ -1,0 +1,99 @@
+After evaluating the errors, I have found that the issue is due to the use of the `for` loop inside the `always` block. In Verilog, `for` loops are not allowed inside `always` blocks.
+
+To fix this issue, you can use a different approach to implement the quantized GEMM logic. One possible solution is to use a separate `always` block for each iteration of the `for` loop.
+
+Here is an example of how you can modify your code to fix the issue:
+
+```verilog
+// Step 4: Implement the quantized GEMM logic
+reg [VLEN-1:0][VLEN-1:0][ACC_W-1:0] C_acc; // accumulator for C
+genvar m, n;
+generate
+    for (m = 0; m < VLEN; m++) begin
+        for (n = 0; n < VLEN; n++) begin
+            reg [ACC_W-1:0] temp;
+            always @(posedge clk or negedge rst) begin
+                if (~rst) begin
+                    C_acc[m][n] <= 'd0;
+                end else begin
+                    temp = 'd0;
+                    for (int p = 0; p < K; p++) begin
+                        temp = temp + $signed(A_q[m][p] - $signed(zp_A)) * $signed(B_q[p][n] - $signed(zp_B));
+                    end
+                    C_acc[m][n] <= temp;
+                end
+            end
+        end
+    end
+endgenerate
+```
+
+However, this approach will still not work because the `for` loop is not allowed inside the `always` block.
+
+A better approach is to use a separate `always` block for each iteration of the `for` loop. Here is an example of how you can modify your code to fix the issue:
+
+```verilog
+// Step 4: Implement the quantized GEMM logic
+reg [VLEN-1:0][VLEN-1:0][ACC_W-1:0] C_acc; // accumulator for C
+reg [VLEN-1:0][VLEN-1:0][ACC_W-1:0] temp; // temporary register
+genvar m, n, p;
+generate
+    for (m = 0; m < VLEN; m++) begin
+        for (n = 0; n < VLEN; n++) begin
+            always @(posedge clk or negedge rst) begin
+                if (~rst) begin
+                    C_acc[m][n] <= 'd0;
+                end else begin
+                    if (p == 0) begin
+                        temp[m][n] <= $signed(A_q[m][p] - $signed(zp_A)) * $signed(B_q[p][n] - $signed(zp_B));
+                    end else begin
+                        temp[m][n] <= temp[m][n] + $signed(A_q[m][p] - $signed(zp_A)) * $signed(B_q[p][n] - $signed(zp_B));
+                    end
+                    if (p == K-1) begin
+                        C_acc[m][n] <= temp[m][n];
+                    end
+                end
+            end
+        end
+    end
+endgenerate
+```
+
+However, this approach will still not work because the `p` variable is not defined.
+
+A better approach is to use a separate `always` block for each iteration of the `for` loop and use a counter to keep track of the current iteration. Here is an example of how you can modify your code to fix the issue:
+
+```verilog
+// Step 4: Implement the quantized GEMM logic
+reg [VLEN-1:0][VLEN-1:0][ACC_W-1:0] C_acc; // accumulator for C
+reg [VLEN-1:0][VLEN-1:0][ACC_W-1:0] temp; // temporary register
+reg [5:0] p; // counter
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        p <= 'd0;
+        C_acc <= 'd0;
+        temp <= 'd0;
+    end else begin
+        if (p < K) begin
+            for (int m = 0; m < VLEN; m++) begin
+                for (int n = 0; n < VLEN; n++) begin
+                    if (p == 0) begin
+                        temp[m][n] <= $signed(A_q[m][p] - $signed(zp_A)) * $signed(B_q[p][n] - $signed(zp_B));
+                    end else begin
+                        temp[m][n] <= temp[m][n] + $signed(A_q[m][p] - $signed(zp_A)) * $signed(B_q[p][n] - $signed(zp_B));
+                    end
+                end
+            end
+            p <= p + 1;
+        end else begin
+            for (int m = 0; m < VLEN; m++) begin
+                for (int n = 0; n < VLEN; n++) begin
+                    C_acc[m][n] <= temp[m][n];
+                end
+            end
+        end
+    end
+end
+```
+
+This approach should work correctly and fix the issue.

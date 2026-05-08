@@ -1,0 +1,50 @@
+To implement the `fp_highpass_fir` module, we need to carefully plan the design by breaking it down into manageable steps. Here's how we can approach it as a planner:
+
+### Parameters:
+- `TAP_CNT`: Number of taps, which must be an odd number between 15 and 127.
+- `PIPE_DEPTH`: Pipeline depth for each multiplier/adder, which determines the latency of the arithmetic operations.
+
+### Implementation Steps:
+
+1. **Module Declaration and Parameterization:**
+   - Declare the module `fp_highpass_fir` with input and output ports as specified.
+   - Use parameters `TAP_CNT` and `PIPE_DEPTH` to configure the number of taps and the pipeline depth for arithmetic operations.
+
+2. **Internal Registers and Wires:**
+   - Define a tapped delay line to store the most recent `TAP_CNT` samples. Use a shift register structure for this purpose.
+   - Declare a memory to hold the FIR coefficients. These can be initialized at compile time or loaded at runtime.
+   - Define registers or wires to hold intermediate results for the multiplication and addition operations.
+   - Declare a counter to keep track of the number of input samples received since reset.
+
+3. **Input Handling:**
+   - Implement logic to handle the `valid_in` handshake, ensuring data is only processed when the input is valid.
+   - Reset the tapped delay line and sample counter on the active-high synchronous reset (`rst`).
+
+4. **Tapped Delay Line:**
+   - On each clock cycle, if `valid_in` is asserted, shift the new input sample into the tapped delay line.
+   - Use zero-extension for initial `TAP_CNT−1` cycles after reset, inserting `+0.0` IEEE-754 float to handle edge cases.
+
+5. **Coefficient Multiplication:**
+   - Implement a pipelined IEEE-754 floating-point multiplier for each tap. Multiply each sample in the delay line by its corresponding coefficient from `coeffs_mem`.
+   - Use a separate pipeline stage for each multiplier, configurable via the `PIPE_DEPTH` parameter.
+
+6. **Adder Tree for Accumulation:**
+   - Sum the products of the multipliers using a pipelined IEEE-754 adder tree. This tree should be balanced to minimize latency.
+   - Implement pipeline stages in the adder tree as specified by `PIPE_DEPTH`.
+
+7. **Output Generation:**
+   - After the necessary number of pipeline stages, produce the high-pass filtered output sample.
+   - Assert `valid_out` when a valid filtered sample is available at `data_out`.
+
+8. **Coefficient Symmetry Optimization (Optional):**
+   - If applicable, optimize the filter implementation by using the symmetry of high-pass FIR coefficients. This can involve summing pairs of samples before applying the multiplier, reducing the number of multiplications.
+
+9. **Optional Features:**
+   - Implement runtime coefficient update functionality, allowing coefficients to be changed dynamically without restarting the module.
+   - Allow configuration of floating-point rounding mode as a parameterized option.
+
+10. **Testing and Verification:**
+    - Develop a testbench to simulate the module, verifying functionality against known high-pass filter responses.
+    - Ensure the module meets the performance expectation of producing one valid output per clock cycle after the initial pipeline fill.
+
+By following these steps, we can systematically build a parameterizable and efficient `fp_highpass_fir` module that meets the design constraints and performance expectations outlined in the problem statement.

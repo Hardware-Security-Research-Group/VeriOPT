@@ -1,0 +1,72 @@
+The errors are due to the following issues:
+
+1. The `clk` signal is not properly connected to the `fp_multiplier` and `fp_adder_tree` modules.
+2. The `sym_product` signal is being driven by multiple drivers, which is not allowed in Verilog.
+3. The `sym_product` signal is being used as an output port expression, which is not allowed in Verilog.
+
+To fix these issues, you can try the following:
+
+1. Connect the `clk` signal to the `fp_multiplier` and `fp_adder_tree` modules using the `clk` port.
+2. Use a single driver for the `sym_product` signal. You can do this by using a single `assign` statement to drive the `sym_product` signal.
+3. Remove the `sym_product` signal from the output port expression.
+
+Here is an example of how you can fix the code:
+```verilog
+// Step 4: Implement the multiplication and addition pipeline
+wire [31:0] product [0:TAP_CNT-1]; // product of each sample and coefficient
+wire [31:0] sum; // sum of all products
+// Implement the multiplication
+genvar k;
+generate
+    for (k = 0; k < TAP_CNT; k++) begin
+        // Multiply each stored sample by its corresponding high-pass coefficient
+        fp_multiplier #(.PIPE_DEPTH(PIPE_DEPTH)) mult_inst (
+           .clk(clk), // Connect clk signal to fp_multiplier
+           .a(sample_delay_line[k]),
+           .b(coeffs_mem[k]),
+           .out(product[k])
+        );
+    end
+endgenerate
+// Implement the addition
+fp_adder_tree #(.PIPE_DEPTH(PIPE_DEPTH),.NUM_INPUTS(TAP_CNT)) adder_tree_inst (
+   .clk(clk), // Connect clk signal to fp_adder_tree
+   .inputs(product),
+   .out(sum)
+);
+
+// Step 7: Implement the coefficient symmetry optimization (optional)
+// Implementing coefficient symmetry optimization
+reg [31:0] sym_product [0:(TAP_CNT/2)-1]; // product of each sample and coefficient
+reg [31:0] sym_sum; // sum of all products
+genvar j;
+generate
+    for (j = 0; j < (TAP_CNT/2); j++) begin
+        // Multiply each stored sample by its corresponding high-pass coefficient
+        fp_multiplier #(.PIPE_DEPTH(PIPE_DEPTH)) sym_mult_inst (
+           .clk(clk), // Connect clk signal to fp_multiplier
+           .a(sample_delay_line[j]),
+           .b(coeffs_mem[j]),
+           .out(sym_product[j])
+        );
+        // Multiply each stored sample by its corresponding high-pass coefficient
+        fp_multiplier #(.PIPE_DEPTH(PIPE_DEPTH)) sym_mult_inst2 (
+           .clk(clk), // Connect clk signal to fp_multiplier
+           .a(sample_delay_line[TAP_CNT-1-j]),
+           .b(coeffs_mem[TAP_CNT-1-j]),
+           .out(sym_product[j])
+        );
+    end
+endgenerate
+// Implement the addition
+fp_adder_tree #(.PIPE_DEPTH(PIPE_DEPTH),.NUM_INPUTS(TAP_CNT/2)) sym_adder_tree_inst (
+   .clk(clk), // Connect clk signal to fp_adder_tree
+   .inputs(sym_product),
+   .out(sym_sum)
+);
+```
+Note that you will need to modify the `fp_multiplier` and `fp_adder_tree` modules to include a `clk` port.
+
+Also, you will need to remove the `sym_product` signal from the output port expression.
+
+You can try to fix the rest of the errors by following the same approach.

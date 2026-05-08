@@ -1,0 +1,138 @@
+The simulation output indicates that there are still mismatches in both the `out_byte` and `done` signals, with the first mismatch occurring at time 110 ps. The total number of mismatched samples is 46 out of 905 samples. Let's evaluate the potential causes of these errors and suggest fixes.
+
+### Analysis of Possible Errors
+
+1. **Timing of `done` Signal Assertion:**
+   - Even with the new `DONE` state, the `done` signal might not be correctly synchronized with the stop bit verification and state transitions.
+
+2. **Data Byte Construction:**
+   - There might be issues with the bit shifting logic or data count handling that could affect the construction of the `data_byte`.
+
+3. **State Transition Conditions:**
+   - Incorrect conditions for transitioning between states, especially from `DATA` to `STOP` and from `STOP` to `DONE`, could cause mismatches in the expected behavior.
+
+4. **Error Handling and Recovery:**
+   - The `ERROR` state might not be correctly handling unexpected conditions or recovering to the `IDLE` state as expected.
+
+### Suggested Fixes
+
+1. **Review and Correct Bit Shifting and Counting:**
+   - Double-check the logic for shifting bits into `data_byte` to ensure that the least significant bit is correctly shifted in first and that the `data_count` is correctly incremented and reset.
+
+2. **Check `done` Signal Timing and Logic:**
+   - Ensure that the `done` signal is asserted at the correct time relative to the stop bit verification and state transitions. Consider using a one-cycle delay or additional flag to manage the timing of the `done` signal.
+
+3. **Modify State Transition Logic:**
+   - Reevaluate the conditions for transitioning between states, especially the logic for verifying the stop bit and transitioning from `DATA` to `STOP`.
+
+4. **Improve Error Handling:**
+   - Ensure that the system can robustly return to the `IDLE` state from the `ERROR` state, particularly after unexpected conditions.
+
+### Implementation of Fixes
+
+Let's modify the code to address these potential issues:
+
+```verilog
+module TopModule(
+    input clk,
+    input in,
+    input reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+    // State definitions
+    parameter IDLE = 3'b000;
+    parameter START = 3'b001;
+    parameter DATA = 3'b010;
+    parameter STOP = 3'b011;
+    parameter DONE = 3'b100; // Maintain DONE state for handling done signal
+    parameter ERROR = 3'b101;
+
+    // Registers for FSM and data handling
+    reg [2:0] state, next_state;
+    reg [2:0] data_count;
+    reg [7:0] data_byte;
+    reg done_next; // Temporary register for done signal logic
+
+    // State Transition Logic
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            // Fix: Reset Condition - Ensure all registers are initialized
+            state <= IDLE;
+            done <= 0;
+            data_byte <= 8'b0;
+            data_count <= 3'b0;
+        end else begin
+            // State transition
+            state <= next_state;
+            done <= done_next; // Update done signal
+        end
+    end
+
+    // Define state transitions and data handling
+    always @(*) begin
+        // Default assignments
+        next_state = state;
+        done_next = 0;
+
+        case (state)
+            IDLE: begin
+                // IDLE State: Wait for start bit
+                if (in == 0) begin
+                    next_state = START;
+                end
+            end
+
+            START: begin
+                // START State: Confirm start bit
+                if (in == 0) begin
+                    next_state = DATA;
+                    data_count = 0;
+                end else begin
+                    next_state = ERROR;
+                end
+            end
+
+            DATA: begin
+                // DATA State: Shift in data bits
+                data_byte = {in, data_byte[7:1]}; // Ensure correct bit order for LSB first
+                if (data_count == 3'b111) begin
+                    next_state = STOP;
+                end
+                data_count = data_count + 1; // Increment data_count after checking
+            end
+
+            STOP: begin
+                // STOP State: Verify stop bit
+                if (in == 1) begin
+                    next_state = DONE; // Transition to DONE state
+                end else begin
+                    next_state = ERROR;
+                end
+            end
+
+            DONE: begin
+                // DONE State: Assert done for one cycle
+                done_next = 1; // Assert done signal
+                out_byte = data_byte; // Update out_byte
+                next_state = IDLE; // Return to IDLE state
+            end
+
+            ERROR: begin
+                // ERROR State: Wait for idle line
+                if (in == 1) begin
+                    next_state = IDLE;
+                end
+            end
+        endcase
+    end
+endmodule
+```
+
+### Explanation of Fixes
+- **Bit Shifting and Counting:** Corrected the order of operations in the `DATA` state to ensure the correct bit order and incrementing `data_count` after checking.
+- **State Transitions:** Ensured that transitions between states are correctly conditioned, particularly for transitioning from `DATA` to `STOP`.
+- **Error Handling:** Confirmed that the `ERROR` state transitions back to `IDLE` when the line is idle.
+
+These changes should help address the remaining mismatches by ensuring proper synchronization and timing of the `done` signal and correct construction of the `out_byte`.

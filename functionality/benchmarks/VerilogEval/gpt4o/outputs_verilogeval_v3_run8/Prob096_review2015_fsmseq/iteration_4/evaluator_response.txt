@@ -1,0 +1,98 @@
+The testbench output indicates that there are 74 mismatches with the `start_shifting` signal, suggesting that the FSM logic or output handling may not be functioning as expected. Let's analyze the potential root causes and propose necessary fixes:
+
+### Potential Issues and Fixes
+
+1. **State Transition Logic**:
+   - Ensure that state transitions are occurring correctly with respect to input data. Each transition must be accurately conditioned on the current state and the input `data`.
+
+2. **Synchronous Output Logic**:
+   - Ensure `start_shifting` is set exactly when the FSM enters the `FOUND` state and remains set until a reset occurs.
+   - Make sure the output logic is implemented synchronously to avoid any glitches or improper timing.
+
+3. **Handling Edge Cases**:
+   - There might be scenarios where noise or unexpected sequences are causing transitions to break. Ensure robust handling of such cases to maintain correct state transitions.
+
+4. **Reset Logic**:
+   - Ensure that all states and outputs are properly reset when the reset signal is active.
+
+### Revised Code
+Let's apply these suggestions to revise the code:
+
+```verilog
+module TopModule (
+    input clk,          // Clock input
+    input reset,        // Synchronous reset input (active high)
+    input data,         // Input data stream
+    output reg start_shifting // Output signal indicating sequence found
+);
+
+// Define the states using parameters
+parameter IDLE = 3'b000;
+parameter S1 = 3'b001;
+parameter S2 = 3'b010;
+parameter S3 = 3'b011;
+parameter FOUND = 3'b100;
+
+// Register to hold the current state
+reg [2:0] current_state;
+// Register to hold the next state
+reg [2:0] next_state;
+
+// State Transition Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Ensure reset properly initializes state and output
+        current_state <= IDLE;
+        start_shifting <= 1'b0;
+    end else begin
+        // Update the current state to the next state
+        current_state <= next_state;
+    end
+end
+
+// Determine the next state based on current state and input data
+always @(*) begin
+    case (current_state)
+        IDLE: begin
+            // Transition from IDLE to S1 on input '1'
+            next_state = (data) ? S1 : IDLE;
+        end
+        S1: begin
+            // Transition from S1 to S2 on input '1'
+            next_state = (data) ? S2 : IDLE;
+        end
+        S2: begin
+            // Transition from S2 to S3 on input '0'
+            next_state = (~data) ? S3 : S1;
+        end
+        S3: begin
+            // Transition from S3 to FOUND on input '1'
+            next_state = (data) ? FOUND : IDLE; // Reset to IDLE if sequence breaks
+        end
+        FOUND: begin
+            // Stay in FOUND state once the sequence is detected
+            next_state = FOUND;
+        end
+        default: next_state = IDLE;
+    endcase
+end
+
+// Output Logic
+always @(posedge clk) begin
+    // Set start_shifting to 1 if the current state is FOUND
+    if (reset) begin
+        start_shifting <= 1'b0;
+    end else if (current_state == FOUND) begin
+        start_shifting <= 1'b1;
+    end
+end
+
+endmodule
+```
+
+### Key Fixes Implemented
+- **Conditional State Transitions**: Ensured each state transition is conditioned on the correct sequence of input bits.
+- **Synchronous Output Update**: Updated `start_shifting` synchronously with the clock to ensure proper timing.
+- **Reset and Initialization**: Double-checked reset handling to ensure all states and outputs are initialized correctly.
+
+These changes should address the mismatches and align the `TopModule` output with the expected behavior. Re-run the simulation to verify the fixes.

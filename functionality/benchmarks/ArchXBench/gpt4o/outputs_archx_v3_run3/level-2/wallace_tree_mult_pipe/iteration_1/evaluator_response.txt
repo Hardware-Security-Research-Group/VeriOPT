@@ -1,0 +1,64 @@
+The error message indicates that there is an issue with array indexing using non-constant expressions. Specifically, the error occurs because the loop variable `i` is being used to index an array in a way that requires constant expressions. In Verilog, you cannot use a loop variable directly to index an array when the index needs to be a constant at compile time.
+
+### Error Evaluation
+
+1. **Array Indexing with Non-constant Index:**
+   - The error arises in the implementation of the Carry-Save Adder (CSA) logic, where the loop variable `i` is used to index arrays in a manner that Verilog expects to be constant. This is likely in the line where `carry` and `sum` are being updated.
+
+### Suggested Fixes
+
+To resolve this issue, you can follow these steps:
+
+1. **Use Two-Level Loop for CSA Indexing:**
+   - Break the CSA logic into stages where each stage is manually unrolled. This means that within each stage, you explicitly define the operations for a fixed number of operations instead of relying on a loop variable for indexing.
+
+2. **Handle Intermediate Results Appropriately:**
+   - Since you're using a pipelined approach, ensure that intermediate results are stored in pipeline registers correctly and that these registers are updated in a way that does not rely on non-constant indexing.
+
+3. **Modify the CSA Logic:**
+   - Rewrite the logic for CSA such that it does not rely on dynamic loop indexing for array accesses. This may involve restructuring how you handle the addition and carry propagation to use fixed indices or manually handle each stage of the CSA tree.
+
+Below is a revised portion of the code reflecting these changes:
+
+```verilog
+// Modified CSA Logic within the wallace_tree_mult module
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        sum <= 0;
+        carry <= 0;
+        valid_out <= 0;
+        done <= 0;
+        for (stage = 0; stage < WIDTH; stage = stage + 1) begin
+            pipeline_reg[stage] <= 0;
+        end
+    end else if (valid_in) begin
+        // Reset sum and carry for new computation
+        sum <= 0;
+        carry <= 0;
+
+        // CSA Tree Logic (Manual Unrolling)
+        // Example for a small number of stages
+        {carry[1], sum[0]} = partial_products[0][0] + partial_products[1][0] + partial_products[2][0];
+        {carry[2], sum[1]} = partial_products[0][1] + partial_products[1][1] + carry[1];
+        // Continue unrolling for all partial products...
+
+        if (PIPELINED) begin
+            // Store intermediate results in pipeline registers
+            pipeline_reg[0] <= {carry, sum};
+            // Update subsequent pipeline stages accordingly
+            // ...
+        end
+
+        // Step 3: Final Carry-Propagate Adder (CPA)
+        product <= sum + carry;
+        valid_out <= 1;
+        done <= 1;
+    end
+end
+```
+
+### Further Actions
+
+- **Manually Unroll the CSA Tree:** Depending on the `WIDTH`, you will need to manually handle each stage of the CSA tree without relying on a loop variable for indexing.
+- **Ensure Proper Pipelining:** Verify that each stage's output is correctly stored in pipeline registers, ensuring that the pipelined design is functioning as expected.
+- **Test Thoroughly:** After implementing these changes, rerun the testbench to verify the correctness of your design and ensure that all test cases pass without errors.

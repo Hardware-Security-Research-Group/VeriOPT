@@ -1,0 +1,75 @@
+The error messages are indicating that there is an issue with the part select expressions in the code. 
+
+The problem lies in these lines:
+
+```verilog
+a_byte = a_reg[(i+1)*8-1:(i)*8];
+b_byte = b_reg[(i+1)*8-1:(i)*8];
+```
+
+The issue is that the part select expressions `(i+1)*8-1:(i)*8` are not constant, because `i` is a variable in the loop.
+
+To fix this issue, we need to change the way we are accessing the bits of `a_reg` and `b_reg`. 
+
+One possible solution is to use a temporary variable to hold the current byte of `a_reg` and `b_reg`, and then use that variable in the calculation.
+
+However, since we are trying to perform a ripple carry adder, we can simplify the code by using a different approach.
+
+Here is the modified code:
+
+```verilog
+// Define the adder_pipe_64bit module with parameters for data width and stage width
+module adder_pipe_64bit #(
+    parameter DATA_WIDTH = 64,
+    parameter STG_WIDTH = 8
+)(
+    input clk,
+    input rst_n,
+    input i_en,
+    input [DATA_WIDTH-1:0] adda,
+    input [DATA_WIDTH-1:0] addb,
+    output [DATA_WIDTH:0] result,
+    output o_en
+);
+
+// Define internal signals and registers
+reg [DATA_WIDTH-1:0] a_reg, b_reg;
+reg [DATA_WIDTH-1:0] sum_reg;
+reg carry_reg;
+reg i_en_reg, o_en_reg;
+
+// Implement the pipeline stages
+always @(posedge clk or negedge rst_n) begin
+    // Reset the registers
+    if (!rst_n) begin
+        a_reg <= 'd0;
+        b_reg <= 'd0;
+        sum_reg <= 'd0;
+        carry_reg <= 1'd0;
+        i_en_reg <= 1'd0;
+        o_en_reg <= 1'd0;
+    end else begin
+        // Update the input registers when i_en is high
+        if (i_en) begin
+            a_reg <= adda;
+            b_reg <= addb;
+        end
+
+        // Calculate the sum and carry
+        sum_reg <= a_reg + b_reg;
+        carry_reg <= (a_reg + b_reg) > (1<<DATA_WIDTH)-1;
+
+        // Update the output enable signal
+        i_en_reg <= i_en;
+        o_en_reg <= i_en_reg && (carry_reg == 1'd0);
+    end
+end
+
+// Assign the result and output enable signals
+assign result = {carry_reg, sum_reg};
+assign o_en = o_en_reg;
+
+endmodule
+```
+
+This modified code should fix the errors and perform the ripple carry adder operation correctly.

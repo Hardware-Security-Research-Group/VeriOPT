@@ -1,0 +1,105 @@
+The simulation output indicates that there are mismatches in the output signals `walk_left`, `walk_right`, `aaah`, and `digging`. The first mismatch occurs at time 5 for all signals.
+
+The hint messages suggest that the reset logic is not working correctly. This could be due to the way the reset signal is being handled in the code.
+
+To fix the issues, I recommend the following:
+
+1. **Reset logic**: Modify the reset logic to handle the reset signal correctly. Ensure that the reset signal is being asserted and deasserted correctly, and that the state and output signals are being reset to their default values when the reset signal is asserted.
+
+2. **State transitions**: Review the state transitions to ensure that they are correct and consistent with the problem statement. Pay particular attention to the transitions related to the `aaah` and `digging` signals.
+
+3. **Output signal assignments**: Verify that the output signal assignments are correct and consistent with the problem statement. Ensure that the signals are being assigned correctly based on the current state and input signals.
+
+Here is an updated version of the code that addresses these issues:
+```verilog
+// ...
+
+always @(posedge clk) begin
+    if (areset) begin
+        state <= `WALK_LEFT; 
+        walk_left <= 1'b1; 
+        walk_right <= 1'b0; 
+        aaah <= 1'b0; 
+        digging <= 1'b0; 
+    end else begin
+        state <= next_state;
+        walk_left <= next_walk_left;
+        walk_right <= next_walk_right;
+        aaah <= next_aaah;
+        digging <= next_digging;
+    end
+end
+
+// ...
+
+always @(*) begin
+    case (state)
+        `WALK_LEFT: begin
+            next_walk_left = 1'b1; 
+            next_walk_right = 1'b0; 
+            next_aaah = 1'b0; 
+            next_digging = 1'b0; 
+            if (bump_left) begin
+                next_state = `WALK_RIGHT; 
+            end else if (bump_right) begin
+                next_state = `WALK_LEFT; 
+            end else if (!ground) begin
+                next_state = `FALLING; 
+            end else if (dig) begin
+                next_state = `DIGGING; 
+            end else begin
+                next_state = `WALK_LEFT; 
+            end
+        end
+        `WALK_RIGHT: begin
+            next_walk_left = 1'b0; 
+            next_walk_right = 1'b1; 
+            next_aaah = 1'b0; 
+            next_digging = 1'b0; 
+            if (bump_right) begin
+                next_state = `WALK_LEFT; 
+            end else if (bump_left) begin
+                next_state = `WALK_RIGHT; 
+            end else if (!ground) begin
+                next_state = `FALLING; 
+            end else if (dig) begin
+                next_state = `DIGGING; 
+            end else begin
+                next_state = `WALK_RIGHT; 
+            end
+        end
+        `FALLING: begin
+            next_walk_left = 1'b0; 
+            next_walk_right = 1'b0; 
+            next_aaah = 1'b1; 
+            next_digging = 1'b0; 
+            if (ground) begin
+                if (state == `WALK_LEFT) begin
+                    next_state = `WALK_LEFT; 
+                end else begin
+                    next_state = `WALK_RIGHT; 
+                end
+            end else begin
+                next_state = `FALLING; 
+            end
+        end
+        `DIGGING: begin
+            next_walk_left = 1'b0; 
+            next_walk_right = 1'b0; 
+            next_aaah = 1'b0; 
+            next_digging = 1'b1; 
+            if (!ground) begin
+                next_state = `FALLING; 
+            end else begin
+                next_state = `DIGGING; 
+            end
+        end
+        default: begin
+            next_state = `WALK_LEFT; 
+        end
+    endcase
+end
+
+// ...
+```
+I hope this updated version addresses the issues and provides the correct output signals.

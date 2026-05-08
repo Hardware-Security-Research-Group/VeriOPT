@@ -1,0 +1,65 @@
+module pipelined_rca_32bit(
+    input clk,
+    input rst,
+    input [31:0] A,
+    input [31:0] B,
+    input cin,
+    output reg [31:0] sum,
+    output reg cout
+);
+
+    // Step 2: Parameter Definition
+    parameter WIDTH = 8; // Bit width for each stage
+    parameter STAGES = 4; // Number of pipeline stages
+
+    // Step 3: Internal Registers and Wires
+    reg [WIDTH-1:0] stage_sum[STAGES-1:0];
+    reg [STAGES-1:0] stage_carry;
+    wire [WIDTH-1:0] stage_A[STAGES-1:0];
+    wire [WIDTH-1:0] stage_B[STAGES-1:0];
+    reg [STAGES-1:0] carry_in;
+
+    // Assign input segments to stage wires
+    assign stage_A[0] = A[7:0];
+    assign stage_B[0] = B[7:0];
+    assign stage_A[1] = A[15:8];
+    assign stage_B[1] = B[15:8];
+    assign stage_A[2] = A[23:16];
+    assign stage_B[2] = B[23:16];
+    assign stage_A[3] = A[31:24];
+    assign stage_B[3] = B[31:24];
+
+    // Step 8: Pipeline Registers and Step 10: Reset Logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset all pipeline registers
+            stage_sum[0] <= 0;
+            stage_sum[1] <= 0;
+            stage_sum[2] <= 0;
+            stage_sum[3] <= 0;
+            stage_carry <= 0;
+        end else begin
+            // Store the intermediate sums and carry-outs in pipeline registers
+            stage_sum[0] <= stage_A[0] + stage_B[0] + cin;
+            carry_in[1] <= (stage_A[0] + stage_B[0] + cin) >> WIDTH;
+            stage_sum[1] <= stage_A[1] + stage_B[1] + carry_in[1];
+            carry_in[2] <= (stage_A[1] + stage_B[1] + carry_in[1]) >> WIDTH;
+            stage_sum[2] <= stage_A[2] + stage_B[2] + carry_in[2];
+            carry_in[3] <= (stage_A[2] + stage_B[2] + carry_in[2]) >> WIDTH;
+            stage_sum[3] <= stage_A[3] + stage_B[3] + carry_in[3];
+            cout <= (stage_A[3] + stage_B[3] + carry_in[3]) >> WIDTH;
+        end
+    end
+
+    // Step 9: Output Logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            sum <= 0;
+            cout <= 0;
+        end else begin
+            // Combine all stage sums to form the final 32-bit sum
+            sum <= {stage_sum[3], stage_sum[2], stage_sum[1], stage_sum[0]};
+        end
+    end
+
+endmodule

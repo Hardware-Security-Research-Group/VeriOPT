@@ -1,0 +1,107 @@
+To implement the `bandpass_fir` module for a streaming DSP pipeline, we'll break down the design into several key components and steps. Here is a detailed plan for the implementation:
+
+### Parameters and Registers
+
+1. **Parameters:**
+   - `DATA_W = 16`: Bit width of input samples.
+   - `TAP_CNT = 31`: Number of FIR taps, must be odd and within the range 31–255.
+   - `GAIN_W = 4`: Bit growth to accommodate gain and avoid overflow.
+
+2. **Registers and Wires:**
+   - `shift_reg [0:TAP_CNT-1]`: A shift register array to hold the last TAP_CNT input samples.
+   - `coeffs [0:TAP_CNT-1]`: Array holding the FIR filter coefficients.
+   - `acc [DATA_W+GAIN_W-1:0]`: Accumulator for the MAC operations.
+   - `mac_result [DATA_W+GAIN_W-1:0]`: Temporary storage for MAC result.
+   - `valid_out_reg`: Register to hold the valid_out signal.
+
+### Implementation Steps
+
+#### Step 1: Initialize Coefficients
+- Define an array to store coefficients. This can be ROM-based or loaded at runtime.
+- Initialize the coefficients either through a parameter or a separate block for runtime loading.
+
+#### Step 2: Input Sample Handling
+- Use a shift register to store incoming samples. Shift the register array with each new sample, pushing the oldest sample out.
+
+#### Step 3: Multiply-Accumulate (MAC) Operation
+- For each clock cycle when `valid_in` is high, perform the MAC operation:
+  - Multiply each sample in the shift register by its corresponding coefficient.
+  - Accumulate the results in the `acc` register.
+  
+#### Step 4: Output Calculation and Validity
+- After the initial latency period (`TAP_CNT-1` cycles), output the accumulated result from the MAC operation.
+- Set `valid_out` high to indicate a valid output sample is ready.
+  
+#### Step 5: Reset Logic
+- Implement synchronous reset logic to clear the shift register, accumulator, and any other stateful elements.
+- Ensure `valid_out` is reset appropriately.
+
+#### Step 6: Edge Handling
+- Implement zero-padding logic implicitly by ensuring the shift register initializes to zero or ignores out-of-bound reads.
+
+### Verilog Code Structure
+
+```verilog
+module bandpass_fir #(
+    parameter DATA_W  = 16,
+    parameter TAP_CNT = 31,
+    parameter GAIN_W  = 4
+) (
+    input                       clk,
+    input                       rst,
+    input                       valid_in,
+    input      [DATA_W-1:0]     data_in,
+    output reg                  valid_out,
+    output reg [DATA_W+GAIN_W-1:0] data_out
+);
+
+    // Coefficient array
+    reg [DATA_W-1:0] coeffs [0:TAP_CNT-1];
+
+    // Shift register for input samples
+    reg [DATA_W-1:0] shift_reg [0:TAP_CNT-1];
+
+    // Accumulator for MAC operations
+    reg [DATA_W+GAIN_W-1:0] acc;
+
+    // Initialize coefficients (can be ROM or runtime loaded)
+    initial begin
+        // Example initialization, replace with actual coefficients
+        coeffs[0] = ...;
+        ...
+        coeffs[TAP_CNT-1] = ...;
+    end
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset all registers
+            valid_out <= 0;
+            data_out <= 0;
+            acc <= 0;
+            for (int i = 0; i < TAP_CNT; i = i + 1) begin
+                shift_reg[i] <= 0;
+            end
+        end else if (valid_in) begin
+            // Shift in new data sample
+            for (int i = TAP_CNT-1; i > 0; i = i - 1) begin
+                shift_reg[i] <= shift_reg[i-1];
+            end
+            shift_reg[0] <= data_in;
+
+            // Perform MAC operation
+            acc <= 0;
+            for (int i = 0; i < TAP_CNT; i = i + 1) begin
+                acc <= acc + shift_reg[i] * coeffs[i];
+            end
+
+            // Output the accumulated result
+            data_out <= acc;
+            valid_out <= 1;
+        end else begin
+            valid_out <= 0;
+        end
+    end
+endmodule
+```
+
+This plan and code outline should give you a clear path for implementing the `bandpass_fir` module. Make sure to replace the coefficient initialization section with actual coefficients as per your design requirements.

@@ -1,0 +1,48 @@
+After analyzing the errors, I found that the main issue is with the way the carry input is being handled for each block.
+
+The problem lies in the lines where the `carry_in` signal is assigned. Currently, it's being assigned as follows:
+
+```verilog
+assign carry_in[0] = cin;
+genvar k;
+generate
+    for (k = 1; k < 8; k = k + 1) begin
+        assign carry_in[k] = (k == 7) ? cout_1[k - 1] : cout_0[k - 1];
+    end
+endgenerate
+```
+
+This is incorrect because the `carry_in` signal for each block should be the carry output of the previous block, not the carry output of the current block.
+
+To fix this, we need to modify the assignment of the `carry_in` signal to be the carry output of the previous block. Here's the corrected code:
+
+```verilog
+reg [0:7] carry_in;
+always @(posedge wclk or negedge wrstn) begin
+    if (~wrstn) begin
+        carry_in[0] <= cin;
+        for (int i = 1; i < 8; i++) begin
+            carry_in[i] <= cout_0[i - 1];
+        end
+    end else begin
+        carry_in[0] <= cin;
+        for (int i = 1; i < 8; i++) begin
+            carry_in[i] <= cout_0[i - 1];
+        end
+    end
+end
+```
+
+Additionally, we need to modify the `block_sum` and `cout_final` assignments to use the `carry_in` signal:
+
+```verilog
+genvar j;
+generate
+    for (j = 0; j < 8; j = j + 1) begin
+        assign block_sum[j] = (carry_in[j] == 1'b0) ? block_sum_0[j] : block_sum_1[j];
+    end
+endgenerate
+assign cout_final = cout_1[7];
+```
+
+With these changes, the code should now correctly handle the carry input for each block and produce the expected results.

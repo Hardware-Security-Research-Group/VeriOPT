@@ -1,0 +1,64 @@
+The errors reported in the testbench indicate that there are mismatches between the expected output from the `RefModule` and the actual output from our `TopModule`. The first mismatch occurs at time 100, and there are 113 mismatches out of 266 samples. Let's evaluate the potential causes and suggest fixes based on the problem statement and the current implementation:
+
+### Evaluation of Errors:
+
+1. **Reset Behavior**:
+   - The reset logic is currently implemented to reset `prev_in`, `change_detected`, and `out` to 0. However, the reset is synchronous, meaning it should only reset the registers when both the reset is high and the clock edge occurs.
+
+2. **Detection Logic**:
+   - The detection of a change from 1 to 0 is implemented correctly, but the `change_detected` should not reset after each change detection. Instead, it should remain high for detected bits until the next reset.
+
+### Suggested Fixes:
+
+1. **Correct Reset Implementation**:
+   - Ensure the reset only affects the registers on the clock edge when the reset signal is high.
+
+2. **Persistent Output**:
+   - Once a change from 1 to 0 is detected, the corresponding bit in `out` should remain 1 until the next reset, not reset after each clock cycle.
+
+Here is the modified code with the suggested fixes:
+
+```verilog
+module TopModule (
+    input clk,         // Clock signal
+    input reset,       // Synchronous active high reset
+    input [31:0] in,   // 32-bit input vector
+    output reg [31:0] out // 32-bit output vector
+);
+
+// Step 2: Register Declarations
+reg [31:0] prev_in;          // Register to store the previous state of 'in'
+reg [31:0] change_detected;  // Register to capture changes from 1 to 0
+
+// Step 3: Sequential Logic for Change Detection
+always @(posedge clk) begin
+    if (reset) begin
+        // Step 5: Reset Logic
+        prev_in <= 32'b0;
+        change_detected <= 32'b0;
+        out <= 32'b0;
+    end else begin
+        // Iterate through each bit of the 32-bit input vector 'in'
+        integer i;
+        for (i = 0; i < 32; i = i + 1) begin
+            // Check if a bit changes from 1 to 0
+            if (prev_in[i] == 1'b1 && in[i] == 1'b0) begin
+                change_detected[i] <= 1'b1;
+            end
+        end
+        // Step 4: Update Output Logic
+        out <= out | change_detected;
+        
+        // Update prev_in with the current state of 'in'
+        prev_in <= in;
+    end
+end
+
+endmodule
+```
+
+### Key Changes:
+- **Persistent Output**: The statement `out <= out | change_detected;` ensures that once a bit is set to 1 in `out`, it remains 1 until a reset occurs.
+- **Correct Reset Behavior**: The reset condition is now checked synchronously with the clock edge, ensuring proper reset behavior.
+
+These changes should address the mismatches by ensuring the output remains high for detected transitions until the reset condition is met.

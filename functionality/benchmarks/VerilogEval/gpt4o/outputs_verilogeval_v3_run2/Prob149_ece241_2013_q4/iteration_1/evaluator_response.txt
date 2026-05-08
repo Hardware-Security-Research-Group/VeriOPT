@@ -1,0 +1,117 @@
+Based on the error log and testbench output, let's evaluate the issues and propose necessary fixes:
+
+### Errors Identified
+
+1. **Reset Logic Issue:**
+   - The error log indicates that the reset should be synchronous, but it is currently implemented asynchronously. This needs to be corrected to ensure the reset is only applied on the positive edge of the clock.
+
+2. **Mismatch in Output `fr2`:**
+   - There is a mismatch in the output `fr2` at time 55. This suggests that the logic for `fr2` might not be correctly implemented or is not taking into account all conditions.
+
+3. **Mismatch in Output `dfr`:**
+   - There are 903 mismatches for `dfr`, indicating a significant issue with how the `dfr` signal is being set, particularly in terms of its timing or state transitions.
+
+### Suggested Fixes
+
+1. **Synchronous Reset:**
+   - Modify the reset logic to ensure that it is synchronous. This means updating the reset condition inside the `always` block so that it only resets the state on the positive edge of the clock when reset is high.
+
+2. **Review Logic for `fr2` and `dfr`:**
+   - Double-check the conditions under which `fr2` and `dfr` are asserted. Ensure that these outputs are correctly tied to the corresponding state transitions.
+   - For `dfr`, ensure that it correctly reflects the supplemental flow logic, which depends on transitioning from a lower state to a higher state.
+
+### Code Fixes
+
+Let's apply these fixes to the code:
+
+```verilog
+module TopModule(
+    input wire clk,
+    input wire reset,
+    input wire [2:0] s,
+    output reg fr2,
+    output reg fr1,
+    output reg fr0,
+    output reg dfr
+);
+
+    // Step 2: State Encoding
+    parameter ABOVE_S2 = 2'b00;
+    parameter BETWEEN_S2_S1 = 2'b01;
+    parameter BETWEEN_S1_S0 = 2'b10;
+    parameter BELOW_S0 = 2'b11;
+
+    // Step 3: Declare State Registers
+    reg [1:0] current_state;  // Register to hold the current state
+    reg [1:0] previous_state; // Register to hold the previous state
+
+    // Step 4: State Transition Logic
+    always @(posedge clk) begin // Ensure synchronous reset
+        if (reset) begin
+            // Step 6: Reset Logic
+            // If reset is active, set the initial state to BELOW_S0
+            current_state <= BELOW_S0;
+            previous_state <= BELOW_S0;
+        end else begin
+            // Save the current state to previous state before updating
+            previous_state <= current_state;
+
+            // Update current state based on sensor inputs
+            case (s)
+                3'b111: current_state <= ABOVE_S2;
+                3'b011: current_state <= BETWEEN_S2_S1;
+                3'b001: current_state <= BETWEEN_S1_S0;
+                3'b000: current_state <= BELOW_S0;
+                default: current_state <= BELOW_S0; // Fallback safety
+            endcase
+        end
+    end
+
+    // Step 5: Output Logic
+    always @(*) begin
+        // Default values for outputs
+        fr2 = 0;
+        fr1 = 0;
+        fr0 = 0;
+        dfr = 0;
+
+        case (current_state)
+            ABOVE_S2: begin
+                // No flow when above sensor s[2]
+                fr2 = 0;
+                fr1 = 0;
+                fr0 = 0;
+                dfr = 0;
+            end
+            BETWEEN_S2_S1: begin
+                // Nominal flow rate fr0
+                fr0 = 1;
+                // Supplemental flow if transitioning from a lower state
+                dfr = (previous_state == BELOW_S0 || previous_state == BETWEEN_S1_S0);
+            end
+            BETWEEN_S1_S0: begin
+                // Nominal flow rate fr0 and fr1
+                fr0 = 1;
+                fr1 = 1;
+                // Supplemental flow if transitioning from a lower state
+                dfr = (previous_state == BELOW_S0);
+            end
+            BELOW_S0: begin
+                // Maximum flow rate fr0, fr1, and fr2
+                fr0 = 1;
+                fr1 = 1;
+                fr2 = 1;
+                dfr = 1;
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Summary
+
+- The reset logic is now synchronous, only affecting the state on the positive edge of the clock.
+- The logic for `fr2` and `dfr` has been reviewed to ensure it reflects the intended functionality, particularly the conditions under which `dfr` should be asserted. 
+
+These changes should address the identified issues and improve the overall functionality of the module.

@@ -1,0 +1,101 @@
+After evaluating the error log, it appears that the main issue lies in the reset functionality of the TopModule. The testbench indicates that the reset does not seem to be working correctly, which is causing the mismatches between the TopModule output and the RefModule output.
+
+Upon reviewing the code again, I notice that the reset logic is implemented as follows:
+
+```verilog
+always @(negedge areset) begin
+    // Reset q_reg to zero when areset is low
+    q_reg <= 4'd0;
+end
+```
+
+The issue here is that the reset logic is only triggered when the `areset` signal goes low. However, the testbench is expecting the reset to be asynchronous, meaning it should reset the `q_reg` to zero immediately when `areset` is low, regardless of the clock edge.
+
+To fix this issue, the reset logic should be modified to be asynchronous, but also to ensure that the `q_reg` is reset to zero when `areset` is low, and the rest of the logic should be triggered by the positive edge of the clock.
+
+However, I notice that the current implementation is already attempting to achieve this:
+
+```verilog
+always @(negedge areset) begin
+    // Reset q_reg to zero when areset is low
+    q_reg <= 4'd0;
+end
+
+always @(posedge clk) begin
+    // Check if areset is high before proceeding with the rest of the logic
+    if (areset) begin
+        // ...
+    end
+end
+```
+
+The issue seems to be that the `q_reg` is not being properly reset when `areset` goes low. One possible solution is to add a check for `areset` being low in the `always` block triggered by the positive edge of the clock, and reset `q_reg` to zero if `areset` is low:
+
+```verilog
+always @(posedge clk) begin
+    if (~areset) begin
+        // Reset q_reg to zero when areset is low
+        q_reg <= 4'd0;
+    end else begin
+        // ...
+    end
+end
+```
+
+However, this will cause a conflict with the existing `always` block triggered by the `negedge` of `areset`. To resolve this, we can remove the `always` block triggered by the `negedge` of `areset` and rely solely on the `always` block triggered by the positive edge of the clock:
+
+```verilog
+always @(posedge clk) begin
+    if (~areset) begin
+        // Reset q_reg to zero when areset is low
+        q_reg <= 4'd0;
+    end else if (load) begin
+        // Load data into q_reg when load is high
+        q_reg <= data;
+    end else if (ena) begin
+        // Shift the contents of q_reg one bit to the right
+        q_reg <= {1'b0, q_reg[3:1]};
+    end
+end
+```
+
+This implementation ensures that `q_reg` is reset to zero when `areset` is low, and the rest of the logic is triggered by the positive edge of the clock.
+
+Here is the complete corrected code:
+
+```verilog
+// Step 1: Declare the Module
+module TopModule(
+    input clk,
+    input areset,
+    input load,
+    input ena,
+    input [3:0] data,
+    output reg [3:0] q
+);
+
+// Step 2: Initialize the Registers
+reg [3:0] q_reg = 4'd0;
+
+// Step 3: Implement the Asynchronous Reset and Load/Enable Logic
+always @(posedge clk) begin
+    if (~areset) begin
+        // Reset q_reg to zero when areset is low
+        q_reg <= 4'd0;
+    end else if (load) begin
+        // Load data into q_reg when load is high
+        q_reg <= data;
+    end else if (ena) begin
+        // Shift the contents of q_reg one bit to the right
+        q_reg <= {1'b0, q_reg[3:1]};
+    end
+end
+
+// Step 7: Assign the Output
+always @(*) begin
+    // Assign the value of q_reg to the output q
+    q = q_reg;
+end
+
+endmodule
+```

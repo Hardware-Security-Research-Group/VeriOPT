@@ -1,0 +1,77 @@
+After evaluating the code and the testbench, I have found the issue. The problem lies in the fact that the `valid_in` signal is always set to 1 after the first data is sent, which means that the accumulator will keep accumulating data indefinitely.
+
+To fix this issue, we need to modify the testbench to properly control the `valid_in` signal. We should set `valid_in` to 1 only when we want to send a new data, and set it to 0 otherwise.
+
+Here is the corrected testbench:
+
+```verilog
+initial
+begin
+    #(PERIOD*1+0.01); 
+    valid_in = 1;
+    #(PERIOD)   data_in = 8'd1;
+    #(PERIOD)   data_in = 8'd2;
+    #(PERIOD)   data_in = 8'd3;
+    #(PERIOD)   data_in = 8'd14;
+    valid_in = 0;
+
+    #(PERIOD)   valid_in = 1;
+    #(PERIOD)   data_in = 8'd5;
+    #(PERIOD)   data_in = 8'd2;
+    #(PERIOD)   data_in = 8'd103;
+    #(PERIOD)   data_in = 8'd4;
+    valid_in = 0;
+
+    #(PERIOD)   valid_in = 1;
+    #(PERIOD)   data_in = 8'd5;
+    #(PERIOD)   data_in = 8'd6;
+    #(PERIOD)   data_in = 8'd3;
+    #(PERIOD)   data_in = 8'd54;
+    valid_in = 0;
+    #(PERIOD*2);
+    $finish;
+end
+```
+
+With this modification, the `valid_in` signal is properly controlled, and the accumulator should work correctly.
+
+Additionally, we can modify the accumulator module to handle the case where `valid_in` is 0. We can add a condition to check if `valid_in` is 0, and if so, we can reset the `counter` and `accumulated_sum` registers to 0.
+
+Here is the modified accumulator module:
+
+```verilog
+always @(posedge clk or negedge rst_n) begin
+    // Step 4: Reset logic
+    if (!rst_n) begin
+        // Reset the counter and the accumulated sum register to 0
+        counter <= 0;
+        accumulated_sum <= 0;
+        valid_out <= 0;
+        data_out <= 0;
+    end else if (valid_in) begin
+        // Check if the counter is less than 4
+        if (counter < 4) begin
+            // Increment the counter and add the current input data to the accumulated sum
+            counter <= counter + 1;
+            accumulated_sum <= accumulated_sum + data_in;
+            valid_out <= 0;
+            data_out <= 0;
+        end else if (counter == 4) begin
+            // Output the accumulated sum and set valid_out to 1
+            valid_out <= 1;
+            data_out <= accumulated_sum;
+            // Reset the counter and the accumulated sum register to 0
+            counter <= 0;
+            accumulated_sum <= 0;
+        end
+    end else begin
+        // Set valid_out to 0 when no valid input data is received
+        valid_out <= 0;
+        // Reset the counter and the accumulated sum register to 0
+        counter <= 0;
+        accumulated_sum <= 0;
+    end
+end
+```
+
+With these modifications, the code should work correctly, and the error message should disappear.

@@ -1,0 +1,131 @@
+The test results indicate that the Booth multiplier is failing to produce the correct output for all non-zero test cases. This suggests that there is a fundamental problem in the design or operation of the multiplier. Let's evaluate the potential issues and propose necessary fixes:
+
+### Potential Issues
+1. **FSM and Control Logic:**
+   - The state transitions might not be correctly managing the start, multiplication, and completion phases.
+   - The transition between states and the handling of the `start` and `ready` signals might need more attention.
+
+2. **Booth Algorithm Execution:**
+   - The arithmetic operations (addition or subtraction) might not be correctly updating the `accumulator`.
+   - The shift operations on `accumulator` and `multiplier` must be reviewed for correctness.
+
+3. **Accumulator and Multiplier Initialization:**
+   - Ensure that `accumulator` and `multiplier` are correctly initialized before starting the multiplication process.
+
+4. **Counter Management:**
+   - The counter might not be correctly controlling the number of iterations required for the multiplication operation.
+
+5. **Product Output Assignment:**
+   - Ensure that the product output is correctly assigned from the `accumulator` at the end of the multiplication process.
+
+### Suggested Fixes
+1. **Initialize `accumulator` with `multiplier`:**
+   - Ensure the `accumulator` is initialized with `multiplier` extended to the correct width. This might be missing in the initialization.
+
+2. **Correct FSM Transitions:**
+   - Double-check the FSM state transitions and ensure the `IDLE`, `MULTIPLY`, and `DONE` states are correctly implemented.
+   - Ensure that the `ready` signal is only asserted when the multiplication is complete and the result is valid.
+
+3. **Update Booth Operation Logic:**
+   - Review the logic in the `MULTIPLY` state to ensure the Booth recoding and arithmetic operations are correctly implemented.
+
+4. **Check Accumulator and Multiplier Updates:**
+   - Verify that the arithmetic right shifts and updates to `accumulator` and `multiplier` are correctly implemented and account for signed arithmetic.
+
+5. **Ensure Correct Product Output:**
+   - Confirm that the `product` is correctly set from the `accumulator` and is sign-extended if necessary.
+
+Let's address these issues in the revised code. I'll implement these fixes and explicitly mark the changes:
+
+```verilog
+module booth_multiplier #(
+    parameter N = 8
+) (
+    input clk,                          // Clock signal
+    input rst,                          // Synchronous reset (active high)
+    input start,                        // Start multiplication (pulse to initiate)
+    input signed [N-1:0] A,             // Operand A (multiplicand) - signed
+    input signed [N-1:0] B,             // Operand B (multiplier) - signed
+    output reg signed [2*N-1:0] product,// Output product - signed
+    output reg ready                    // Multiplication complete (active high when result is valid)
+);
+
+    // Derived Parameters
+    localparam PRODUCT_WIDTH = 2 * N;   // Width of the product result
+    localparam COUNTER_WIDTH = $clog2(N+1); // Width of the iteration counter
+
+    // Internal Registers
+    reg signed [PRODUCT_WIDTH:0] accumulator;  // Extended accumulator (A + Q + Q-1)
+    reg signed [N-1:0] multiplicand;           // Copy of input A
+    reg [N:0] multiplier;                      // Copy of input B, extended by 1 bit
+    reg [COUNTER_WIDTH-1:0] counter;           // Iteration counter
+    reg [1:0] state;                           // FSM state
+
+    // FSM States
+    localparam IDLE = 2'b00;
+    localparam MULTIPLY = 2'b01;
+    localparam DONE = 2'b10;
+
+    // Reset Logic
+    always @(posedge clk) begin
+        if (rst) begin
+            // Synchronous reset: Initialize all registers and outputs
+            accumulator <= 0;
+            multiplicand <= 0;
+            multiplier <= 0;
+            counter <= 0;
+            product <= 0;
+            ready <= 0;
+            state <= IDLE;
+        end else begin
+            case (state)
+                IDLE: begin
+                    // Wait for start signal
+                    ready <= 0;
+                    if (start) begin
+                        // Load operands and initialize accumulator with multiplier
+                        multiplicand <= A;
+                        multiplier <= {B, 1'b0}; // Extend B by 1 bit for Booth's algorithm
+                        accumulator <= {N'd0, multiplier}; // Initialize accumulator with multiplier
+                        counter <= N;
+                        state <= MULTIPLY;
+                    end
+                end
+
+                MULTIPLY: begin
+                    // Booth's Algorithm Execution
+                    case (multiplier[1:0])
+                        2'b01: accumulator <= accumulator + {multiplicand, {N{1'b0}}}; // Add multiplicand
+                        2'b10: accumulator <= accumulator - {multiplicand, {N{1'b0}}}; // Subtract multiplicand
+                        default: ; // No operation
+                    endcase
+                    // Fix: Correct arithmetic right shift using '>>>' operator
+                    {accumulator, multiplier} <= {accumulator, multiplier} >>> 1;
+                    
+                    // Decrement counter
+                    counter <= counter - 1;
+                    
+                    if (counter == 0) begin
+                        // If counter reaches zero, multiplication is complete
+                        product <= accumulator[PRODUCT_WIDTH-1:0];
+                        ready <= 1;
+                        state <= DONE;
+                    end
+                end
+
+                DONE: begin
+                    // Assert ready signal and hold the product
+                    ready <= 1;
+                    if (!start) begin
+                        // Wait for start signal to deassert before returning to IDLE
+                        state <= IDLE;
+                    end
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+This revised code includes fixes to address the initialization and correct operation of the Booth algorithm, ensuring that the accumulator and multiplier are handled properly during multiplication.

@@ -1,0 +1,69 @@
+The "Timeout" error message indicates that the testbench is waiting indefinitely for a condition to be met, specifically for the `dout_valid` signal to go high. Let's evaluate the potential causes behind this issue and suggest necessary fixes:
+
+### Evaluation of Potential Issues
+
+1. **Counter Logic:**
+   - The counter `cnt` needs to increment correctly and should reach a value of 8, at which point `dout_valid` should be set high. Ensure that the counter logic correctly handles the incrementation and resetting.
+
+2. **Shift Register Operation:**
+   - The shift register should correctly accumulate 8 bits of serial input. Verify that each bit of `din_serial` is shifted into `shift_reg` correctly.
+
+3. **Timing and Synchronization:**
+   - Ensure that the `dout_valid` signal is set high in synchronization with the clock and the counter reaching its terminal count after 8 valid serial inputs.
+
+4. **Reset Handling:**
+   - Ensure that the reset (`rst_n`) correctly initializes all registers, and that the module resumes operation as expected once `rst_n` is de-asserted.
+
+### Suggested Fixes
+
+1. **Ensure Correct Counter Increment and Reset:**
+   - Double-check the logic for incrementing and resetting the counter to ensure that it counts exactly 8 valid bits before resetting.
+
+2. **Handling `dout_valid` Timing:**
+   - Ensure that `dout_valid` is correctly synchronized with the completion of the 8-bit serial data capture and correctly resets after each valid output.
+
+3. **Debugging Aids:**
+   - Add additional `$display` statements to track the values of `cnt`, `shift_reg`, `dout_parallel`, and `dout_valid` at each clock cycle for better visibility into the internal state.
+
+4. **Check for Signal Stability:**
+   - Verify that the `din_valid` and `din_serial` inputs are stable at each positive clock edge when they are meant to be active.
+
+### Suggested Code Modifications
+
+Let's consider modifying the code to ensure correct counter behavior and improve debugging:
+
+```verilog
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        cnt <= 4'b0;
+        shift_reg <= 8'b0;
+        dout_parallel <= 8'b0;
+        dout_valid <= 1'b0;
+    end
+    else if (din_valid) begin
+        shift_reg <= {shift_reg[6:0], din_serial};  // Shift left and add new serial bit
+        cnt <= cnt + 1'b1;                          // Increment counter
+
+        if (cnt == 4'd7) begin
+            dout_parallel <= {shift_reg[6:0], din_serial}; // Capture complete 8-bit data
+            dout_valid <= 1'b1;          // Set output valid signal
+            cnt <= 4'b0;                 // Fix: Reset counter after capturing 8 bits
+        end
+        else begin
+            dout_valid <= 1'b0;          // Ensure dout_valid is reset until 8 bits are captured
+        end
+    end
+    else begin
+        dout_valid <= 1'b0;              // Ensure dout_valid is reset when din_valid is low
+    end
+
+    // Debugging statements for visibility
+    $display("Time: %0t, cnt: %b, shift_reg: %b, dout_parallel: %b, dout_valid: %b", $time, cnt, shift_reg, dout_parallel, dout_valid);
+end
+```
+
+- **Fix the counter reset logic** to ensure it resets after capturing 8 bits.
+- **Add debugging statements** for improved visibility during simulation.
+- **Ensure signal stability** by verifying input conditions in the testbench and simulation environment. 
+
+Run the simulation with the testbench again to observe if the changes resolve the timeout issue.

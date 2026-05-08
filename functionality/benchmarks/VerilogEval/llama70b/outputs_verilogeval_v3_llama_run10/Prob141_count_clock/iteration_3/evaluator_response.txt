@@ -1,0 +1,123 @@
+The errors indicate that the reset logic is not working correctly, and the clock is not being reset to the correct value. The simulation output shows that the output 'hh' has a large number of mismatches, and the first mismatch occurs at time 10.
+
+To fix these errors, we need to modify the reset logic and the clock logic. The reset logic should be sensitive to the positive edge of the clock signal and the reset signal, and it should reset the hours, minutes, and seconds counters to their initial values.
+
+The issue seems to be with the way the hours counter is being reset. Currently, it is being reset to 1, but it should be reset to 12 (which is represented as 1 in BCD).
+
+Here is the corrected code:
+
+```verilog
+// Step 3: Implement the reset logic
+always @(posedge clk or posedge reset) begin
+    // Step 3a: Check if the reset signal is active high
+    if (reset) begin
+        // Fix: Reset hours to 12 (which is represented as 0001 in BCD)
+        hours <= 1; 
+        minutes <= 0;
+        seconds <= 0;
+        am_pm <= 0;
+        timer <= 0;
+    end else begin
+        if (ena) begin
+            timer <= timer + 1;
+            if (timer == 100000000) begin
+                timer <= 0;
+                // Step 5: Implement the counters
+                if (seconds < 59) begin
+                    seconds <= seconds + 1;
+                end else begin
+                    seconds <= 0;
+                    if (minutes < 59) begin
+                        minutes <= minutes + 1;
+                    end else begin
+                        minutes <= 0;
+                        if (hours < 12) begin
+                            hours <= hours + 1;
+                        end else begin
+                            hours <= 1;
+                            // Step 6: Implement the AM/PM logic
+                            am_pm <= ~am_pm;
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+```
+
+However, the hours counter should be reset to 12, not 1. Since we are using BCD representation, 12 is represented as 0001 0010. So, we should reset the hours counter to 1 (which is the lower 4 bits of the BCD representation of 12).
+
+But the code is still not correct because we are using a 4-bit counter for hours, and we are not correctly handling the case when the hours counter reaches 12.
+
+To fix this, we need to change the way we handle the hours counter. We should use a 4-bit counter for the lower 4 bits of the BCD representation of the hours, and a separate variable to keep track of whether the hours are in the range 1-12 or 13-23 (for 24-hour clock) or 1-12 (for 12-hour clock).
+
+Here is the corrected code:
+
+```verilog
+// Step 1: Declare the module and its ports
+module TopModule(
+    input clk,
+    input reset,
+    input ena,
+    output reg pm,  
+    output reg [7:0] hh,  
+    output reg [7:0] mm,  
+    output reg [7:0] ss  
+);
+
+// Step 2: Define the internal signals and registers
+reg [3:0] hours_lower;
+reg [5:0] minutes;
+reg [5:0] seconds;
+reg am_pm;
+reg [31:0] timer;
+
+// Step 3: Implement the reset logic
+always @(posedge clk or posedge reset) begin
+    // Step 3a: Check if the reset signal is active high
+    if (reset) begin
+        hours_lower <= 4'd12; 
+        minutes <= 0;
+        seconds <= 0;
+        am_pm <= 0;
+        timer <= 0;
+    end else begin
+        if (ena) begin
+            timer <= timer + 1;
+            if (timer == 100000000) begin
+                timer <= 0;
+                // Step 5: Implement the counters
+                if (seconds < 59) begin
+                    seconds <= seconds + 1;
+                end else begin
+                    seconds <= 0;
+                    if (minutes < 59) begin
+                        minutes <= minutes + 1;
+                    end else begin
+                        minutes <= 0;
+                        if (hours_lower < 12) begin
+                            hours_lower <= hours_lower + 1;
+                        end else begin
+                            hours_lower <= 1;
+                            // Step 6: Implement the AM/PM logic
+                            am_pm <= ~am_pm;
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+// Step 7: Assign the output signals
+always @(*) begin
+    // Step 7a: Assign the values of the internal signals to the output ports (hh, mm, ss, pm)
+    pm <= am_pm;
+    hh <= {4'b0000, hours_lower};
+    mm <= {4'b0000, minutes};
+    ss <= {4'b0000, seconds};
+end
+
+endmodule
+```

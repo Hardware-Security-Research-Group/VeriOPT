@@ -1,0 +1,96 @@
+The test results indicate that there are 68 mismatches in the `done` signal when comparing the `TopModule` output to the reference module (`RefModule`). The first mismatch occurs at time 240 ps. This suggests that the `done` signal is not being generated correctly in some scenarios. 
+
+To evaluate the errors, let's consider the FSM logic and ensure it aligns with the specifications:
+
+1. **Message Detection Logic:**
+   - The FSM should detect a message start when `in[3]` is 1 and then count three bytes before asserting `done`.
+   - The `done` signal should be asserted in the cycle immediately after the third byte.
+
+2. **Potential Issues:**
+   - **State Transition Mistakes:** There could be an error in how the state transitions are handled, especially between `BYTE_1`, `BYTE_2`, and `BYTE_3`.
+   - **Output Timing:** The `done` signal might not be correctly aligned with the expected timing, especially the transition from `BYTE_3` back to `IDLE`.
+
+### Suggested Fixes:
+
+1. **Verify State Transitions:**
+   - Ensure that the state transitions occur exactly as specified: from `IDLE` to `BYTE_1` when `in[3]` is 1, and sequentially through `BYTE_1`, `BYTE_2`, and `BYTE_3`.
+   - Double-check the conditions for transitioning back to `IDLE` after `BYTE_3`.
+
+2. **Ensure Correct Output Timing:**
+   - The `done` signal should be asserted only after completing the third byte (`BYTE_3`). Ensure that the `done` signal logic only asserts when transitioning from `BYTE_3` to `IDLE`.
+
+3. **Consider Edge Cases:**
+   - Ensure that any edge cases, such as receiving consecutive message starts or resets, are handled correctly.
+
+### Proposed Code Fix:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+    // State Declaration
+    parameter IDLE   = 2'b00;
+    parameter BYTE_1 = 2'b01;
+    parameter BYTE_2 = 2'b10;
+    parameter BYTE_3 = 2'b11;
+
+    // State Register
+    reg [1:0] state, next_state;
+
+    // State Transition Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            state <= IDLE; // Synchronous reset to IDLE state
+        end else begin
+            state <= next_state; // Update state to next_state
+        end
+    end
+
+    // Next State Logic
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (in[3] == 1'b1)
+                    next_state = BYTE_1; // Transition to BYTE_1 if in[3] is 1
+                else
+                    next_state = IDLE; // Stay in IDLE otherwise
+            end
+            BYTE_1: begin
+                next_state = BYTE_2; // Transition to BYTE_2 unconditionally
+            end
+            BYTE_2: begin
+                next_state = BYTE_3; // Transition to BYTE_3 unconditionally
+            end
+            BYTE_3: begin
+                next_state = IDLE; // Return to IDLE after completing message
+            end
+            default: begin
+                next_state = IDLE; // Default case to handle unexpected states
+            end
+        endcase
+    end
+
+    // Output Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            done <= 1'b0; // Ensure done is reset correctly
+        end else if (state == BYTE_3) begin
+            done <= 1'b1; // Signal done at the end of the third byte
+        end else begin
+            done <= 1'b0; // Default done to 0
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Output Logic Adjustment:** The `done` signal is now controlled within an `always @(posedge clk)` block to ensure it aligns with the clock edge, which provides more precise timing control.
+- **Ensure Reset Timing:** The `done` signal is explicitly reset to 0 during reset to ensure it does not retain any incorrect state.
+
+These changes should help address the timing mismatches and ensure proper alignment with the reference module. Re-run the testbench to verify if the fixes resolve the issues.

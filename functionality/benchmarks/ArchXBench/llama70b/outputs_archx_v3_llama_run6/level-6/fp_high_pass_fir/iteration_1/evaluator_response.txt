@@ -1,0 +1,60 @@
+The error message indicates that the variable `dut.coeffs[j]` is not found in the `tb_highpass_fir` module. This is because the `coeffs` array is not declared as a port of the `fp_highpass_fir` module, but rather as an internal variable.
+
+To fix this issue, we need to modify the `fp_highpass_fir` module to include a port for loading the coefficients. We can add an input port `coeffs_in` to the module, and use this port to load the coefficients into the `coeffs` array.
+
+Here's the modified `fp_highpass_fir` module with the necessary fixes:
+
+```verilog
+module fp_highpass_fir #(
+    parameter TAP_CNT    = 31,
+    parameter PIPE_DEPTH = 2
+) (
+    input                   clk,
+    input                   rst,
+    input                   valid_in,
+    input   [31:0]          data_in,         // IEEE-754 float, hex
+    input                   load_coeff,      // Load coefficient signal
+    input   [31:0]          coeffs_in,      // Coefficient input
+    output                  valid_out,
+    output  [31:0]          data_out         // IEEE-754 float, hex
+);
+
+// Rest of the module remains the same
+```
+
+We also need to modify the testbench to use the new `coeffs_in` port to load the coefficients:
+
+```verilog
+// Instantiate DUT
+fp_highpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .load_coeff(load_coeff),
+    .coeffs_in (coeffs_in),
+    .valid_out (valid_out),
+    .data_out  (data_out)
+);
+
+// Load taps into DUT
+reg [31:0] coeffs_in;
+reg load_coeff;
+always @(posedge clk) begin
+    if (rst) begin
+        load_coeff = 1'b1;
+        coeffs_in = 32'h1381601; // First coefficient
+    end else if (load_coeff) begin
+        // Load coefficients sequentially
+        if (coeffs_in == coeffs[TAP_CNT-1]) begin
+            load_coeff = 1'b0;
+        end else begin
+            coeffs_in = coeffs_in + 1;
+        end
+    end
+end
+```
+
+With these modifications, the `fp_highpass_fir` module should now be able to load the coefficients correctly, and the testbench should be able to drive the module with the correct inputs.

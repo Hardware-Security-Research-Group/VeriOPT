@@ -1,0 +1,44 @@
+The errors are due to the following issues:
+
+1. The `sym_product` signal is being driven by multiple drivers, which is not allowed in Verilog.
+2. The `sym_product` signal is being used as an output port expression, which is not allowed in Verilog.
+3. The `coeffs` array is not being properly accessed in the testbench.
+
+To fix these issues, you can try the following:
+
+1. Remove the duplicate driver for the `sym_product` signal. You can do this by removing one of the `fp_multiplier` instances that is driving the `sym_product` signal.
+2. Use a different signal name for the output of the `fp_multiplier` instance. You can do this by changing the name of the `sym_product` signal to something else, such as `sym_product_out`.
+3. Access the `coeffs` array correctly in the testbench. You can do this by changing the line `dut.coeffs[j] = coeffs[j];` to `dut.coeffs_mem[j] = coeffs[j];`.
+
+Here is an example of how you can fix the code:
+```verilog
+// Step 7: Implement the coefficient symmetry optimization (optional)
+// Implementing coefficient symmetry optimization
+reg [31:0] sym_product_out [0:(TAP_CNT/2)-1]; // product of each sample and coefficient
+reg [31:0] sym_sum; // sum of all products
+genvar j;
+generate
+    for (j = 0; j < (TAP_CNT/2); j++) begin
+        // Multiply each stored sample by its corresponding high-pass coefficient
+        fp_multiplier #(.PIPE_DEPTH(PIPE_DEPTH)) sym_mult_inst (
+           .clk(clk),
+           .a(sample_delay_line[j]),
+           .b(coeffs_mem[j]),
+           .out(sym_product_out[j])
+        );
+    end
+endgenerate
+// Implement the addition (Step 7: Implement the coefficient symmetry optimization)
+fp_adder_tree #(.PIPE_DEPTH(PIPE_DEPTH),.NUM_INPUTS(TAP_CNT/2)) sym_adder_tree_inst (
+   .clk(clk),
+   .inputs(sym_product_out),
+   .out(sym_sum)
+);
+```
+And in the testbench:
+```verilog
+// Load taps into DUT
+for (j = 0; j < TAP_CNT; j = j + 1)
+  dut.coeffs_mem[j] = coeffs[j];
+```
+Note that you will need to modify the `fp_multiplier` and `fp_adder_tree` modules to use the new signal names.

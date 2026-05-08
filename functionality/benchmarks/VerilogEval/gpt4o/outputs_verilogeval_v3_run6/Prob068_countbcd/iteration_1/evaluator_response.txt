@@ -1,0 +1,63 @@
+Based on the error output and the testbench results, it appears that there are mismatches in the `ena` signal while the `q` output has no mismatches. This indicates that the counter logic for the BCD value is functioning correctly, but there is an issue with how the `ena` signals are being generated or updated.
+
+### Evaluation and Suggested Fixes
+
+1. **Enable Signal Logic:**
+   - The `ena` signals should be set to indicate when each digit should be incremented, which typically means they should be set when there is a rollover from 9 to 0 in the lower digit.
+   - The current implementation sets the `ena` signals based on whether the current digit reaches 9, which may not correctly reflect when the next digit should increment.
+
+2. **Fix the Enable Signal Update Logic:**
+   - The `ena` signals should be set immediately after the rollover of the previous digit, indicating the subsequent digit should be incremented in the next clock cycle.
+
+### Proposed Fix in the Code
+
+Let's modify the logic for determining when to set the `ena` signals within the always block. The `ena` signals should be set after the digit rollover is successfully processed.
+
+```verilog
+always @(posedge clk) begin
+    if (reset) begin
+        digit[0] <= 4'd0;
+        digit[1] <= 4'd0;
+        digit[2] <= 4'd0;
+        digit[3] <= 4'd0;
+        ena <= 3'b000;
+    end else begin
+        // Increment the ones digit
+        if (digit[0] == 4'd9) begin
+            digit[0] <= 4'd0;
+            // Enable tens digit increment
+            ena[0] <= 1'b1;  // Set enable for tens digit
+            if (digit[1] == 4'd9) begin
+                digit[1] <= 4'd0;
+                // Enable hundreds digit increment
+                ena[1] <= 1'b1;  // Set enable for hundreds digit
+                if (digit[2] == 4'd9) begin
+                    digit[2] <= 4'd0;
+                    // Enable thousands digit increment
+                    ena[2] <= 1'b1;  // Set enable for thousands digit
+                    if (digit[3] == 4'd9) begin
+                        digit[3] <= 4'd0;
+                    end else begin
+                        digit[3] <= digit[3] + 4'd1;
+                        ena[2] <= 1'b0;  // Reset enable after increment
+                    end
+                end else begin
+                    digit[2] <= digit[2] + 4'd1;
+                    ena[1] <= 1'b0;  // Reset enable after increment
+                end
+            end else begin
+                digit[1] <= digit[1] + 4'd1;
+                ena[0] <= 1'b0;  // Reset enable after increment
+            end
+        end else begin
+            digit[0] <= digit[0] + 4'd1;
+        end
+    end
+end
+```
+
+### Additional Considerations
+- Make sure that the enable signals are reset to 0 after being used to increment the next digit. This ensures that they do not remain high incorrectly.
+- Test the code again after applying these changes to verify that the `ena` signals now match the reference module's behavior.
+
+Apply these changes to the Verilog code and run the simulation again to check if the issues with the `ena` signals are resolved.

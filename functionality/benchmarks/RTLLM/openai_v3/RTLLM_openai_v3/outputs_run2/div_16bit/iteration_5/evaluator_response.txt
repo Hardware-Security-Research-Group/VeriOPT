@@ -1,0 +1,76 @@
+The persistent failures in the test results suggest that there is a fundamental issue in how the division logic is implemented. Here are potential areas to investigate and suggested fixes:
+
+### Potential Issues:
+
+1. **Bit Width Handling:**
+   - Ensure that the operations on `current_bits` and the divisor are performed correctly, particularly when `current_bits` is smaller than the divisor.
+
+2. **Loop Logic and Bit Shifting:**
+   - Ensure that the loop logic correctly manages the shifting and comparison of bits, especially when concatenating bits of the dividend.
+
+3. **Order of Operations:**
+   - Verify that the order of operations in updating the remainder and quotient is correct, particularly when addressing edge cases where the dividend's significant bits are smaller than the divisor.
+
+### Suggested Fixes:
+
+1. **Refine Loop Logic:**
+   - Carefully analyze and ensure that the loop logic processes each bit of the dividend correctly and updates both the remainder and quotient as expected.
+
+2. **Ensure Correct Conditions:**
+   - Double-check the conditions for updating the quotient and remainder to ensure they are implemented correctly, particularly for edge cases.
+
+3. **Test Different Scenarios:**
+   - Analyze specific test cases manually to identify where the logic might diverge from expectations.
+
+### Example Fix Implementation:
+
+Refine the loop to ensure correct handling of all bits and proper updating of the remainder and quotient.
+
+```verilog
+module div_16bit (
+    input [15:0] A,  // 16-bit dividend
+    input [7:0] B,   // 8-bit divisor
+    output reg [15:0] result, // 16-bit quotient
+    output reg [15:0] odd     // 16-bit remainder
+);
+
+    // Setup Registers
+    reg [15:0] a_reg; // Register to hold the dividend
+    reg [7:0] b_reg;  // Register to hold the divisor
+    reg [15:0] quotient; // Register to build the quotient
+    reg [7:0] remainder; // Register to hold the current remainder
+    reg [7:0] current_bits; // Register to hold the current bits of the dividend being compared
+
+    integer i; // Loop variable
+
+    // Initialize Registers
+    always @* begin
+        a_reg = A;   // Load dividend into a_reg
+        b_reg = B;   // Load divisor into b_reg
+        quotient = 16'b0; // Initialize quotient to 0
+        remainder = 8'b0; // Initialize remainder to 0
+
+        // Division Logic
+        for (i = 15; i >= 0; i = i - 1) begin
+            // Properly shift remainder and concatenate with the current dividend bit
+            current_bits = {remainder[6:0], a_reg[i]};
+
+            // Compare current_bits with the divisor
+            if (current_bits >= b_reg) begin
+                quotient[i] = 1'b1; // Set quotient bit to 1
+                remainder = current_bits - b_reg; // Calculate new remainder
+            end else begin
+                quotient[i] = 1'b0; // Set quotient bit to 0
+                remainder = current_bits; // Keep current remainder
+            end
+        end
+
+        // Assign Outputs
+        result = quotient; // Assign final quotient to result
+        odd = {8'b0, remainder}; // Assign final remainder to odd (16-bits)
+    end
+endmodule
+```
+
+### Summary:
+The suggested fixes emphasize re-evaluating the loop logic and ensuring correct handling of bit shifts and concatenations for accurate calculations. Testing with specific scenarios might help identify where the current implementation diverges from expected behavior.

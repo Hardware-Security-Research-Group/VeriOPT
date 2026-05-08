@@ -1,0 +1,71 @@
+The error message is indicating that the output `out` is being used as an l-value in the testbench, but it is declared as a wire in the module `barrel_shifter`. 
+
+In Verilog, a wire can only be assigned a value using a continuous assignment, not using a procedural assignment. 
+
+The error is likely due to the line `out = shifted_data;` in the `barrel_shifter` module. 
+
+To fix this error, we can change the output `out` to a reg type instead of a wire type. 
+
+Here is the corrected code:
+```verilog
+module barrel_shifter #(
+    parameter N = 8,  // data bit-width
+    parameter M = $clog2(N)  // shift amount control width
+)(
+    input [N-1:0] data,  // input data word to be shifted
+    input [M-1:0] shamt,  // shift amount control signal
+    input dir,  // direction control signal (0 for left shift, 1 for right shift)
+    input arith,  // arithmetic right shift signal (optional)
+    output reg [N-1:0] out  // shifted output data
+);
+
+reg [N-1:0] shifted_data;  // internal shifted data signal
+always @(*) begin
+    if (shamt == 0) begin
+        shifted_data = data;  // handle shift amount of 0
+    end else if (dir == 0) begin  // left shift
+        shifted_data = data << shamt;  // shift the data to the left
+    end else if (dir == 1) begin  // right shift
+        if (arith == 1) begin  // arithmetic right shift
+            shifted_data = { {N-1{data[N-1]}}, data } >> shamt;  // sign-extend the most significant bit
+        end else begin  // logical right shift
+            shifted_data = data >> shamt;  // shift the data to the right
+        end
+    end
+end
+
+always @(*) begin
+    out = shifted_data;  // assign the shifted data to the output
+end
+
+endmodule
+```
+However, this code can be optimized further by removing the unnecessary `always @(*)` block and directly assigning the value to `out`. Here is the optimized code:
+```verilog
+module barrel_shifter #(
+    parameter N = 8,  // data bit-width
+    parameter M = $clog2(N)  // shift amount control width
+)(
+    input [N-1:0] data,  // input data word to be shifted
+    input [M-1:0] shamt,  // shift amount control signal
+    input dir,  // direction control signal (0 for left shift, 1 for right shift)
+    input arith,  // arithmetic right shift signal (optional)
+    output reg [N-1:0] out  // shifted output data
+);
+
+always @(*) begin
+    if (shamt == 0) begin
+        out = data;  // handle shift amount of 0
+    end else if (dir == 0) begin  // left shift
+        out = data << shamt;  // shift the data to the left
+    end else if (dir == 1) begin  // right shift
+        if (arith == 1) begin  // arithmetic right shift
+            out = { {N-1{data[N-1]}}, data } >> shamt;  // sign-extend the most significant bit
+        end else begin  // logical right shift
+            out = data >> shamt;  // shift the data to the right
+        end
+    end
+end
+
+endmodule
+```

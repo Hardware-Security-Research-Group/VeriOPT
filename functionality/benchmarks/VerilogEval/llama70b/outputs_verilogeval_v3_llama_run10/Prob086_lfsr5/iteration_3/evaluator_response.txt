@@ -1,0 +1,61 @@
+The error output indicates that there are 4302 mismatches in the output 'q' between the TopModule and the RefModule. The first mismatch occurs at time 10.
+
+The hint "Your reset doesn't seem to be working" suggests that the reset logic in the TopModule is not functioning correctly.
+
+After analyzing the code, I noticed that the reset logic in the TopModule is defined as:
+
+```verilog
+always @(posedge clk or negedge reset) begin
+    if (!reset) begin
+        reset_sync <= 1'b1;
+    end else if (reset_sync && reset) begin
+        lfsr_state <= 5'b10000;
+        reset_sync <= 1'b0;
+    end
+end
+```
+
+However, this logic has a potential issue. The `reset_sync` signal is being cleared when `reset` is high, but it's also being set when `reset` is low. This means that if `reset` is low for multiple clock cycles, `reset_sync` will be set and cleared multiple times, which can cause the LFSR state to be reset incorrectly.
+
+To fix this issue, the reset logic should be modified to only clear `reset_sync` when `reset` has gone high and `reset_sync` has been set. Here is the suggested fix:
+
+```verilog
+always @(posedge clk or negedge reset) begin
+    if (!reset) begin
+        reset_sync <= 1'b1;
+    end else if (reset_sync) begin
+        lfsr_state <= 5'b10000;
+        reset_sync <= 1'b0;
+    end
+end
+```
+
+However, this fix still doesn't solve the issue. The problem lies in the fact that the `lfsr_state` is being updated on both the positive edge of the clock and the negative edge of the reset. This can cause the `lfsr_state` to be updated incorrectly when the reset is asserted.
+
+To fix this issue, the reset logic should be modified to only update the `lfsr_state` on the positive edge of the clock. Here is the suggested fix:
+
+```verilog
+reg reset_sync;
+always @(posedge clk) begin
+    if (reset_sync) begin
+        lfsr_state <= 5'b10000;
+        reset_sync <= 1'b0;
+    end else begin
+        // LFSR logic
+        reg [4:0] next_state;
+        next_state[4] <= lfsr_state[3]; // Shift bit 4
+        next_state[3] <= lfsr_state[2]; // Shift bit 3
+        next_state[2] <= lfsr_state[1]; // Shift bit 2
+        next_state[1] <= lfsr_state[0]; // Shift bit 1
+        // Apply the XOR operation with the tapped bits
+        next_state[0] <= lfsr_state[4] ^ lfsr_state[2] ^ lfsr_state[0]; // Tap at bit positions 5 and 3
+        lfsr_state <= next_state;
+    end
+end
+
+always @(negedge reset) begin
+    reset_sync <= 1'b1;
+end
+```
+
+With this modification, the reset logic should function correctly, and the LFSR output should be reset to the correct value.

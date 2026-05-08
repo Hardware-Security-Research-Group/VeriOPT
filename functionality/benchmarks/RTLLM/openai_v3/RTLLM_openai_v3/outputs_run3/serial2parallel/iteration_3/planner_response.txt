@@ -1,0 +1,94 @@
+As a planner, let's break down the implementation steps for the series-parallel conversion circuit:
+
+### Parameters, Registers, and Wires:
+1. **Registers:**
+   - `reg [7:0] shift_register`: An 8-bit shift register to store the serial data as it is received.
+   - `reg [2:0] cnt`: A 3-bit counter to count the number of bits received.
+
+2. **Wires:**
+   - `wire load_data`: A signal that indicates when 8 bits have been received and data is ready to be output.
+
+### Implementation Steps:
+
+#### Step 1: Module Declaration
+- Declare the module `serial2parallel` with the specified input and output ports.
+
+#### Step 2: Counter Logic
+- Use an always block sensitive to the rising edge of `clk` and the negative edge of `rst_n` to handle the counter logic:
+  - **Reset Condition:** If `rst_n` is low, reset the counter (`cnt`) to zero.
+  - **Counting Logic:** If `din_valid` is high, increment the counter on each clock cycle. Reset the counter to zero when it reaches 8.
+
+#### Step 3: Shift Register Logic
+- Use an always block sensitive to the rising edge of `clk` and the negative edge of `rst_n` to handle the shift register logic:
+  - **Reset Condition:** If `rst_n` is low, reset the shift register to zero.
+  - **Shifting Logic:** If `din_valid` is high, shift in the `din_serial` data into the shift register from the most significant bit (MSB) to the least significant bit (LSB).
+
+#### Step 4: Output Data Logic
+- Assign the `dout_parallel` output to the value of the shift register when 8 bits have been received.
+- Assign the `dout_valid` output to high when the counter indicates 8 bits have been received, otherwise assign it to low.
+
+#### Step 5: Load Data Signal
+- Implement logic to set the `load_data` wire high when the counter reaches 8, indicating that the data is ready to be output.
+
+### Full Verilog Code:
+
+```verilog
+`timescale 1ns/1ns
+
+module serial2parallel(
+    input clk,
+    input rst_n,
+    input din_serial,
+    input din_valid,
+    output reg [7:0] dout_parallel,
+    output reg dout_valid
+);
+
+    // Register to hold the serial data as it is received
+    reg [7:0] shift_register;
+    // 3-bit counter to count the number of bits received
+    reg [2:0] cnt;
+    // Wire to indicate when to load data into parallel output
+    wire load_data;
+
+    // Counter Logic
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+            cnt <= 3'd0; // Reset the counter
+        else if (din_valid) begin
+            if (cnt == 3'd7)
+                cnt <= 3'd0; // Reset counter after 8 bits
+            else
+                cnt <= cnt + 1'b1; // Increment counter
+        end
+    end
+
+    // Shift Register Logic
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n)
+            shift_register <= 8'd0; // Reset shift register
+        else if (din_valid) begin
+            shift_register <= {shift_register[6:0], din_serial}; // Shift in new bit
+        end
+    end
+
+    // Load Data Signal
+    assign load_data = (cnt == 3'd7);
+
+    // Output Data Logic
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            dout_parallel <= 8'd0; // Reset parallel output
+            dout_valid <= 1'b0; // Reset valid signal
+        end else if (load_data) begin
+            dout_parallel <= shift_register; // Output parallel data
+            dout_valid <= 1'b1; // Set valid signal
+        end else begin
+            dout_valid <= 1'b0; // Clear valid signal
+        end
+    end
+
+endmodule
+```
+
+With the implementation steps and the code now presented, the next role would be to review the code and ensure all steps are correctly implemented.

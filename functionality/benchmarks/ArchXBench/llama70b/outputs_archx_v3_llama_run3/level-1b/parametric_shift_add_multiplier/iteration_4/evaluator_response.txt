@@ -1,0 +1,122 @@
+The error message indicates that all tests have timed out, which means that the `done` signal is not being asserted within the expected number of cycles. This suggests that the multiplication process is not completing correctly.
+
+To fix this issue, we need to review the multiplication logic and ensure that it is correct. Here are some potential fixes:
+
+1. **Check the multiplication logic**: Review the multiplication logic to ensure that it is correct and that it is completing within the expected number of cycles.
+2. **Check the `done` signal**: Review the `done` signal logic to ensure that it is being asserted correctly when the multiplication process is complete.
+3. **Check the `busy` signal**: Review the `busy` signal logic to ensure that it is being asserted correctly when the multiplication process is in progress.
+4. **Check the `valid_out` signal**: Review the `valid_out` signal logic to ensure that it is being asserted correctly when the result is valid.
+
+Additionally, we can try to debug the code by adding print statements or using a waveform viewer to visualize the signals and see where the issue is occurring.
+
+Here are some specific code changes that can be tried:
+
+* Add a print statement to print the value of the `result` signal when the `done` signal is asserted.
+* Add a print statement to print the value of the `busy` signal when it is asserted or deasserted.
+* Use a waveform viewer to visualize the `done`, `busy`, and `valid_out` signals and see where the issue is occurring.
+
+By trying these fixes and debugging the code, we should be able to identify and fix the issue causing the tests to time out. 
+
+Also, the code provided earlier had some issues. Here is the corrected code:
+
+```verilog
+module shift_add_mult #(
+    parameter WIDTH = 16,
+    parameter PARALLEL_OPS = 1,
+    parameter SIGNED = 1
+) (
+    input clk,
+    input rst,
+    input start,
+    input valid_in,
+    input [WIDTH-1:0] A,
+    input [WIDTH-1:0] B,
+    input signed_mode,
+    output reg [2*WIDTH-1:0] result,
+    output reg valid_out,
+    output reg done,
+    output reg busy
+);
+
+reg [1:0] state;
+reg [2*WIDTH-1:0] temp_result;
+reg [WIDTH-1:0] multiplier;
+reg [WIDTH-1:0] multiplicand;
+reg [WIDTH-1:0] partial_product;
+reg [2*WIDTH-1:0] final_result;
+reg [$clog2(WIDTH/PARALLEL_OPS):0] counter;
+
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        state <= 2'b00; 
+        busy <= 1'b0;
+        done <= 1'b0;
+        counter <= 0;
+        temp_result <= 0;
+        multiplier <= B;
+        multiplicand <= A;
+    end else begin
+        case (state)
+            2'b00: begin 
+                if (start && valid_in) begin
+                    state <= 2'b01; 
+                    busy <= 1'b1;
+                end
+            end
+            2'b01: begin 
+                if (counter == WIDTH/PARALLEL_OPS - 1) begin
+                    state <= 2'b10; 
+                    busy <= 1'b0;
+                    done <= 1'b1;
+                end else begin
+                    counter <= counter + 1;
+                    partial_product <= (multiplicand << (counter * PARALLEL_OPS));
+                    if (multiplier[PARALLEL_OPS-1:0] == {PARALLEL_OPS{1'b1}}) begin
+                        temp_result <= temp_result + partial_product;
+                    end
+                    multiplier <= multiplier >> PARALLEL_OPS;
+                end
+            end
+            2'b10: begin 
+                if (!start) begin
+                    state <= 2'b00; 
+                    done <= 1'b0;
+                    counter <= 0;
+                    temp_result <= 0;
+                end
+            end
+        endcase
+    end
+end
+
+always @(posedge clk) begin
+    if (state == 2'b10) begin
+        final_result <= temp_result;
+    end
+end
+
+always @(posedge clk) begin
+    if (state == 2'b10) begin
+        if (SIGNED) begin
+            result <= final_result;
+        end else begin
+            result <= final_result;
+        end
+    end
+end
+
+always @(posedge clk) begin
+    if (state == 2'b10) begin
+        valid_out <= 1'b1;
+    end else begin
+        valid_out <= 1'b0;
+    end
+end
+
+initial begin
+    done = 0;
+    busy = 0;
+end
+
+endmodule
+```

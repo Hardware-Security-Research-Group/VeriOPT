@@ -1,0 +1,143 @@
+The persistent mismatches in the `shift_ena`, `counting`, and `done` signals suggest that the current implementation still has issues. Let's re-evaluate the FSM design and suggest necessary fixes based on the errors and the intended functionality.
+
+### Evaluating the Errors
+
+1. **Shift Enable (`shift_ena`) Mismatches:**
+   - 231 mismatches indicate that `shift_ena` is not being asserted correctly during the 4-cycle data shifting period. This could be due to incorrect counting or premature state transitions.
+
+2. **Counting (`counting`) Mismatches:**
+   - 535 mismatches suggest that the `counting` signal is not being asserted correctly during the intended period. This could be due to not properly handling the transition from `SHIFT` to `COUNT`.
+
+3. **Done (`done`) Mismatches:**
+   - 370 mismatches suggest that the `done` signal is not being asserted correctly when the counter finishes counting or is not being cleared properly after acknowledgment.
+
+### Suggested Fixes
+
+1. **Review `shift_ena` Assertion:**
+   - Ensure `shift_ena` is asserted precisely for four clock cycles immediately after detecting the `1101` pattern. Ensure the `shift_counter` is properly initialized and reset.
+
+2. **Verify State Transitions:**
+   - Double-check the logic for transitioning from `SHIFT` to `COUNT` and ensure that `shift_counter` is accurately controlling the transition. The transition should occur after exactly 4 cycles.
+
+3. **Ensure Proper Reset Logic:**
+   - Confirm that all state variables and outputs are correctly initialized on reset to avoid any state carry-over.
+
+4. **Synchronization of Inputs:**
+   - Ensure inputs like `done_counting` and `ack` are synchronized with the clock to avoid metastability issues.
+
+5. **Debugging with Simulation:**
+   - Use simulation waveforms to trace the FSM behavior and verify the timing of transitions and signal assertions.
+
+### Implementation Fixes
+
+Let's address these issues in the revised code:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input data,
+    input done_counting,
+    input ack,
+    output reg shift_ena,
+    output reg counting,
+    output reg done
+);
+
+// Step 1: State Declaration
+// Define states for the FSM
+parameter IDLE = 2'b00, 
+          SHIFT = 2'b01, 
+          COUNT = 2'b10, 
+          DONE = 2'b11;
+
+// Step 2: State Registers
+reg [1:0] state, next_state;
+
+// Step 3: Pattern Detection
+reg [3:0] pattern; // Register to detect 1101 pattern
+
+// Step 6: Shift Counter
+reg [2:0] shift_counter; // 3-bit counter for 4 cycles
+
+// Step 4: State Transition Logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= IDLE;
+        pattern <= 4'b0000;
+        shift_counter <= 3'd0;  // Fix: Reset shift_counter on reset
+    end else begin
+        state <= next_state;
+        // Shift pattern to detect 1101
+        pattern <= {pattern[2:0], data};
+    end
+end
+
+// Step 5: Next State Logic
+always @(*) begin
+    case (state)
+        IDLE: begin
+            if (pattern == 4'b1101) begin
+                next_state = SHIFT;
+            end else begin
+                next_state = IDLE;
+            end
+        end
+        SHIFT: begin
+            // Fix: Ensure shift_counter controls transition
+            if (shift_counter == 3'd3) begin
+                next_state = COUNT;
+            end else begin
+                next_state = SHIFT;
+            end
+        end
+        COUNT: begin
+            if (done_counting) begin
+                next_state = DONE;
+            end else begin
+                next_state = COUNT;
+            end
+        end
+        DONE: begin
+            if (ack) begin
+                next_state = IDLE;
+            end else begin
+                next_state = DONE;
+            end
+        end
+        default: next_state = IDLE;
+    endcase
+end
+
+// Step 7: Shift Counter Logic
+always @(posedge clk or posedge reset) begin
+    if (reset || state != SHIFT) begin // Fix: Ensure counter resets outside of SHIFT state
+        shift_counter <= 3'd0;
+    end else if (state == SHIFT) begin
+        shift_counter <= shift_counter + 3'd1;
+    end
+end
+
+// Step 8: Output Logic
+always @(*) begin
+    // Default values for outputs
+    shift_ena = 0;
+    counting = 0;
+    done = 0;
+    
+    case (state)
+        SHIFT: shift_ena = 1; // Assert shift_ena in SHIFT state
+        COUNT: counting = 1;  // Assert counting in COUNT state
+        DONE:  done = 1;      // Assert done in DONE state
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Synchronization:** Ensure all state transitions and output assertions are synchronized with clock edges.
+- **State Transition and Counter Logic:** Verified logic for state transitions and counter resets.
+
+Re-run the simulation with these changes to verify if the mismatches have been resolved. If issues persist, further debugging with detailed simulation waveforms is recommended.

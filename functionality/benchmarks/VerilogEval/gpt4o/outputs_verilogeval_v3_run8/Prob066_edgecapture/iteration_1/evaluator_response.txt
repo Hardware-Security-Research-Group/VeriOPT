@@ -1,0 +1,70 @@
+The error output indicates that there are mismatches between the expected output (`out_ref`) and the simulated output (`out_dut`) from the `TopModule`. The first mismatch occurs at time 100 ps, and there are 95 mismatches out of 266 samples. This suggests that the functionality of the `TopModule` is not aligning with the expected behavior as defined by the `RefModule`.
+
+### Evaluation of Errors
+1. **Understanding the Testbench and Requirements:**
+   - The `TopModule` is supposed to capture when any bit in the 32-bit input `in` vector changes from 1 to 0 and set the corresponding bit in the output `out` to 1. This bit should remain 1 until a reset occurs.
+   - The testbench initializes with a reset and various changes in the input `in`, while monitoring the output for correctness.
+
+2. **Potential Issues in the Code:**
+   - The current implementation captures the transition from 1 to 0 correctly, but it might not be correctly handling the "capture" functionality, where the output should remain 1 until reset.
+   - There might be an issue with how the reset is being handled, or the state of `capture_reg` might not be maintained correctly across clock cycles.
+
+### Suggested Fixes
+To address the identified issues, we can make the following changes:
+
+1. **Ensure the Output is Latched Correctly:**
+   - Verify that once a transition is captured in `capture_reg`, it remains set in the output until a reset is applied.
+
+2. **Check Reset Logic:**
+   - Ensure that the reset logic is correctly implemented and `capture_reg` is reset only when `reset` is asserted.
+
+3. **Update Logic:**
+   - Modify the logic to ensure the output reflects the state of `capture_reg` persistently until a reset.
+
+### Revised Verilog Code
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [31:0] in,
+    output reg [31:0] out
+);
+
+// Step 2: Register and Wire Declarations
+reg [31:0] prev_in;        // Register to hold the previous state of the input
+reg [31:0] capture_reg;    // Register to hold the captured states
+wire [31:0] transition;    // Wire to detect transitions from 1 to 0
+
+// Step 3: Transition Detection Logic
+assign transition = prev_in & ~in; // Detects 1 to 0 transition for each bit
+
+// Step 4: Sequential Logic for State Capture and Reset
+always @(posedge clk) begin
+    if (reset) begin
+        // Step 4a: Reset Logic
+        capture_reg <= 32'b0; // Reset capture register to zero
+        prev_in <= 32'b0;     // Reset previous input register to zero
+    end else begin
+        // Step 4b: Capture Transition States
+        capture_reg <= capture_reg | transition; // Capture transitions
+        prev_in <= in;                           // Update previous input
+    end
+end
+
+// Step 5: Output Assignment
+always @(posedge clk) begin
+    if (reset) begin
+        out <= 32'b0; // Ensure output is reset when reset is active
+    end else begin
+        out <= capture_reg; // Assign captured states to output
+    end
+end
+
+endmodule
+```
+
+### Explanation of Changes
+- **Latching Output:** Changed the output assignment to be inside an `always` block to ensure that the output holds the state of `capture_reg` until reset.
+- **Reset Logic:** Clarified the reset logic to ensure that both `capture_reg` and `out` are reset correctly.
+
+These changes should help align the functionality of `TopModule` with the expected behavior. Please test this revised code to verify if it resolves the observed mismatches.

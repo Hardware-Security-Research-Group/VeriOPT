@@ -1,0 +1,88 @@
+The simulation output indicates that there are 66 mismatches in the `done` signal, with the first mismatch occurring at time 110 ps. Although the number of mismatches has decreased compared to the previous run, there are still issues to address. Let's evaluate the potential causes and suggest necessary fixes:
+
+### Potential Issues:
+
+1. **State Transition Timing**:
+   - The FSM might not be handling transitions correctly, particularly during the transition from `DATA` to `STOP` or from `STOP` back to `IDLE`.
+
+2. **Edge Cases in State Transitions**:
+   - Ensure that the `done` signal is correctly deasserted after being set, especially when transitioning from `STOP` to `IDLE`.
+
+3. **Handling of Stop Bit**:
+   - The FSM needs to ensure the stop bit is correctly validated before asserting `done`.
+
+4. **Error State Transition**:
+   - Ensure that the `ERROR` state is correctly triggered and exited only when appropriate conditions are met.
+
+### Suggested Fixes:
+
+- **Ensure Correct Timing for `done` Signal**:
+  - Double-check the logic that deasserts `done` after one clock cycle to ensure it does not remain high longer than intended.
+
+- **Revisit State Transition Conditions**:
+  - Carefully review and adjust the conditions for transitioning between states, particularly from `DATA` to `STOP` and `STOP` to `IDLE`.
+
+- **Improve Error Handling**:
+  - Ensure that if the FSM enters the `ERROR` state, it remains there until a valid idle state is detected. This will prevent premature transitions that can cause mismatches.
+
+Here's a possible adjustment in the logic to address these issues:
+
+```verilog
+always @(posedge clk) begin
+    if (reset) begin
+        state <= IDLE;
+        done <= 1'b0;
+        bit_counter <= 3'd0;
+        data_buffer <= 8'd0;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (in == 1'b0) begin
+                    state <= START;
+                end
+                done <= 1'b0;  // Ensure `done` is deasserted in IDLE
+            end
+            
+            START: begin
+                if (in == 1'b0) begin
+                    state <= DATA;
+                    bit_counter <= 3'd0;
+                end else begin
+                    state <= ERROR;
+                end
+            end
+            
+            DATA: begin
+                data_buffer <= {in, data_buffer[7:1]};
+                bit_counter <= bit_counter + 1;
+                if (bit_counter == 3'd7) begin
+                    state <= STOP;
+                end
+            end
+            
+            STOP: begin
+                if (in == 1'b1) begin
+                    done <= 1'b1;
+                    state <= IDLE;
+                end else begin
+                    state <= ERROR;
+                end
+            end
+            
+            ERROR: begin
+                if (in == 1'b1) begin
+                    state <= IDLE;
+                end
+                done <= 1'b0;  // Ensure `done` is deasserted in ERROR
+            end
+            
+            default: state <= IDLE;
+        endcase
+    end
+end
+```
+
+- **Add Logic to Deassert `done`**:
+  - Make sure that `done` is explicitly deasserted in states where it should not be high, such as `IDLE` and `ERROR`.
+
+Apply these fixes to the Verilog code and run the simulation again to validate the corrections. Adjustments may be necessary based on further simulation results.

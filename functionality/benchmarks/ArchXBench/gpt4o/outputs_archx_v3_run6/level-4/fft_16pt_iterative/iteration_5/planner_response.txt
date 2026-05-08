@@ -1,0 +1,80 @@
+To tackle the implementation of the 16-point Iterative Fixed-Point Radix-2 FFT and IFFT, we need to break down the problem into a series of logical steps and components. Here’s a plan that outlines the necessary registers, wires, states, and parameters, along with the implementation steps:
+
+### Internal Components
+
+#### Parameters:
+- `N = 16`: Size of the FFT.
+- `DATA_W = 12`: Bit-width of input data.
+- `COEFF_W = 16`: Bit-width of twiddle coefficients.
+- `GAIN_W = 4`: Bit-growth allowance in output.
+
+#### Registers and Wires:
+- **Control Signals:**
+  - `state`: A register to track the current state in the FSM.
+  - `stage`: A register to track the current stage of the FFT/IFFT.
+  - `butterfly_index`: A register to track the current butterfly operation within a stage.
+
+- **Data Registers:**
+  - `data_real[N-1:0][DATA_W-1:0]`: Register array to hold real parts of data during computation.
+  - `data_imag[N-1:0][DATA_W-1:0]`: Register array to hold imaginary parts of data during computation.
+
+- **Twiddle Factor ROM:**
+  - `twiddle_real[N/2-1:0][COEFF_W-1:0]`: ROM for storing real parts of twiddle factors.
+  - `twiddle_imag[N/2-1:0][COEFF_W-1:0]`: ROM for storing imaginary parts of twiddle factors.
+
+- **Temporary Storage:**
+  - `temp_real[DATA_W-1:0]`, `temp_imag[DATA_W-1:0]`: Temporary registers for holding intermediate butterfly results.
+
+- **Other Signals:**
+  - `done`: Signal indicating completion of the FFT/IFFT operation.
+
+### Implementation Steps
+
+#### Step 1: Module Declaration
+- Declare the module `fft16_iterative` with the specified input and output ports.
+
+#### Step 2: State Machine for Control Logic
+- **States:**
+  - `IDLE`: Wait for the `start` signal.
+  - `LOAD`: Load input data into working registers.
+  - `COMPUTE`: Perform the butterfly operations for each stage.
+  - `OUTPUT`: Transfer results to output registers.
+  - `DONE`: Signal completion of the operation.
+
+#### Step 3: Input Data Handling
+- On the `start` signal, transition from `IDLE` to `LOAD`.
+- Load input data (`data_real_in`, `data_imag_in`) into `data_real`, `data_imag`.
+
+#### Step 4: Butterfly Computation
+- **Compute Stage Logic:**
+  - Iterate over `log₂(N)` stages.
+  - For each stage, determine pairs of indices to be processed.
+  - Use `butterfly_index` to track and manage these pairs.
+
+- **Butterfly Unit:**
+  - Accept two complex inputs and a twiddle factor.
+  - Compute sum/difference and apply complex rotation.
+  - Update `data_real` and `data_imag` with results.
+
+#### Step 5: Twiddle Factor Management
+- Use ROM to store twiddle factors.
+- Index the twiddle factors based on `stage` and `butterfly_index`.
+- For IFFT, conjugate the twiddle factors.
+
+#### Step 6: Scaling and Output
+- Ensure outputs are appropriately scaled to prevent overflow.
+- Transition to `OUTPUT` state once all butterfly computations are complete.
+- Transfer computed results to `data_real_out` and `data_imag_out`.
+
+#### Step 7: Completion Signal
+- Set `done` signal high in the `DONE` state.
+
+#### Step 8: FSM Transition Logic
+- Manage transitions between `IDLE`, `LOAD`, `COMPUTE`, `OUTPUT`, and `DONE` states based on control signals.
+
+### Additional Notes
+- Ensure synchronization and proper handling of reset (`rst`) signal.
+- Use fixed-point arithmetic consistently throughout the design.
+- Optimize the design for area efficiency by reusing computation units.
+
+By following these steps, you can systematically implement the iterative radix-2 FFT/IFFT module, ensuring clarity and efficiency in the design process.

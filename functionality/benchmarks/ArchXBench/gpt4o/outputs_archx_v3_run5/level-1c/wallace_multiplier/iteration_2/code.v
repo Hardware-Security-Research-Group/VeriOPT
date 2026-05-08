@@ -1,0 +1,95 @@
+// Helper module: Full Adder
+module full_adder(
+    input a, b, cin,
+    output sum, cout
+);
+    assign sum = a ^ b ^ cin;
+    assign cout = (a & b) | (b & cin) | (a & cin);
+endmodule
+
+// Helper module: Half Adder
+module half_adder(
+    input a, b,
+    output sum, cout
+);
+    assign sum = a ^ b;
+    assign cout = a & b;
+endmodule
+
+module wallace_tree_mult #(
+    parameter WIDTH = 8
+) (
+    input [WIDTH-1:0] A,
+    input [WIDTH-1:0] B,
+    output [2*WIDTH-1:0] Y
+);
+
+    // Step 1: Partial Product Generation
+    // Generate partial products PP[i][j] = A[i] & B[j]
+    wire [WIDTH-1:0] PP[WIDTH-1:0];
+    genvar i, j;
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : PP_GEN
+            for (j = 0; j < WIDTH; j = j + 1) begin : PP_GEN_INNER
+                assign PP[i][j] = A[i] & B[j];
+            end
+        end
+    endgenerate
+
+    // Step 2: Reduce Partial Products with CSA
+    // Define wires to handle intermediate sums and carries
+    // Use a tree structure to reduce to two rows
+    wire [2*WIDTH-1:0] sum[WIDTH-1:0]; // Corrected bit-width
+    wire [2*WIDTH-1:0] carry[WIDTH-1:0]; // Corrected bit-width
+
+    // Initialize sums and carries
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin
+            assign sum[i] = {2*WIDTH{1'b0}};
+            assign carry[i] = {2*WIDTH{1'b0}};
+        end
+    endgenerate
+
+    // CSA Reduction: Use multiple stages to reduce the matrix
+    generate
+        for (i = 0; i < WIDTH-1; i = i + 1) begin : CSA_STAGE
+            for (j = 0; j < WIDTH; j = j + 1) begin : CSA_STAGE_INNER
+                if (j < WIDTH-1) begin
+                    full_adder FA (
+                        .a(PP[i][j]),
+                        .b(PP[i+1][j]),
+                        .cin(carry[i][j]),
+                        .sum(sum[i][j]),
+                        .cout(carry[i][j+1])
+                    );
+                end else if (j == WIDTH-1) begin
+                    half_adder HA (
+                        .a(PP[i][j]),
+                        .b(carry[i][j]),
+                        .sum(sum[i][j]),
+                        .cout(carry[i][j+1])
+                    );
+                end
+            end
+        end
+    endgenerate
+
+    // Step 3: Final Summation with CPA
+    // Sum the final two rows using a ripple carry adder
+    wire [2*WIDTH-1:0] final_sum;
+    wire carry_out;
+    
+    // Correctly assign the last two rows from the CSA stages to the CPA
+    // Ensure proper width for operation
+    reg [2*WIDTH-1:0] row1, row2;
+    always @* begin
+        row1 = sum[WIDTH-2];
+        row2 = carry[WIDTH-2];
+    end
+
+    assign {carry_out, final_sum} = row1 + row2;
+
+    // Assign the result to Y
+    assign Y = final_sum;
+
+endmodule

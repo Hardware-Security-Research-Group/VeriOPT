@@ -1,0 +1,66 @@
+### Evaluation of Errors
+
+The test results indicate that the serial output is still not aligning with the expected results. The errors suggest that the sequence of output values does not match the expected MSB-first order. Let's analyze potential issues and propose fixes.
+
+### Analysis
+
+1. **Load Timing:**
+   - The `load` signal is asserted only for one clock cycle. There might be a timing issue where the load signal does not synchronize correctly with the clock edge when the shift starts.
+
+2. **Testbench Synchronization:**
+   - The testbench checks `sout` on the negative edge of the clock, but the module updates `sout` on the positive edge. This can lead to timing mismatches between when `sout` is updated and when it is checked.
+
+3. **Shift Logic:**
+   - The shift operation appears to be correct for shifting the MSB first, but the timing of when `sout` is updated relative to the shift operation needs verification.
+
+### Suggested Fixes
+
+1. **Ensure Proper Data Loading:**
+   - Make sure the `load` signal is stable and synchronized with the clock edge to capture the parallel data correctly.
+
+2. **Testbench Timing Adjustment:**
+   - Modify the testbench to verify `sout` on the positive clock edge or after a known stable period following the clock edge to ensure the output is stable when checked.
+
+3. **Combine Shift and Output Logic in the Same Clock Cycle:**
+   - Ensure that `sout` is updated immediately after the shift operation within the same clock cycle to maintain the correct sequence.
+
+Here's the revised approach with adjustments in the Verilog module:
+
+```verilog
+module piso_8bit(
+    input clk,           // Clock input
+    input rst,           // Synchronous reset (active high)
+    input load,          // Load enable signal (active high)
+    input [7:0] pin,     // Parallel input
+    output reg sout      // Serial output
+);
+
+    // Step 2: Register Declaration
+    reg [7:0] shift_reg; // 8-bit register for shift operations
+
+    // Step 3, 4, 5: Synchronous Reset, Parallel Load, and Serial Shift Logic
+    always @(posedge clk) begin
+        // Synchronous reset logic
+        if (rst) begin
+            // Step 3: Clear the shift register on reset
+            shift_reg <= 8'b0;
+            sout <= 1'b0; // Reset the serial output as well
+        end
+        else if (load) begin
+            // Step 4: Load parallel input into the shift register
+            shift_reg <= pin;
+        end
+        else begin
+            // Step 5: Shift the register contents to the right (MSB first)
+            sout <= shift_reg[7]; // Assign MSB to sout before shifting
+            shift_reg <= {1'b0, shift_reg[7:1]};
+        end
+    end
+
+endmodule
+```
+
+### Key Modifications
+- **Ensure Data Stability:** Double-check the load signal timing and ensure it is synchronized with clock edges.
+- **Align Output Checking:** Consider modifying the testbench to check the `sout` value after it is updated at the positive edge of the clock.
+- **Maintain Sequential Logic:** Keep `sout` and shift operations in the same clock cycle to ensure proper output order.

@@ -1,0 +1,77 @@
+The errors reported indicate a significant number of mismatches between the output of `TopModule` and the reference module `RefModule`. This suggests there might be a logical error in how the rotation is being handled or the handling of the synchronous load and enable signals. Let's evaluate the potential issues and suggest fixes:
+
+### Potential Issues:
+
+1. **Enable Signal Logic:** 
+   - The logic for handling the `ena` signal might not be aligned with the expected behavior. We need to ensure that rotations only occur when `ena` is set to `2'b01` or `2'b10`, and no operation should happen for `2'b00` and `2'b11`.
+
+2. **Incorrect Initial State:** 
+   - Upon reset or initialization, if `shift_reg` is not properly initialized, it might affect the rotation logic, resulting in mismatches.
+
+3. **Synchronous Load Logic:**
+   - Verify that the `load` signal effectively overrides the `ena` control to load `data` into `shift_reg` synchronously when active.
+
+### Suggested Fixes:
+
+- **Review and Correct the Enable Logic:**
+  - Ensure that the logic handling the `ena` signal is correctly implemented to only perform rotations as specified.
+
+- **Ensure Proper Initialization:**
+  - Ensure `shift_reg` is correctly initialized to prevent any undefined behaviors that might affect the rotation.
+
+- **Simplify the Code Logic:**
+  - Consider simplifying the logic to ensure clarity and correctness, potentially directly updating `q` in the always block.
+
+Here's the corrected code after considering these fixes:
+
+```verilog
+module TopModule(
+    input clk,
+    input load,
+    input [1:0] ena,
+    input [99:0] data,
+    output reg [99:0] q
+);
+
+// Register Initialization
+reg [99:0] shift_reg;
+
+// Always Block for Synchronous Operations
+always @(posedge clk) begin
+    // Load Operation
+    if (load) begin
+        // Load data into shift_reg
+        shift_reg <= data;
+    end else begin
+        // Rotate Operation
+        case (ena)
+            2'b01: begin
+                // Rotate Right by one bit
+                shift_reg <= {shift_reg[0], shift_reg[99:1]};
+            end
+            2'b10: begin
+                // Rotate Left by one bit
+                shift_reg <= {shift_reg[98:0], shift_reg[99]};
+            end
+            default: begin
+                // No Operation
+                shift_reg <= shift_reg;
+            end
+        endcase
+    end
+end
+
+// Output Assignment
+always @(*) begin
+    q = shift_reg;
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Enable Logic:** The rotation logic has been simplified directly within the always block, ensuring clear handling of `ena`.
+- **Output Assignment:** The output `q` is continuously assigned the current value of `shift_reg`, ensuring it reflects the latest state.
+- **Overall Simplification:** The code logic has been simplified to ensure clarity and correctness, focusing on ensuring synchronous operations.
+
+After implementing these changes, run the testbench again to verify if the mismatches have been reduced or eliminated.

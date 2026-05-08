@@ -1,0 +1,110 @@
+The errors indicate that the index `temp_carry[16]` is out of range, which suggests that the logic used for handling the carry array in the reduction stages is attempting to access an index outside the defined bounds of the array. Here are the likely causes and proposed fixes:
+
+### Evaluation of Errors:
+
+1. **Out-of-Bounds Access:** 
+   - The error suggests that the reduction stage logic is trying to access an index `16` in the `temp_carry` array, which is defined for `2*WIDTH` (which is `16` for `WIDTH=8`). Since indexing in Verilog is zero-based, valid indices for `temp_carry` should be `0` to `15`.
+
+2. **Improper Index Increment:**
+   - The line causing this issue is likely trying to assign to `temp_carry[j+1]`, and when `j` is at its maximum value of `2*WIDTH - 1`, `j+1` becomes `2*WIDTH`, which is out of range.
+
+### Suggested Fixes:
+
+1. **Boundary Check for Index:**
+   - Ensure that the logic correctly handles the last index. The assignment to `temp_carry[j+1]` should only occur if `j+1` is within the bounds of the array.
+
+2. **Adjust Loop Logic:**
+   - Adjust the loop or conditional logic to handle the last index properly, ensuring that assignments do not attempt to access out-of-bounds indices.
+
+### Updated Verilog Code with Fixes:
+
+```verilog
+// Full Adder Module Definition
+module full_adder(
+    input a,
+    input b,
+    input cin,
+    output sum,
+    output cout
+);
+    // Logic for summation and carry in a full adder
+    assign sum = a ^ b ^ cin; // Sum calculation
+    assign cout = (a & b) | (b & cin) | (a & cin); // Carry-out calculation
+endmodule
+
+// Wallace Tree Multiplier Module
+module wallace_tree_mult #(
+    parameter WIDTH = 8
+) (
+    input [WIDTH-1:0] A,
+    input [WIDTH-1:0] B,
+    output [2*WIDTH-1:0] Y
+);
+
+    // Step 1: Partial Product Generation
+    wire [WIDTH-1:0] partial_products[WIDTH-1:0];
+    genvar i, j;
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : gen_partial_products
+            for (j = 0; j < WIDTH; j = j + 1) begin : gen_pp_bits
+                // Generate partial product bits by ANDing each bit of A and B
+                assign partial_products[i][j] = A[i] & B[j];
+            end
+        end
+    endgenerate
+
+    // Step 2: Reduction using Carry-Save Adders (CSAs)
+    wire [2*WIDTH-1:0] sum[WIDTH-1:0];
+    wire [2*WIDTH-1:0] carry[WIDTH-1:0];
+
+    // Initial partial product assignment to sum and carry arrays
+    assign sum[0] = {{WIDTH{1'b0}}, partial_products[0]};
+    assign carry[0] = {2*WIDTH{1'b0}}; // Ensure carry is initialized with the correct width
+
+    // Reduction stages
+    generate
+        for (i = 1; i < WIDTH; i = i + 1) begin : reduction_stages
+            // Temporary wires for summing
+            wire [2*WIDTH-1:0] temp_sum;
+            wire [2*WIDTH-1:0] temp_carry;
+            
+            for (j = 0; j < 2*WIDTH; j = j + 1) begin : column_reduction
+                if (j < (WIDTH + i)) begin
+                    // Use Full Adders for reduction
+                    full_adder fa(
+                        .a((j < WIDTH) ? partial_products[i][j] : 1'b0),
+                        .b(sum[i-1][j]),
+                        .cin(carry[i-1][j]),
+                        .sum(temp_sum[j]),
+                        .cout(temp_carry[j+1 < 2*WIDTH ? j+1 : j]) // Ensure no out-of-bounds access
+                    );
+                end else begin
+                    // No operation needed beyond the current width
+                    assign temp_sum[j] = sum[i-1][j];
+                    assign temp_carry[j+1 < 2*WIDTH ? j+1 : j] = carry[i-1][j];
+                end
+            end
+
+            // Assign the temporary results back to sum and carry arrays
+            assign sum[i] = temp_sum;
+            assign carry[i] = temp_carry;
+        end
+    endgenerate
+
+    // Step 3: Final Summation using Carry-Propagate Adder (CPA)
+    wire [2*WIDTH-1:0] final_sum;
+    wire carry_out;
+
+    // Calculate the final sum by adding the last two rows of sums
+    assign {carry_out, final_sum} = sum[WIDTH-1] + carry[WIDTH-1];
+
+    // Step 4: Output Assignment
+    // Assign the final computed product to the output Y
+    assign Y = final_sum;
+
+endmodule
+```
+
+### Comments on Fixes:
+- **Boundary Check:** The assignment to `temp_carry[j+1]` now includes a conditional check to ensure `j+1` does not exceed the bounds of the array.
+- **Index Handling:** This fix ensures that the logic does not attempt to access or assign out-of-bounds indices, preventing the reported error.

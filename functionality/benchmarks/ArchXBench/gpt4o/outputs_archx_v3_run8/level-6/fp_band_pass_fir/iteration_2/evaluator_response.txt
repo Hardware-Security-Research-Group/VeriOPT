@@ -1,0 +1,134 @@
+The error message indicates that the testbench is trying to access `dut.coeffs[j]`, but it cannot find this variable. This is because `coeffs` is defined as an internal register within the `fp_bandpass_fir` module, and it is not accessible from the testbench. Registers within a module cannot be directly accessed from outside the module.
+
+### Suggested Fixes
+
+To resolve this issue, we need to correctly load the coefficients into the `fp_bandpass_fir` module:
+
+1. **Expose Coefficients Interface**: Modify the `fp_bandpass_fir` module to allow coefficients to be loaded from outside, for example, by using a set of input ports or a memory initialization mechanism.
+
+2. **Testbench Modification**: Ensure the testbench correctly initializes the coefficients through the exposed interface.
+
+### Revised Verilog Code
+
+Here's how you can modify the `fp_bandpass_fir` module to accept coefficients as inputs:
+
+```verilog
+`timescale 1ns/1ps
+
+// Main FIR Filter Module
+module fp_bandpass_fir #(
+    parameter TAP_CNT    = 63,       // Number of filter taps
+    parameter PIPE_DEPTH = 2         // Pipeline depth per operation
+) (
+    input                   clk,        // System clock
+    input                   rst,        // Active-high synchronous reset
+    input                   valid_in,   // Input handshake signal
+    input       [31:0]      data_in,    // Input data (IEEE-754 float)
+    input       [31:0]      coeffs_mem [0:TAP_CNT-1], // Coefficients input
+    output reg              valid_out,  // Output handshake signal
+    output reg  [31:0]      data_out    // Output data (IEEE-754 float)
+);
+
+    // Internal shift register for sample storage
+    reg [31:0] sample_reg [0:TAP_CNT-1]; // Shift register of length TAP_CNT
+    integer j;
+
+    // Pipeline registers for multipliers and adders
+    wire [31:0] mult_out [0:TAP_CNT-1];
+    wire [31:0] add_out [0:TAP_CNT/2-1];
+
+    // Counter to track the number of loaded samples
+    reg [31:0] sample_count;
+
+    // Instantiate multipliers for each tap
+    generate
+        genvar m;
+        for (m = 0; m < TAP_CNT; m = m + 1) begin: multipliers
+            fp_multiplier #(.PIPE_DEPTH(PIPE_DEPTH)) mul (
+                .clk(clk),
+                .rst(rst),
+                .a(sample_reg[m]),
+                .b(coeffs_mem[m]), // Use input coefficients
+                .result(mult_out[m])
+            );
+        end
+    endgenerate
+
+    // Instantiate adders in a tree to accumulate results
+    generate
+        genvar a;
+        for (a = 0; a < TAP_CNT/2; a = a + 1) begin: adders
+            fp_adder #(.PIPE_DEPTH(PIPE_DEPTH)) adder (
+                .clk(clk),
+                .rst(rst),
+                .a(mult_out[2*a]),
+                .b(mult_out[2*a+1]),
+                .sum(add_out[a])
+            );
+        end
+    endgenerate
+
+    // Additional adder stages for final sum (tree reduction)
+    reg [31:0] final_sum;
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset logic
+            valid_out <= 1'b0;
+            data_out <= 32'd0;
+            final_sum <= 32'd0;
+            sample_count <= 32'd0;
+            for (j = 0; j < TAP_CNT; j = j + 1) begin
+                sample_reg[j] <= 32'd0;
+            end
+        end else if (valid_in) begin
+            // Shift in new data
+            for (j = TAP_CNT-1; j > 0; j = j - 1) begin
+                sample_reg[j] <= sample_reg[j-1];
+            end
+            sample_reg[0] <= data_in;
+
+            // Increment sample count
+            if (sample_count < TAP_CNT) begin
+                sample_count <= sample_count + 1;
+            end
+
+            // Pipeline fill logic: Check if enough samples have been loaded
+            if (sample_count >= TAP_CNT) begin
+                valid_out <= 1'b1;
+                // Final reduction to get the output
+                final_sum <= add_out[0];
+                data_out <= final_sum;
+            end else begin
+                valid_out <= 1'b0;
+            end
+        end
+    end
+
+endmodule
+```
+
+### Updated Testbench
+
+Modify the testbench to provide coefficients as an input to the DUT:
+
+```verilog
+// Instantiate DUT
+fp_bandpass_fir #(
+    .TAP_CNT(TAP_CNT)
+) dut (
+    .clk       (clk),
+    .rst       (rst),
+    .valid_in  (valid_in),
+    .data_in   (data_in),
+    .coeffs_mem(coeffs),     // Pass coefficients as input
+    .valid_out (valid_out),
+    .data_out  (data_out)
+);
+```
+
+### Explanation of Fixes
+
+- **Coefficients Interface**: The `fp_bandpass_fir` module now takes `coeffs_mem` as an input, allowing the testbench to pass the coefficients directly into the module.
+- **Testbench Update**: The testbench is updated to pass the `coeffs` array directly into the `fp_bandpass_fir` instance.
+
+These changes should resolve the error and allow the testbench to correctly initialize the coefficients for the FIR filter module.

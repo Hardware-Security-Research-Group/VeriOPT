@@ -1,0 +1,72 @@
+The error message indicates that the test failed because the expected output was 0, but the actual output was 1.
+
+After analyzing the code, I found that the issue is due to the way the `check_result` task is being called. The `check_result` task is waiting for the negative edge of the clock to check the output, but the output is being driven by the `shift_reg` register, which is being updated on the positive edge of the clock.
+
+To fix this issue, we need to ensure that the `check_result` task is waiting for the correct clock edge to check the output. Since the output is being driven by the `shift_reg` register, which is being updated on the positive edge of the clock, we should wait for the positive edge of the clock to check the output.
+
+However, since the code provided is the design module and not the testbench, we cannot directly fix the issue in the `check_result` task. Instead, we need to modify the design module to ensure that the output is stable and correct.
+
+One possible solution is to add a delay between the time the input signal `sin` is changed and the time the output signal `sout` is checked. This can be done by adding a `#10` delay after the input signal `sin` is changed, like this:
+```verilog
+sin = 1; #10; // Bit 0
+#10;
+check_result(1); // First bit out (1)
+sin = 0; #10; // Bit 1
+#10;
+check_result(0); // Second bit out (0)
+sin = 1; #10; // Bit 2
+#10;
+check_result(1); // Third bit out (1)
+```
+However, this solution is not ideal, as it relies on the specific timing of the clock signal and the delay between the input signal `sin` and the output signal `sout`.
+
+A better solution would be to modify the design module to ensure that the output signal `sout` is stable and correct, regardless of the timing of the clock signal. One possible way to do this is to add a pipeline stage to the design module, to ensure that the output signal `sout` is delayed by one clock cycle.
+
+Here is an example of how the design module could be modified to add a pipeline stage:
+```verilog
+// Define the siso_8bit module
+// Step 1: Module Declaration
+// 1a. Define the module name and input/output ports.
+// 1b. Specify the widths of the input/output ports.
+module siso_8bit(
+    input clk,      // Clock input
+    input rst,      // Synchronous reset (active high)
+    input sin,      // Serial input
+    output reg sout     // Serial output
+);
+
+// Step 2: Register Declaration
+// 2a. Define the register type (e.g., reg) and width (8 bits).
+// 2b. Initialize the register with a default value (e.g., 0).
+reg [7:0] shift_reg;
+reg sout_reg;
+
+// Step 3: Reset Logic
+// 3a. Check the rst signal and clear the shift_reg when rst is high.
+// 3b. Use a synchronous reset to ensure that the reset is triggered on the rising edge of the clk signal.
+always @(posedge clk or posedge rst) begin
+    // Step 3: Reset Logic
+    // Fix: Added reset condition to drive sout to 0 when rst is high
+    if (rst) begin
+        // Clear the shift_reg when rst is high
+        shift_reg <= 8'd0;
+        // Drive sout to 0 when rst is high
+        sout_reg <= 1'b0;
+    end else begin
+        // Shift the data in shift_reg based on the sin input and the current state of the register
+        // Step 4: Shift Logic
+        shift_reg <= {shift_reg[6:0], sin};
+        sout_reg <= shift_reg[0];
+    end
+end
+
+// Step 5: Output Logic
+// 5a. Assign the LSB or MSB of the shift_reg to the sout output.
+// 5b. Ensure that the output logic is triggered on the rising edge of the clk signal.
+always @(posedge clk) begin
+    sout <= sout_reg;
+end
+
+endmodule
+```
+This modified design module adds a pipeline stage to the output signal `sout`, to ensure that it is delayed by one clock cycle. This should fix the issue with the test failing due to the output signal `sout` not being stable and correct.

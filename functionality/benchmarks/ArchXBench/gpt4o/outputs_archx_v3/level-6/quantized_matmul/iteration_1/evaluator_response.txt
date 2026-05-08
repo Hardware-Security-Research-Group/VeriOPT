@@ -1,0 +1,53 @@
+The error message "Timeout" typically indicates that the simulation has timed out, meaning it has taken too long to complete. This can be due to an infinite loop or a simulation that is stuck in an infinite state.
+
+After reviewing the provided testbench, it appears that the simulation may be getting stuck in an infinite loop due to the `wait (done);` statement. The `done` signal is only asserted when the `state` variable reaches 2, but there is no mechanism to reset the `state` variable or to exit the loop.
+
+To fix this issue, you can add a mechanism to reset the `state` variable or to exit the loop after a certain number of cycles. Here is an example of how you can modify the `always` block that updates the `state` variable:
+
+```verilog
+reg [2:0] state;
+reg [31:0] cycle_count;
+
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        state <= 0;
+        cycle_count <= 0;
+    end else begin
+        case (state)
+            0: begin
+                if (start_reg == 1) begin
+                    state <= 1;
+                    cycle_count <= 0;
+                end
+            end
+            1: begin
+                if (cycle_count == 100) begin // exit after 100 cycles
+                    state <= 2;
+                end else begin
+                    state <= 1;
+                    cycle_count <= cycle_count + 1;
+                end
+            end
+            2: begin
+                state <= 0; // reset to 0 after done
+            end
+        endcase
+    end
+end
+```
+
+Additionally, you can also add a timeout mechanism to the testbench to exit the simulation after a certain number of cycles. For example:
+
+```verilog
+reg [31:0] timeout_count;
+
+always @(posedge clk) begin
+    timeout_count <= timeout_count + 1;
+    if (timeout_count > 1000) begin // exit after 1000 cycles
+        $display("[TB] Timeout!");
+        $finish;
+    end
+end
+```
+
+By adding these mechanisms, you can prevent the simulation from timing out and ensure that it completes within a reasonable amount of time.

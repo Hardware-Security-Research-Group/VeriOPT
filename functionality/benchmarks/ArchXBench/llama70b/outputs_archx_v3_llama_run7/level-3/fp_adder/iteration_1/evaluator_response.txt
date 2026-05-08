@@ -1,0 +1,99 @@
+After evaluating the errors, it appears that the issues are related to the use of `wire` instead of `reg` for certain variables in the code. 
+
+In Verilog, `wire` is used to declare a connection between two points, whereas `reg` is used to declare a variable that can hold a value.
+
+The errors are occurring because the code is trying to assign values to `wire` variables, which is not allowed in Verilog.
+
+To fix these errors, we need to replace the `wire` declarations with `reg` declarations for the following variables:
+
+* `aligned_exp`
+* `aligned_mant_a`
+* `aligned_mant_b`
+* `sum_mant`
+* `normalized_exp`
+* `normalized_mant`
+* `rounded_mant`
+
+Additionally, we need to make sure that these variables are being assigned values correctly in the code.
+
+Here is the corrected code:
+
+```verilog
+// Step 3: Exponent Alignment
+reg [EXP_WIDTH-1:0] aligned_exp;
+reg [MANT_WIDTH-1:0] aligned_mant_a;
+reg [MANT_WIDTH-1:0] aligned_mant_b;
+always @(a_exp, b_exp, a_mant, b_mant) begin
+    if (a_exp > b_exp) begin
+        aligned_exp = a_exp;
+        aligned_mant_a = a_mant;
+        aligned_mant_b = b_mant >> (a_exp - b_exp);
+    end else if (a_exp < b_exp) begin
+        aligned_exp = b_exp;
+        aligned_mant_a = a_mant >> (b_exp - a_exp);
+        aligned_mant_b = b_mant;
+    end else begin
+        aligned_exp = a_exp;
+        aligned_mant_a = a_mant;
+        aligned_mant_b = b_mant;
+    end
+end
+
+// Step 4: Significand Addition
+reg [MANT_WIDTH-1:0] sum_mant;
+always @(aligned_mant_a, aligned_mant_b, a_sign, b_sign) begin
+    if (a_sign == b_sign) begin
+        sum_mant = aligned_mant_a + aligned_mant_b;
+    end else begin
+        sum_mant = aligned_mant_a - aligned_mant_b;
+    end
+end
+
+// Step 5: Normalization
+reg [EXP_WIDTH-1:0] normalized_exp;
+reg [MANT_WIDTH-1:0] normalized_mant;
+always @(sum_mant, aligned_exp) begin
+    if (sum_mant[22] == 1) begin
+        normalized_exp = aligned_exp + 1;
+        normalized_mant = sum_mant >> 1;
+    end else begin
+        normalized_exp = aligned_exp;
+        normalized_mant = sum_mant;
+    end
+end
+
+// Step 6: Rounding
+reg [MANT_WIDTH-1:0] rounded_mant;
+always @(normalized_mant, rnd_mode) begin
+    case (rnd_mode)
+        3'b000: // Round to nearest
+            if (normalized_mant[22] == 1) begin
+                rounded_mant = normalized_mant + 1;
+            end else begin
+                rounded_mant = normalized_mant;
+            end
+        3'b001: // Round toward zero
+            rounded_mant = normalized_mant;
+        3'b010: // Round toward positive infinity
+            if (normalized_mant[22] == 1) begin
+                rounded_mant = normalized_mant + 1;
+            end else begin
+                rounded_mant = normalized_mant;
+            end
+        3'b011: // Round toward negative infinity
+            if (normalized_mant[22] == 1) begin
+                rounded_mant = normalized_mant - 1;
+            end else begin
+                rounded_mant = normalized_mant;
+            end
+        default: // Round to nearest
+            if (normalized_mant[22] == 1) begin
+                rounded_mant = normalized_mant + 1;
+            end else begin
+                rounded_mant = normalized_mant;
+            end
+    endcase
+end
+```
+
+With these changes, the code should compile without errors.

@@ -1,0 +1,72 @@
+The test results indicate a substantial number of mismatches between the expected output and the actual output from the `TopModule`, suggesting that the implemented design still does not correctly match the expected behavior. Let's evaluate potential issues and suggest necessary fixes.
+
+### Evaluation of Potential Issues:
+
+1. **Reset Logic:**
+   - Ensure the reset is correctly implemented and tested. The reset should initialize the shift register at the start of the operation.
+
+2. **Handling of Load and Enable Signals:**
+   - Double-check the precedence of `load` over `ena` to ensure that data loading takes precedence over shifting.
+
+3. **Shift Logic:**
+   - Verify that the shift logic correctly implements the arithmetic right shift, particularly ensuring that sign extension is handled properly.
+
+### Suggested Fixes:
+
+1. **Reconfirm Reset Logic:**
+   - Double-check the reset logic to ensure that the shift register initializes correctly when `rst_n` is low.
+
+2. **Verify Load and Enable Signal Handling:**
+   - Ensure that when `load` is high, it takes precedence over shifting, and that the correct data is loaded into the shift register.
+
+3. **Check Shift Logic:**
+   - Re-examine the shift logic, especially the arithmetic right shifts, to ensure they are implemented correctly with sign extension.
+
+### Revised Code with Fixes:
+
+Let's ensure that the code follows these guidelines, and double-check the implementation details:
+
+```verilog
+module TopModule (
+    input clk,           // Clock input
+    input rst_n,         // Active-low reset input
+    input load,          // Load control signal
+    input ena,           // Enable signal for shifting
+    input [1:0] amount,  // 2-bit input to choose shift amount and direction
+    input [63:0] data,   // 64-bit input data
+    output reg [63:0] q  // 64-bit output of the shift register
+);
+
+    // Register Initialization
+    reg [63:0] shift_reg; // 64-bit shift register to hold current value
+
+    // Combined Always Block for Synchronous Operations and Output Update
+    always @(posedge clk or negedge rst_n) begin
+        // Ensure proper reset logic to initialize the shift register
+        if (!rst_n) begin
+            shift_reg <= 64'b0; // Initialize shift register to zero
+        end 
+        else if (load) begin
+            shift_reg <= data; // Load data into shift register
+        end 
+        else if (ena) begin
+            case (amount)
+                2'b00: shift_reg <= shift_reg << 1;  // Shift left by 1 bit
+                2'b01: shift_reg <= shift_reg << 8;  // Shift left by 8 bits
+                2'b10: shift_reg <= {shift_reg[63], shift_reg[63:1]}; // Arithmetic shift right by 1 bit
+                2'b11: shift_reg <= {{8{shift_reg[63]}}, shift_reg[63:8]}; // Arithmetic shift right by 8 bits
+            endcase
+        end
+        q <= shift_reg; // Update output
+    end
+
+endmodule
+```
+
+### Explanation:
+
+- **Reset Logic:** Ensure the reset (`rst_n`) initializes the shift register correctly.
+- **Load Precedence:** Confirm `load` operation takes precedence over `ena` for shifting.
+- **Shift Logic:** Verify the arithmetic right shift logic to ensure proper sign extension.
+
+These steps should align the module's behavior with the expected output as defined by the `RefModule`. If issues persist, further examination of the testbench or the functional requirements may be needed.

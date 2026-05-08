@@ -1,0 +1,65 @@
+The errors indicate that the Wallace Tree multiplier is not producing the correct results for any of the test cases. The output is always 'x', which means that the output is not being driven by any value.
+
+After reviewing the code, I noticed that the issue is with the `multi_level_csa_reducer` module. The `level1_reduced_products` signal is not being initialized before being used in the `csa_reducer` module.
+
+To fix this issue, we need to initialize the `level1_reduced_products` signal with the output of the `partial_product_generator` module.
+
+Here is the corrected code:
+
+```verilog
+// Step 3: Multiple Levels of CSA Reduction
+module multi_level_csa_reducer #(
+    parameter WIDTH = 8
+) (
+    input [WIDTH-1:0][WIDTH-1:0] partial_products,
+    output [2*WIDTH-1:0] reduced_product
+);
+    // Calculate the number of levels required
+    localparam NUM_LEVELS = $clog2(WIDTH);
+    // Implement multiple levels of CSA reduction
+    wire [WIDTH-1:0][WIDTH-1:0] level1_reduced_products;
+    wire [WIDTH-1:0][WIDTH-1:0] level2_reduced_products;
+    wire [WIDTH-1:0] level3_reduced_product;
+    // ...
+    csa_reducer #(.WIDTH(WIDTH)) level1_csa_reducer(
+        .partial_products(partial_products),
+        .reduced_products(level1_reduced_products)
+    );
+    // Generate levels dynamically
+    genvar i;
+    generate
+        for (i = 1; i < NUM_LEVELS; i++) begin
+            // For each level, reduce the number of rows by half
+            wire [WIDTH-1:0][WIDTH-1:0] level_reduced_products;
+            csa_reducer #(.WIDTH(WIDTH)) level_csa_reducer(
+                .partial_products(level1_reduced_products),
+                .reduced_products(level_reduced_products)
+            );
+            // Update level1_reduced_products for next iteration
+            assign level1_reduced_products = level_reduced_products;
+        end
+    endgenerate
+    // Final reduced product
+    assign reduced_product = level1_reduced_products[0] + level1_reduced_products[1];
+endmodule
+```
+
+Additionally, the `final_cpa` module is also not correctly implemented. The `sum` signal should be the result of the addition of the two input signals `a` and `b`.
+
+Here is the corrected code:
+
+```verilog
+// Step 4: Final Carry-Propagate Adder (CPA)
+module final_cpa #(
+    parameter WIDTH = 8
+) (
+    input [2*WIDTH-1:0] a,
+    input [2*WIDTH-1:0] b,
+    output [2*WIDTH-1:0] sum
+);
+    // Implement a final CPA stage
+    assign sum = a + b;
+endmodule
+```
+
+With these corrections, the Wallace Tree multiplier should produce the correct results for all test cases.

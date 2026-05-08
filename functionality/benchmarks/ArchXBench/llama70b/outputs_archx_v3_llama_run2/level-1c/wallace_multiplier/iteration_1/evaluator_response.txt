@@ -1,0 +1,71 @@
+The error messages indicate that the output of the Wallace Tree multiplier is 'x' for all test cases, which means that the output is not being generated correctly. This suggests that there is a problem with the implementation of the multiplier.
+
+After reviewing the code, I notice that the `reduction` module is not correctly implemented. The `reduction` module is supposed to reduce the partial products using CSA stages, but it does not correctly handle the carry outputs of the CSA stages.
+
+To fix this issue, we need to modify the `reduction` module to correctly handle the carry outputs of the CSA stages. We can do this by using a loop to iterate over the CSA stages and correctly connect the carry outputs to the next CSA stage.
+
+Here's an updated version of the `reduction` module:
+
+```verilog
+module reduction #(parameter WIDTH = 8, parameter DEPTH = 3) (
+    input [WIDTH-1:0][WIDTH-1:0] partial_products,
+    output [2*WIDTH-1:0] result
+);
+    wire [WIDTH-1:0][WIDTH-1:0] reduced_partial_products;
+    wire [WIDTH-1:0] temp_sum, temp_carry;
+    assign reduced_partial_products = partial_products;
+    genvar i;
+    generate
+        for (i = 0; i < DEPTH; i++) begin
+            if (i == 0) begin
+                csa_stage csa_stage_inst (
+                    .a(reduced_partial_products[i]),
+                    .b(reduced_partial_products[i+1]),
+                    .c(reduced_partial_products[i+2]),
+                    .sum(temp_sum),
+                    .carry(temp_carry)
+                );
+                assign reduced_partial_products[i+1] = temp_sum;
+                assign reduced_partial_products[i+2] = temp_carry;
+            end else begin
+                csa_stage csa_stage_inst (
+                    .a(reduced_partial_products[i]),
+                    .b(reduced_partial_products[i+1]),
+                    .c({WIDTH{1'b0}}),
+                    .sum(temp_sum),
+                    .carry(temp_carry)
+                );
+                assign reduced_partial_products[i+1] = temp_sum;
+            end
+        end
+    endgenerate
+    assign result = {reduced_partial_products[DEPTH-1], reduced_partial_products[DEPTH-2]};
+endmodule
+```
+
+Additionally, we need to modify the `wallace_tree_mult` module to correctly instantiate the `reduction` module and connect its inputs and outputs.
+
+Here's an updated version of the `wallace_tree_mult` module:
+
+```verilog
+module wallace_tree_mult #(parameter WIDTH = 8) (
+    input [WIDTH-1:0] A,
+    input [WIDTH-1:0] B,
+    output [2*WIDTH-1:0] Y
+);
+    wire [WIDTH-1:0][WIDTH-1:0] partial_products;
+    wire [2*WIDTH-1:0] temp;
+    partial_product_gen partial_product_gen_inst (
+        .A(A),
+        .B(B),
+        .partial_products(partial_products)
+    );
+    reduction reduction_inst (
+        .partial_products(partial_products),
+        .result(temp)
+    );
+    assign Y = temp;
+endmodule
+```
+
+With these changes, the Wallace Tree multiplier should now correctly generate the output for all test cases.

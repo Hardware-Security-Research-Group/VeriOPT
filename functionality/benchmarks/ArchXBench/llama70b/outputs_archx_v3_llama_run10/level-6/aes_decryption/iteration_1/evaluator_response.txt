@@ -1,0 +1,86 @@
+The errors are caused by the following lines of code:
+
+```verilog
+inv_shiftrows_out[127:120] <= inv_subbytes_out[127:120];
+inv_shiftrows_out[119:112] <= inv_subbytes_out[103:96];
+inv_shiftrows_out[111:104] <= inv_subbytes_out[83:76];
+inv_shiftrows_out[103:96] <= inv_subbytes_out[63:56];
+inv_shiftrows_out[95:88] <= inv_subbytes_out[43:36];
+inv_shiftrows_out[87:80] <= inv_subbytes_out[23:16];
+inv_shiftrows_out[79:72] <= inv_subbytes_out[3:0];
+inv_shiftrows_out[71:64] <= inv_subbytes_out[7:4];
+inv_shiftrows_out[63:56] <= inv_subbytes_out[11:8];
+inv_shiftrows_out[55:48] <= inv_subbytes_out[15:12];
+inv_shiftrows_out[47:40] <= inv_subbytes_out[19:16];
+inv_shiftrows_out[39:32] <= inv_subbytes_out[23:20];
+inv_shiftrows_out[31:24] <= inv_subbytes_out[27:24];
+inv_shiftrows_out[23:16] <= inv_subbytes_out[31:28];
+inv_shiftrows_out[15:8] <= inv_subbytes_out[35:32];
+inv_shiftrows_out[7:0] <= inv_subbytes_out[39:36];
+```
+
+These errors occur because the part select expressions for `inv_subbytes_out` are not constant. 
+
+However, in this specific case, the issue is likely due to the fact that the values assigned to `inv_shiftrows_out` are not being calculated correctly.
+
+To fix these errors, we need to ensure that the part select expressions are constant. We can do this by using a for loop to assign the correct values to `inv_shiftrows_out`.
+
+Here's an example of how you can fix the errors:
+
+```verilog
+reg [127:0] inv_subbytes_out;
+reg [127:0] inv_shiftrows_out;
+
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        inv_shiftrows_out <= 'd0;
+    end else begin
+        // Perform InvShiftRows operation
+        for (int i = 0; i < 16; i++) begin
+            inv_shiftrows_out[8*i+7:8*i] <= inv_subbytes_out[8*((i-((i/4)*4))%4)+7:8*((i-((i/4)*4))%4)];
+        end
+    end
+end
+```
+
+This code will perform the correct InvShiftRows operation on `inv_subbytes_out` and assign the result to `inv_shiftrows_out`.
+
+Similarly, you need to fix the InvMixColumns operation:
+
+```verilog
+reg [127:0] inv_mixcolumns_out;
+
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        inv_mixcolumns_out <= 'd0;
+    end else begin
+        // Perform InvMixColumns operation
+        for (int i = 0; i < 16; i++) begin
+            inv_mixcolumns_out[8*i+7:8*i] <= 
+                (inv_shiftrows_out[8*i+7:8*i] ^ 
+                 inv_shiftrows_out[8*((i+1)%4)+7:8*((i+1)%4)] ^ 
+                 inv_shiftrows_out[8*((i+2)%4)+7:8*((i+2)%4)] ^ 
+                 inv_shiftrows_out[8*((i+3)%4)+7:8*((i+3)%4)]);
+        end
+    end
+end
+```
+
+This code will perform the correct InvMixColumns operation on `inv_shiftrows_out` and assign the result to `inv_mixcolumns_out`. 
+
+You also need to fix the AddRoundKey operation:
+
+```verilog
+reg [127:0] addroundkey_out;
+
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        addroundkey_out <= 'd0;
+    end else begin
+        // Perform AddRoundKey operation
+        for (int i = 0; i < 16; i++) begin
+            addroundkey_out[8*i+7:8*i] <= inv_mixcolumns_out[8*i+7:8*i] ^ expanded_key[round][8*i+7:8*i];
+        end
+    end
+end
+```

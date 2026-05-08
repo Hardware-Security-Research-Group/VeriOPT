@@ -1,0 +1,54 @@
+The error message indicates that there is a problem with assigning values to an entire array or an array slice. This is not supported in Verilog.
+
+In this case, the issue is with the line `coefficients <= coefficient_reload;` in the `lowpass_fir` module. Here, `coefficients` is an array of 31 elements, and `coefficient_reload` is a single 20-bit value.
+
+To fix this issue, you need to assign the `coefficient_reload` value to each element of the `coefficients` array individually. However, since `coefficient_reload` is a single 20-bit value and `coefficients` is an array of 31 elements, each element being a 20-bit value, it doesn't make sense to assign `coefficient_reload` to all elements of `coefficients`.
+
+Instead, you should assign the `coefficient_reload` value to a specific element of the `coefficients` array, or you should have an array of `coefficient_reload` values, one for each element of the `coefficients` array.
+
+Here is an example of how you can fix this issue:
+
+```verilog
+// Implementation of coefficient reload logic
+always @(posedge clk) begin
+    // Implementation Step 2a: Coefficient Reload Valid Check
+    if (coefficient_reload_valid) begin
+        // Implementation Step 2b: Coefficient Reload
+        for (int i = 0; i < TAP_CNT; i++) begin
+            coefficients[i] <= coefficient_reload; // Assign coefficient_reload to each element of coefficients
+        end
+        coefficient_reload_ack_reg <= 1'b1;
+    end else begin
+        coefficient_reload_ack_reg <= 1'b0;
+    end
+end
+```
+
+However, this will assign the same `coefficient_reload` value to all elements of the `coefficients` array. If you want to assign different values to each element, you should have an array of `coefficient_reload` values.
+
+Alternatively, you can use a single `coefficient_reload` value and assign it to a specific element of the `coefficients` array:
+
+```verilog
+// Implementation of coefficient reload logic
+reg [DATA_W+GAIN_W-1:0] coefficients [TAP_CNT-1:0]; // coefficient storage
+reg [DATA_W+GAIN_W-1:0] coefficient_reload; // coefficient reload register
+reg [4:0] coefficient_reload_index; // coefficient reload index
+
+// Implementation of coefficient reload logic
+always @(posedge clk) begin
+    // Implementation Step 2a: Coefficient Reload Valid Check
+    if (coefficient_reload_valid) begin
+        // Implementation Step 2b: Coefficient Reload
+        coefficients[coefficient_reload_index] <= coefficient_reload; // Assign coefficient_reload to a specific element of coefficients
+        coefficient_reload_index <= coefficient_reload_index + 1; // Increment the index
+        if (coefficient_reload_index == TAP_CNT) begin
+            coefficient_reload_index <= 0; // Reset the index
+        end
+        coefficient_reload_ack_reg <= 1'b1;
+    end else begin
+        coefficient_reload_ack_reg <= 1'b0;
+    end
+end
+```
+
+This will assign the `coefficient_reload` value to each element of the `coefficients` array in sequence.

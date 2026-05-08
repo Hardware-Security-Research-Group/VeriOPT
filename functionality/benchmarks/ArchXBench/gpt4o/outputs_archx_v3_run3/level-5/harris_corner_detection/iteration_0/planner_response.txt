@@ -1,0 +1,63 @@
+To implement the Harris Corner Detection module as specified, you need to break down the problem into manageable tasks and implement it using a pipelined approach. Here's a detailed plan outlining the necessary registers, wires, states, and parameters, followed by the implementation steps:
+
+### Parameters, Registers, and Wires:
+
+**Parameters:**
+- `IMG_WIDTH`, `IMG_HEIGHT`: Image dimensions.
+- `PIXEL_W`: Bit-width of the input pixel.
+- `GRAD_W`: Bit-width for gradients and intermediate results.
+- `RESP_W`: Bit-width for the Harris response.
+- `K_W`: Bit-width for the Harris constant \( k \).
+
+**Registers and Wires:**
+- `I_x`, `I_y`: Gradient values in X and Y directions, respectively.
+- `I_x2`, `I_y2`, `I_xy`: Products of gradients.
+- `det`, `trace`, `R`: Determinant, trace, and Harris response.
+- `window`: A buffer to hold the 3x3 stencil window pixels.
+- `line_buffer`: A buffer to store pixel rows for stencil computation.
+- `valid_pipeline`: A series of valid signals to maintain data validity across pipeline stages.
+- `is_corner_stage`: Intermediate register for corner decision.
+- `k_scaled`: Scaled sensitivity constant for fixed-point arithmetic.
+
+### Implementation Steps:
+
+**Step 1: Stage 1 - Gradient Computation (Stencil)**
+- **1a.** Implement a 3x3 Sobel filter to compute `I_x` and `I_y`.
+  - Use line buffers to store rows of pixels.
+  - Use a 3x3 window buffer to apply the Sobel operator.
+  - Compute `I_x` and `I_y` using the specified Sobel kernels.
+
+**Step 2: Stage 2 - Gradient Product and Gaussian Blur (Stencil)**
+- **2a.** Compute `I_x2`, `I_y2`, and `I_xy`.
+  - Calculate squares and product: `I_x2 = I_x * I_x`, `I_y2 = I_y * I_y`, `I_xy = I_x * I_y`.
+- **2b.** Apply Gaussian blur to `I_x2`, `I_y2`, and `I_xy`.
+  - Use another 3x3 stencil with predefined Gaussian weights.
+  
+**Step 3: Stage 3 - Harris Response Calculation (Pointwise Arithmetic)**
+- **3a.** Compute the determinant and trace of the matrix \( M \).
+  - `det = I_x2 * I_y2 - I_xy * I_xy`.
+  - `trace = I_x2 + I_y2`.
+- **3b.** Compute the Harris response `R`.
+  - Multiply `k_param` with `trace` squared (consider fixed-point scaling).
+  - `R = det - k \cdot trace^2`.
+
+**Step 4: Stage 4 - Corner Decision (Pointwise Decision)**
+- **4a.** Compare `R` with `threshold`.
+  - Set `is_corner` to 1 if `R > threshold`, else set it to 0.
+
+**Step 5: Pipeline and Control Logic**
+- **5a.** Implement pipeline registers between stages to ensure data flows synchronously.
+- **5b.** Use `valid_pipeline` to propagate the `valid_in` signal through each stage.
+- **5c.** Use reset logic to initialize buffers and registers.
+
+**Step 6: Output Logic**
+- **6a.** Assign the final stage's `is_corner_stage` to `is_corner`.
+- **6b.** Propagate the last stage's `valid_pipeline` to `valid_out`.
+
+### Additional Notes:
+- Consider using fixed-point arithmetic throughout the design to save on resources. Ensure consistent scaling across stages.
+- Use shift registers or FIFOs for line buffers, depending on resource availability.
+- Ensure proper handling of edge pixels where the stencil cannot be fully applied.
+- Validate your design with test cases to ensure the correct detection of corners.
+
+This planning stage should help guide the implementation of the Harris Corner Detection pipeline in Verilog, ensuring that each step is clearly defined and logically organized.

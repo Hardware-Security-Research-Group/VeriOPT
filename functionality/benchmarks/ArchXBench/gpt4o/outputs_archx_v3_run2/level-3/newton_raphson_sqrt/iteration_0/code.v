@@ -1,0 +1,93 @@
+// Fixed-point division module for performing division with scaling
+module fixed_point_div #(parameter WIDTH = 32, parameter FRACTIONAL_BITS = 16) (
+    input [WIDTH-1:0] dividend,
+    input [WIDTH-1:0] divisor,
+    output reg [WIDTH-1:0] quotient
+);
+    always @(*) begin
+        // Perform fixed-point division
+        // Scale dividend by shifting left to maintain fractional precision
+        if (divisor != 0)
+            quotient = (dividend << FRACTIONAL_BITS) / divisor;
+        else
+            quotient = 0;  // Handle division by zero case
+    end
+endmodule
+
+// Main module for square root calculation using Newton-Raphson method
+module sqrt_newton_raphson_fixedpoint #(parameter n = 32, parameter m = 16) (
+    input clk,
+    input rst,
+    input start,
+    input [n-1:0] X,
+    output reg [n-1:0] sqrt_result,
+    output reg ready
+);
+
+    // Declare internal registers and wires
+    reg [n-1:0] X_reg;   // Step 2: Register to hold the input number
+    reg [n-1:0] y;       // Step 2: Register to hold the current estimate
+    reg [n-1:0] next_y;  // Step 2: Wire to calculate the next estimate
+    reg [1:0] state;     // Step 2: FSM state register
+    reg [7:0] iteration_count;  // Step 2: Iteration count register
+    wire [n-1:0] div_result;    // Step 2: Wire for division result
+    reg done;                   // Step 2: Done signal
+
+    // Instantiate the fixed-point division module
+    fixed_point_div #(n, m) u_div (
+        .dividend(X_reg),
+        .divisor(y),
+        .quotient(div_result)
+    );
+
+    // Define FSM states
+    localparam IDLE = 2'd0, CALC = 2'd1, DONE = 2'd2;
+
+    // FSM and control logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset logic
+            state <= IDLE;
+            ready <= 0;
+            sqrt_result <= 0;
+            X_reg <= 0;
+            y <= 0;
+            iteration_count <= 0;
+            done <= 0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    // Wait for start signal
+                    if (start) begin
+                        X_reg <= X;
+                        // Initial guess for y
+                        y <= (1 << (m/2));
+                        iteration_count <= 0;
+                        state <= CALC;
+                    end
+                    ready <= 0;
+                end
+
+                CALC: begin
+                    // Perform iterative calculation
+                    next_y <= (y + div_result) >> 1;
+                    y <= next_y;
+                    iteration_count <= iteration_count + 1;
+
+                    // Check for convergence
+                    if (iteration_count >= 8 || (next_y == y)) begin // Example convergence condition
+                        done <= 1;
+                        state <= DONE;
+                    end
+                end
+
+                DONE: begin
+                    // Output result
+                    sqrt_result <= y;
+                    ready <= 1;
+                    // Remain in DONE state until reset
+                end
+            endcase
+        end
+    end
+endmodule

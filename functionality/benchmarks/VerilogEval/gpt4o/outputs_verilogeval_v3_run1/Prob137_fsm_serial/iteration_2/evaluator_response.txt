@@ -1,0 +1,113 @@
+Based on the error report, the FSM still has mismatches between the expected output and the actual output. The key issue seems to be with how the `done` signal is generated or how the state transitions are handled. Let's further analyze the potential problems and suggest additional fixes:
+
+### Potential Issues and Fixes:
+
+1. **Handling of the `done` Signal**:
+   - It's possible that the `done` signal isn't being cleared immediately after being set high. Ensure that `done` is only high for one clock cycle at the end of a valid byte sequence.
+
+2. **State Transition Logic**:
+   - Ensure that transitions between states are handled correctly, especially transitioning back to `IDLE` after detecting a stop bit.
+   - The FSM should not remain in a state longer than necessary. Each state should transition as soon as its condition is met.
+
+3. **Data Bit Counting**:
+   - Ensure that the `data_counter` is correctly counting all 8 bits. The transition to `STOP` should occur only after 8 bits.
+
+4. **Stop Bit Verification**:
+   - Double-check that the stop bit (`in == 1`) is correctly verified before transitioning to `IDLE`.
+
+### Suggested Code Adjustments:
+
+1. **Clear `done` Signal Immediately**:
+   - Ensure that `done` is cleared immediately in the next clock cycle after being set.
+
+2. **Refine State Transitions**:
+   - Double-check the conditions for state transitions to ensure that they align with the protocol requirements.
+
+3. **Ensure One-Cycle `done` Pulse**:
+   - Make sure that `done` is a one-cycle pulse by resetting it to `0` after setting it to `1`.
+
+Here's how these adjustments can be implemented in the code:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input in,
+    output reg done
+);
+
+    // State declaration
+    parameter IDLE = 2'b00;
+    parameter START = 2'b01;
+    parameter DATA = 2'b10;
+    parameter STOP = 2'b11;
+
+    // Register to hold the current state
+    reg [1:0] state;
+    
+    // Register to count the number of data bits received
+    reg [3:0] data_counter;
+
+    // Sequential logic for state transitions and reset
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset logic to initialize state to IDLE, clear data_counter and done
+            state <= IDLE;
+            data_counter <= 4'd0;
+            done <= 1'b0;
+        end else begin
+            // Clear done signal by default
+            done <= 1'b0;
+            case (state)
+                IDLE: begin
+                    // IDLE State: Wait for start bit
+                    if (in == 1'b0) begin
+                        // Start bit detected, move to START state
+                        state <= START;
+                    end
+                end
+
+                START: begin
+                    // START State: Transition to DATA state to collect data bits
+                    state <= DATA;
+                    data_counter <= 4'd0; // Initialize data_counter
+                end
+
+                DATA: begin
+                    // DATA State: Collect 8 data bits
+                    data_counter <= data_counter + 1'b1;
+                    if (data_counter == 4'd7) begin
+                        // Transition to STOP state after 8 data bits
+                        state <= STOP;
+                    end
+                end
+
+                STOP: begin
+                    // STOP State: Verify stop bit
+                    if (in == 1'b1) begin
+                        // Correct stop bit detected, set done and return to IDLE
+                        done <= 1'b1;
+                        state <= IDLE;
+                    end else begin
+                        // Incorrect stop bit, stay in STOP state
+                        state <= STOP;
+                    end
+                end
+
+                default: begin
+                    // Default case to handle unexpected states
+                    state <= IDLE;
+                    data_counter <= 4'd0;
+                end
+            endcase
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Adjustments:
+- The `done` signal is now explicitly cleared at the start of each clock cycle to ensure it is only set high for one clock cycle when a valid byte is detected.
+- The FSM transitions are checked to ensure they align with the expected protocol behavior. 
+
+These adjustments should help to eliminate the mismatches by ensuring that the FSM operates correctly according to the serial communication protocol. Re-run the testing with these modifications to verify the functionality.

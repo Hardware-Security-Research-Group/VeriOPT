@@ -1,0 +1,107 @@
+Based on the simulation output, it appears there are still issues with the current implementation, particularly with the `next_q` assignment and initialization. The presence of `xxxxxxxxxxxxxxxx` suggests uninitialized values, and the mismatches indicate that the logic isn't correctly advancing the game state. Key areas to focus on include:
+
+### Observations:
+
+1. **Uninitialized Values:**
+   - `xxxxxxxxxxxxxxxx` indicates that some registers or wires are not being correctly initialized or driven, causing unknown states.
+
+2. **Incorrect State Updates:**
+   - The `next_q` computation might not be accurately applying the rules of the game, leading to discrepancies in expected versus actual outputs.
+
+3. **Potential Logic Errors:**
+   - There may be logic errors in the neighbor counting or in the conditions used to determine the next state of each cell.
+
+### Proposed Fixes:
+
+1. **Ensure Proper Initialization:**
+   - Initialize all registers, especially `q_reg` and `neighbour_count`, to known values at the start of the simulation.
+   - Ensure that `next_q` is properly assigned and does not float to unknown states.
+
+2. **Review and Correct Neighbour Counting Logic:**
+   - Double-check the neighbor counting logic to ensure it correctly wraps around the grid edges (toroidal wrapping).
+   - Make sure the neighbor counting correctly adds up all 8 neighbors for each cell.
+
+3. **Fix Update Logic:**
+   - Ensure the update logic correctly implements the rules of the game:
+     - A cell with exactly 3 neighbors becomes 1.
+     - A cell with exactly 2 neighbors retains its state.
+     - A cell with fewer than 2 or more than 3 neighbors becomes 0.
+   - Correct any conditions that may be incorrectly applied.
+
+4. **Debugging and Testing:**
+   - Add assertions or print statements to trace values and logic flow for debugging.
+   - Simulate and verify smaller portions of the grid to isolate specific issues.
+
+### Code Adjustments:
+Below is an adjusted version of the code with the above fixes in mind. Ensure to test after adjustments.
+
+```verilog
+module TopModule (
+    input clk,
+    input load,
+    input [255:0] data,
+    output reg [255:0] q
+);
+
+// Parameters
+parameter GRID_SIZE = 16;
+parameter TOTAL_CELLS = GRID_SIZE * GRID_SIZE;
+
+// Registers and Wires
+reg [255:0] q_reg; // Current state of the grid
+wire [255:0] next_q; // Next state of the grid
+reg [3:0] neighbour_count [0:255]; // Array to store neighbor counts
+
+// State Initialization: Ensure proper initialization on load
+always @(posedge clk) begin
+    if (load)
+        q_reg <= data; // Load data into q_reg if load is high
+    else
+        q_reg <= next_q; // Update q_reg with next state
+end
+
+// Neighbour Counting Logic: Fix toroidal wrapping and ensure accurate neighbor counting
+integer i, j;
+always @(*) begin
+    for (i = 0; i < GRID_SIZE; i = i + 1) begin
+        for (j = 0; j < GRID_SIZE; j = j + 1) begin
+            // Calculate linear index for the 1D array representation
+            integer idx = i * GRID_SIZE + j;
+            // Initialize neighbour count
+            neighbour_count[idx] = 0;
+            
+            // Check all 8 neighbors with toroidal wrapping
+            neighbour_count[idx] = 
+                q_reg[((i - 1 + GRID_SIZE) % GRID_SIZE) * GRID_SIZE + ((j - 1 + GRID_SIZE) % GRID_SIZE)] +
+                q_reg[((i - 1 + GRID_SIZE) % GRID_SIZE) * GRID_SIZE + j] +
+                q_reg[((i - 1 + GRID_SIZE) % GRID_SIZE) * GRID_SIZE + ((j + 1) % GRID_SIZE)] +
+                q_reg[i * GRID_SIZE + ((j - 1 + GRID_SIZE) % GRID_SIZE)] +
+                q_reg[i * GRID_SIZE + ((j + 1) % GRID_SIZE)] +
+                q_reg[((i + 1) % GRID_SIZE) * GRID_SIZE + ((j - 1 + GRID_SIZE) % GRID_SIZE)] +
+                q_reg[((i + 1) % GRID_SIZE) * GRID_SIZE + j] +
+                q_reg[((i + 1) % GRID_SIZE) * GRID_SIZE + ((j + 1) % GRID_SIZE)];
+        end
+    end
+end
+
+// Update Logic: Apply rules for cell state transition
+generate
+    genvar idx;
+    for (idx = 0; idx < TOTAL_CELLS; idx = idx + 1) begin : update_logic
+        // Fix the logic for updating the cell state based on neighbor count
+        assign next_q[idx] = (neighbour_count[idx] == 3) || 
+                             ((q_reg[idx] == 1) && (neighbour_count[idx] == 2));
+    end
+endgenerate
+
+// Output Assignment: Ensure q reflects the current grid state
+always @(*) begin
+    q = q_reg; // Assign current state to output q
+end
+
+endmodule
+```
+
+### Further Steps:
+- Verify the revised logic with the testbench.
+- Debug and print intermediate values if required to isolate issues further.

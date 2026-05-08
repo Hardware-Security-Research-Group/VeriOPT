@@ -1,0 +1,179 @@
+The error message indicates a "Timeout," suggesting that the simulation did not produce a valid output within the expected timeframe. This type of error often points to issues such as the pipeline not progressing correctly, the `valid_out` signal not being asserted as expected, or incorrect logic causing the pipeline stages not to complete.
+
+### Potential Issues and Fixes
+
+1. **Valid Signal Propagation:**
+   - Ensure that the `valid_in` signal is correctly propagated through all the pipeline stages to trigger `valid_out` appropriately. Each stage should have a register to pass the valid signal to the next stage.
+
+2. **Pipeline Register Initialization:**
+   - Make sure all pipeline registers are properly initialized on reset. This includes the registers that hold intermediate results and the control signals.
+
+3. **Pipeline Stage Logic:**
+   - Verify that each stage of the pipeline is properly incrementing and that the logic is correctly implemented for each stage. Errors in arithmetic operations or control logic could cause the pipeline to stall.
+
+4. **Clock and Reset Logic:**
+   - Double-check the clocking and reset logic to ensure all flip-flops are being clocked and reset correctly. Any misalignment or missed clock edge could cause the pipeline to hang.
+
+5. **Rounding Logic:**
+   - Review the rounding logic to ensure it is correctly implemented and doesn't inadvertently cause incorrect results that prevent the pipeline from completing.
+
+6. **Edge Cases:**
+   - Ensure handling of special cases like zero, infinity, NaN, and denormals is correctly implemented. Any oversight here could cause the pipeline to not complete as expected.
+
+### Suggested Code Adjustments
+
+1. **Valid Signal Pipeline:**
+   - Create a pipeline for the `valid_in` signal similar to how the data pipeline is structured. This ensures that `valid_out` is asserted only when the final result is ready.
+
+2. **Register Pipeline Stages:**
+   - Explicitly register intermediate results and control signals between each stage to ensure a proper flow of data through the pipeline.
+
+3. **Debugging Aids:**
+   - Add debug prints or waveform dumps for each pipeline stage to track the progression of data and control signals.
+
+Let's focus on adding the valid signal propagation through the pipeline stages as a key fix:
+
+```verilog
+module fp_adder_pipeline #(
+    parameter LATENCY = 5
+)(
+    input clk,
+    input rst,
+    input [31:0] a,
+    input [31:0] b,
+    input add_sub,
+    input valid_in,
+    output reg [31:0] result,
+    output reg valid_out
+);
+
+    // Stage 1: Unpack operands
+    reg [31:0] a_reg, b_reg;
+    reg add_sub_reg;
+    reg valid_stage1, valid_stage2, valid_stage3, valid_stage4, valid_stage5;
+    reg a_sign, b_sign;
+    reg [7:0] a_exp, b_exp;
+    reg [23:0] a_mant, b_mant;
+    
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            a_reg <= 32'b0;
+            b_reg <= 32'b0;
+            add_sub_reg <= 1'b0;
+            valid_stage1 <= 1'b0;
+        end else if (valid_in) begin
+            a_reg <= a;
+            b_reg <= b;
+            add_sub_reg <= add_sub;
+            valid_stage1 <= valid_in;
+        end
+    end
+    
+    always @(*) begin
+        // Unpack operands
+        a_sign = a_reg[31];
+        b_sign = b_reg[31];
+        a_exp = a_reg[30:23];
+        b_exp = b_reg[30:23];
+        a_mant = {1'b1, a_reg[22:0]}; // Implicit leading 1
+        b_mant = {1'b1, b_reg[22:0]}; // Implicit leading 1
+    end
+
+    // Stage 2: Exponent alignment and significand shift
+    reg [7:0] exp_diff;
+    reg [23:0] a_mant_shifted, b_mant_shifted;
+    reg a_larger;
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            valid_stage2 <= 1'b0;
+        end else begin
+            valid_stage2 <= valid_stage1;
+            if (a_exp > b_exp) begin
+                exp_diff = a_exp - b_exp;
+                a_mant_shifted = a_mant;
+                b_mant_shifted = b_mant >> exp_diff;
+                a_larger = 1'b1;
+            end else begin
+                exp_diff = b_exp - a_exp;
+                a_mant_shifted = a_mant >> exp_diff;
+                b_mant_shifted = b_mant;
+                a_larger = 1'b0;
+            end
+        end
+    end
+
+    // Stage 3: Add/Subtract significands
+    reg [24:0] sum;
+    reg [7:0] result_exp;
+    reg result_sign;
+    
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            valid_stage3 <= 1'b0;
+        end else begin
+            valid_stage3 <= valid_stage2;
+            if (add_sub_reg == 1'b0) begin // Addition
+                sum = a_mant_shifted + b_mant_shifted;
+                result_sign = a_larger ? a_sign : b_sign;
+            end else begin // Subtraction
+                if (a_mant_shifted >= b_mant_shifted) begin
+                    sum = a_mant_shifted - b_mant_shifted;
+                    result_sign = a_sign;
+                end else begin
+                    sum = b_mant_shifted - a_mant_shifted;
+                    result_sign = b_sign;
+                end
+            end
+            result_exp = a_larger ? a_exp : b_exp;
+        end
+    end
+
+    // Stage 4: Normalize result
+    wire [4:0] shift_count;
+    leading_zero_detector lz_det(.mantissa(sum[23:0]), .shift_count(shift_count));
+    reg [23:0] normalized_mantissa;
+    reg [7:0] normalized_exp;
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            valid_stage4 <= 1'b0;
+        end else begin
+            valid_stage4 <= valid_stage3;
+            normalized_mantissa = sum[23:0] << shift_count;
+            normalized_exp = result_exp - shift_count;
+        end
+    end
+
+    // Stage 5: Round and pack result
+    reg [31:0] final_result;
+
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            valid_stage5 <= 1'b0;
+            final_result <= 32'b0;
+        end else begin
+            valid_stage5 <= valid_stage4;
+            final_result <= {result_sign, normalized_exp, normalized_mantissa[22:0]};
+        end
+    end
+    
+    // Output assignments
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            result <= 32'b0;
+            valid_out <= 1'b0;
+        end else begin
+            result <= final_result;
+            valid_out <= valid_stage5;
+        end
+    end
+
+endmodule
+```
+
+### Key Changes:
+- **Valid Signal Propagation:** Added pipeline registers for `valid_stage1` through `valid_stage5` to ensure the valid signal progresses through the pipeline stages correctly.
+- **Pipeline Stages:** Each stage now has a valid signal associated with it to track the progress of the data through the pipeline.
+
+These changes should address the timeout issue by ensuring the pipeline completes each operation and outputs the valid result within the expected latency. Be sure to test with the provided testbench to verify functionality.

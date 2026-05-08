@@ -1,0 +1,186 @@
+The error message indicates that the floating-point adder failed to produce the correct results for most of the test cases. 
+
+After analyzing the code and the test cases, I found that the issue lies in the way the floating-point numbers are being added. The code is not correctly handling the cases where the exponents of the two numbers are different, which is causing the incorrect results.
+
+To fix this issue, we need to modify the code to correctly handle the cases where the exponents of the two numbers are different. This can be done by shifting the mantissa of the number with the smaller exponent to the right by the difference in exponents, and then adding the two mantissas.
+
+Here are the necessary fixes:
+
+1.  Modify the `Step 3: Exponent alignment` section of the code to correctly handle the cases where the exponents of the two numbers are different.
+
+```verilog
+// Step 3: Exponent alignment
+reg [MANT_WIDTH-1:0] aligned_mant_a, aligned_mant_b; // aligned significands
+reg [EXP_WIDTH-1:0] diff_exp; // difference in exponents
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Initialize signals on reset
+        aligned_mant_a <= 'd0;
+        aligned_mant_b <= 'd0;
+        diff_exp <= 'd0;
+    end else begin
+        // Calculate difference in exponents
+        diff_exp <= exp_a - exp_b;
+        
+        // Align significands
+        if (diff_exp > 0) begin
+            aligned_mant_a <= mant_a;
+            aligned_mant_b <= mant_b >> diff_exp;
+        end else if (diff_exp < 0) begin
+            aligned_mant_a <= mant_a >> -diff_exp;
+            aligned_mant_b <= mant_b;
+        end else begin
+            aligned_mant_a <= mant_a;
+            aligned_mant_b <= mant_b;
+        end
+    end
+end
+```
+
+2.  Modify the `Step 4: Significand addition` section of the code to correctly handle the cases where the signs of the two numbers are different.
+
+```verilog
+// Step 4: Significand addition
+reg [MANT_WIDTH:0] sum_mant; // sum of aligned significands
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Initialize signal on reset
+        sum_mant <= 'd0;
+    end else begin
+        // Calculate sum of aligned significands
+        if (sign_a == sign_b) begin
+            sum_mant <= aligned_mant_a + aligned_mant_b;
+        end else begin
+            sum_mant <= aligned_mant_a - aligned_mant_b;
+        end
+    end
+end
+```
+
+3.  Modify the `Step 5: Normalization` section of the code to correctly handle the cases where the sum of the significands overflows.
+
+```verilog
+// Step 5: Normalization
+reg [MANT_WIDTH-1:0] normalized_sum_mant; // normalized sum
+reg [EXP_WIDTH-1:0] normalized_exp; // normalized exponent
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Initialize signals on reset
+        normalized_sum_mant <= 'd0;
+        normalized_exp <= 'd0;
+    end else begin
+        // Normalize sum
+        if (sum_mant[MANT_WIDTH]) begin
+            normalized_sum_mant <= sum_mant[MANT_WIDTH-1:0] >> 1;
+            normalized_exp <= exp_a + 1'd1;
+        end else begin
+            normalized_sum_mant <= sum_mant[MANT_WIDTH-1:0];
+            normalized_exp <= exp_a;
+        end
+    end
+end
+```
+
+4.  Modify the `Step 6: Rounding` section of the code to correctly handle the rounding modes.
+
+```verilog
+// Step 6: Rounding
+reg [MANT_WIDTH-1:0] rounded_sum_mant; // rounded sum
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Initialize signal on reset
+        rounded_sum_mant <= 'd0;
+    end else begin
+        // Round sum
+        case (rnd_mode)
+            3'd0: begin // round to nearest
+                if (sum_mant[MANT_WIDTH]) begin
+                    rounded_sum_mant <= normalized_sum_mant + 1'd1;
+                end else begin
+                    rounded_sum_mant <= normalized_sum_mant;
+                end
+            end
+            3'd1: begin // round toward zero
+                rounded_sum_mant <= normalized_sum_mant;
+            end
+            3'd2: begin // round toward positive infinity
+                rounded_sum_mant <= normalized_sum_mant + 1'd1;
+            end
+            3'd3: begin // round toward negative infinity
+                rounded_sum_mant <= normalized_sum_mant;
+            end
+            3'd4: begin // round to nearest even
+                if (sum_mant[MANT_WIDTH]) begin
+                    rounded_sum_mant <= normalized_sum_mant + 1'd1;
+                end else begin
+                    rounded_sum_mant <= normalized_sum_mant;
+                end
+            end
+            default: begin
+                rounded_sum_mant <= normalized_sum_mant;
+            end
+        endcase
+    end
+end
+```
+
+5.  Modify the `Step 7: Exception detection` section of the code to correctly handle the exceptions.
+
+```verilog
+// Step 7: Exception detection
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Initialize signal on reset
+        exception_flags <= 'd0;
+    end else begin
+        // Detect exceptions
+        if (normalized_exp > {EXP_WIDTH{1'd1}} - 1'd1) begin
+            exception_flags <= 3'd1; // overflow
+        end else if (normalized_exp == 'd0) begin
+            exception_flags <= 3'd2; // underflow
+        end else if (a[WIDTH-1:0] == {WIDTH{1'd1}} || b[WIDTH-1:0] == {WIDTH{1'd1}}) begin
+            exception_flags <= 3'd3; // invalid operation
+        end else begin
+            exception_flags <= 'd0;
+        end
+    end
+end
+```
+
+6.  Modify the `Step 8: Compute final result` section of the code to correctly handle the final result.
+
+```verilog
+// Step 8: Compute final result
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Initialize signal on reset
+        result <= 'd0;
+    end else begin
+        // Combine sign, exponent, and significand to form final result
+        result <= {sign_a, normalized_exp, rounded_sum_mant};
+    end
+end
+```
+
+7.  Modify the `Step 9: Handle special cases` section of the code to correctly handle the special cases.
+
+```verilog
+// Step 9: Handle special cases
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Initialize signals on reset
+        sum <= 'd0;
+    end else begin
+        // Handle special cases
+        if (a[WIDTH-1:0] == 'd0 || b[WIDTH-1:0] == 'd0) begin
+            sum <= 'd0;
+        end else if (a[WIDTH-1:0] == {WIDTH{1'd1}} || b[WIDTH-1:0] == {WIDTH{1'd1}}) begin
+            sum <= {WIDTH{1'd1}};
+        end else begin
+            sum <= result;
+        end
+    end
+end
+```
+
+With these changes, the floating-point adder should produce the correct results for all the test cases.

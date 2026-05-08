@@ -1,0 +1,110 @@
+Based on the simulation output, there are issues with both the `out_bytes` and `done` signals. The number of mismatches suggests a persistent problem in handling the state transitions and the outputs.
+
+### Analysis of Issues
+
+1. **`done` Signal:**
+   - The `done` signal is not being asserted correctly, as indicated by the 490 mismatches. The issue likely lies in the timing or conditions under which `done` is asserted, particularly during state transitions.
+
+2. **`out_bytes` Signal:**
+   - The `out_bytes` signal has 410 mismatches, indicating that it is not correctly capturing the message bytes. This suggests an issue with how the message bytes are being assembled or shifted into `out_bytes`.
+
+### Possible Causes and Fixes
+
+1. **Ensure Correct State Transitions:**
+   - The FSM might not be transitioning correctly between states, leading to incorrect assertions of `done` and improper assembly of `out_bytes`.
+
+2. **Ensure `done` is Asserted for One Cycle:**
+   - Double-check that `done` is asserted exactly once when transitioning from `BYTE3` to `IDLE`.
+
+3. **Correct Byte Shifting Logic:**
+   - Ensure that the `out_bytes` register correctly captures and shifts the incoming bytes, particularly focusing on the conditions under which bytes are shifted.
+
+### Suggested Fixes
+
+- **Review and Correct FSM Logic:**
+  - Ensure state transitions are handled correctly, and all conditions for transitions are properly implemented.
+  
+- **Verify `done` Signal Logic:**
+  - Make sure `done` is correctly asserted for one cycle after receiving the third byte, and ensure it resets immediately in the next state.
+
+- **Adjust Byte Assembly Logic:**
+  - Ensure `out_bytes` is correctly updated to reflect the received message bytes.
+
+### Code Changes
+
+Here is the revised code with the suggested fixes:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg [23:0] out_bytes,
+    output reg done
+);
+
+// Declare Registers and Wires
+reg [1:0] state, next_state; // State registers for FSM
+wire in_valid; // Wire to check if in[3] is 1
+
+// Parameter declaration for FSM states
+parameter IDLE = 2'b00, BYTE1 = 2'b01, BYTE2 = 2'b10, BYTE3 = 2'b11;
+
+// Assign In-Valid Wire
+assign in_valid = in[3];
+
+// State Machine Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset condition: Set state to IDLE and clear done
+        state <= IDLE;
+        done <= 0;
+        out_bytes <= 24'b0; // Clear out_bytes on reset
+    end else begin
+        // Update state to next_state
+        state <= next_state;
+    end
+end
+
+always @(*) begin
+    // Default assignments for next_state and done
+    next_state = state;
+    done = 0; // Ensure done is reset by default
+    
+    case (state)
+        IDLE: begin
+            // IDLE State: Check for in_valid to transition to BYTE1
+            if (in_valid) next_state = BYTE1;
+        end
+        BYTE1: begin
+            // BYTE1 State: Transition to BYTE2
+            next_state = BYTE2;
+        end
+        BYTE2: begin
+            // BYTE2 State: Transition to BYTE3
+            next_state = BYTE3;
+        end
+        BYTE3: begin
+            // BYTE3 State: Transition to IDLE and set done
+            next_state = IDLE;
+            done = 1; // Assert done when moving from BYTE3 to IDLE
+        end
+    endcase
+end
+
+// Sequential Logic for Output
+always @(posedge clk) begin
+    if (!reset) begin
+        // Shift in the new byte into out_bytes only when in BYTE1, BYTE2, or BYTE3
+        if (state == BYTE1 || state == BYTE2 || state == BYTE3) begin
+            out_bytes <= {out_bytes[15:0], in};
+        end
+    end
+end
+
+endmodule
+```
+
+### Summary
+
+The main fixes focus on ensuring the correct assertion of the `done` signal and proper byte assembly in `out_bytes`. The FSM logic has been reviewed to ensure proper state transitions, and the `out_bytes` assembly logic has been refined. Re-test this code to verify the corrections.

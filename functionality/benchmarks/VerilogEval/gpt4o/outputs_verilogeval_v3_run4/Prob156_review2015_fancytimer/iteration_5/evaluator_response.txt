@@ -1,0 +1,181 @@
+Based on the simulation output and testbench results, there are still issues with the implementation of the `TopModule`. Let's evaluate the errors and suggest the necessary fixes:
+
+### Error Analysis
+
+1. **Counting Error**:
+   - The first test case should count for 2000 cycles, but the circuit counted only 1 cycle. This suggests an issue with the initialization or handling of the counting logic.
+   - The second test case should count for 15000 cycles, but the circuit counted 15196 cycles, indicating an overcounting problem.
+
+2. **State Machine and Timing**:
+   - The FSM is not aligning with the expected sample timing diagram, indicating potential flaws in state transitions or the management of the counting logic.
+
+3. **Output Mismatches**:
+   - There are significant mismatches in the `count`, `counting`, and `done` signals, indicating that the outputs are not being updated correctly or at the right time.
+
+### Suggested Fixes
+
+1. **Fix the Counting Logic**:
+   - Double-check the initialization and decrement logic for `count_reg`. Ensure that it is correctly set to `(delay_reg + 1) * 1000` and that it decrements correctly.
+   - Verify that `count_reg` is reset properly and starts counting at the right time for each test case.
+
+2. **State Transitions**:
+   - Verify the conditions for transitioning between states, particularly from SHIFT to COUNT and COUNT to DONE, to ensure correct timing and conditions.
+   - Make sure that the conditions for transitioning out of the COUNT state are correct and that they handle the completion of the counting accurately.
+
+3. **Output Signal Control**:
+   - Ensure that the `counting` and `done` signals are asserted and de-asserted at the correct times, and that `count` is updated accurately in the COUNT state.
+
+4. **Debugging and Testing**:
+   - Add debugging statements or additional test cases to verify the behavior of the state machine and counting logic under different scenarios.
+
+### Implementation Fixes
+
+Here are the proposed changes in the code to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input data,
+    output reg [3:0] count,
+    output reg counting,
+    output reg done,
+    input ack
+);
+
+// Define state parameters
+parameter IDLE = 2'b00, SHIFT = 2'b01, COUNT = 2'b10, DONE = 2'b11;
+
+// State registers
+reg [1:0] state, next_state;
+
+// Registers for pattern detection and delay capture
+reg [3:0] pattern_reg; // To store incoming bits for pattern matching
+reg [3:0] delay_reg;   // To store the delay value
+
+// Registers for counting logic
+reg [12:0] count_reg;  // Fixed: Increased to 13 bits to count up to 15000 cycles
+reg [3:0] remaining_count; // To output the current remaining time
+reg [2:0] bit_counter; // To count number of bits received in SHIFT state
+
+// Step 1: Declare the Module
+// Already declared at the start with the required inputs and outputs
+
+// Step 2: State Machine Logic
+always @(posedge clk) begin
+    if (reset) begin
+        state <= IDLE;
+        // Step 7: Synchronize Reset
+        pattern_reg <= 4'b0;
+        delay_reg <= 4'b0;
+        count_reg <= 13'b0; // Fixed: Ensure proper reset of count_reg
+        remaining_count <= 4'b0;
+        bit_counter <= 3'b0;
+        count <= 4'b0;
+        counting <= 1'b0;
+        done <= 1'b0;
+    end else begin
+        state <= next_state;
+    end
+end
+
+// Step 3: Pattern Detection
+always @(posedge clk) begin
+    if (state == IDLE) begin
+        pattern_reg <= {pattern_reg[2:0], data}; // Shift in new data
+    end
+end
+
+// Step 4: Delay Capture
+always @(posedge clk) begin
+    if (state == SHIFT) begin
+        delay_reg <= {delay_reg[2:0], data}; // Shift in delay bits
+        bit_counter <= bit_counter + 1'b1;
+    end else begin
+        bit_counter <= 3'b0;
+    end
+end
+
+// Step 5: Counting Logic
+always @(posedge clk) begin
+    if (state == COUNT) begin
+        // Ensure correct initialization and counting logic
+        if (count_reg == 13'b0) begin
+            count_reg <= (delay_reg + 4'b1) * 13'd1000; // Fixed: Correct initialization for count_reg
+            remaining_count <= delay_reg;
+        end else begin
+            count_reg <= count_reg - 1'b1; // Fixed: Proper countdown logic
+            if (count_reg[9:0] == 10'b0) begin
+                remaining_count <= remaining_count - 1'b1;
+            end
+        end
+    end
+end
+
+// Step 6: Output Control
+always @(posedge clk) begin
+    case (state)
+        COUNT: begin
+            counting <= 1'b1;
+            done <= 1'b0;
+            count <= remaining_count;
+        end
+        DONE: begin
+            counting <= 1'b0;
+            done <= 1'b1;
+            count <= 4'b0; // Don't-care condition
+        end
+        default: begin
+            counting <= 1'b0;
+            done <= 1'b0;
+            count <= 4'b0; // Don't-care condition
+        end
+    endcase
+end
+
+// State transition logic
+always @(*) begin
+    case (state)
+        IDLE: begin
+            if (pattern_reg == 4'b1101) begin
+                next_state = SHIFT;
+            end else begin
+                next_state = IDLE;
+            end
+        end
+        SHIFT: begin
+            if (bit_counter == 3'b100) begin
+                next_state = COUNT;
+            end else begin
+                next_state = SHIFT;
+            end
+        end
+        COUNT: begin
+            if (count_reg == 13'b0) begin
+                next_state = DONE;
+            end else begin
+                next_state = COUNT;
+            end
+        end
+        DONE: begin
+            if (ack) begin
+                next_state = IDLE;
+            end else begin
+                next_state = DONE;
+            end
+        end
+        default: begin
+            next_state = IDLE;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Key Fixes
+- **Reevaluated Initialization**: Ensure `count_reg` is initialized correctly at the start of the COUNT state.
+- **Verified Countdown Logic**: Ensure `count_reg` decrements properly and `remaining_count` updates every 1000 cycles.
+- **State Transition Adjustments**: Double-check conditions for all state transitions to ensure accurate timing and correct behavior.
+
+These changes should address the errors encountered during simulation. Re-test with the updated code to verify correctness.

@@ -1,0 +1,69 @@
+After evaluating the errors, I have found that the issues are related to the way the arrays are being indexed in the Verilog code.
+
+1. **Non-constant expressions in array indices**: The errors indicate that you are trying to use non-constant expressions as indices for arrays. In Verilog, array indices must be constant expressions.
+
+To fix this issue, you need to use constant expressions as indices for arrays. However, in this case, it seems like you are trying to access the elements of `A_fp_array` and `B_fp_array` using a loop. This is not possible in Verilog because `A_fp_array` and `B_fp_array` are declared as arrays, and arrays in Verilog can only be indexed using constant expressions.
+
+2. **Use of loops to index arrays**: The errors indicate that you are trying to use a loop to index the arrays `A_fp_array` and `B_fp_array`. This is not allowed in Verilog because the indices of an array must be constant expressions.
+
+To fix this issue, you need to use a different approach to access the elements of `A_fp_array` and `B_fp_array`. One possible solution is to use a generate statement to create a series of always blocks, each of which accesses a different element of the array.
+
+Here is an example of how you can modify your code to fix these issues:
+
+```verilog
+// Step 3: Implement the quantization logic
+reg [FP_W-1:0] A_fp_array [0:VLEN*K-1]; // array to store the elements of A_fp
+reg [FP_W-1:0] B_fp_array [0:K*VLEN-1]; // array to store the elements of B_fp
+reg [VLEN-1:0][K-1:0][QBW-1:0] A_q; // quantized matrix A
+reg [K-1:0][VLEN-1:0][QBW-1:0] B_q; // quantized matrix B
+
+genvar i, j, k;
+generate
+    for (i = 0; i < VLEN; i++) begin
+        for (j = 0; j < K; j++) begin
+            always @(posedge clk or negedge rst) begin
+                if (~rst) begin
+                    A_q[i][j] <= 'd0;
+                end else begin
+                    A_q[i][j] <= $signed(A_fp_array[i*K + j]) / $signed(scale_A) + $signed(zp_A);
+                end
+            end
+        end
+    end
+    for (i = 0; i < K; i++) begin
+        for (j = 0; j < VLEN; j++) begin
+            always @(posedge clk or negedge rst) begin
+                if (~rst) begin
+                    B_q[i][j] <= 'd0;
+                end else begin
+                    B_q[i][j] <= $signed(B_fp_array[i*VLEN + j]) / $signed(scale_B) + $signed(zp_B);
+                end
+            end
+        end
+    end
+endgenerate
+
+// Step 4: Implement the quantized GEMM logic
+reg [VLEN-1:0][VLEN-1:0][ACC_W-1:0] C_acc; // accumulator for C
+genvar x, y, z;
+generate
+    for (x = 0; x < VLEN; x++) begin
+        for (y = 0; y < VLEN; y++) begin
+            always @(posedge clk or negedge rst) begin
+                if (~rst) begin
+                    C_acc[x][y] <= 'd0;
+                end else begin
+                    reg [ACC_W-1:0] temp;
+                    temp = 'd0;
+                    for (z = 0; z < K; z++) begin
+                        temp <= temp + $signed(A_q[x][z] - $signed(zp_A)) * $signed(B_q[z][y] - $signed(zp_B));
+                    end
+                    C_acc[x][y] <= temp;
+                end
+            end
+        end
+    end
+endgenerate
+```
+
+By using a generate statement to create a series of always blocks, each of which accesses a different element of the array, you can avoid the issues related to non-constant expressions in array indices and the use of loops to index arrays.

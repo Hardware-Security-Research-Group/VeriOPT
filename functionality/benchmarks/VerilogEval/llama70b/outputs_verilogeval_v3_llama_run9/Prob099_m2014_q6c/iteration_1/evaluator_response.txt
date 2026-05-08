@@ -1,0 +1,116 @@
+The errors indicate that the ports `Y2` and `Y4` are not defined in the modules `good1` and `top_module1`. 
+
+To fix these errors, we need to modify the `TopModule` to include the `Y2` and `Y4` outputs, and also modify the testbench to match the correct output names.
+
+Here's the corrected `TopModule`:
+
+```verilog
+module TopModule (
+    input [5:0] y,
+    input w,
+    output Y1,
+    output Y3,
+    output Y2,
+    output Y4
+);
+```
+
+And here's the corrected testbench:
+
+```verilog
+RefModule good1 (
+    .y(y),
+    .w(w),
+    .Y1(Y1_ref),
+    .Y3(Y3_ref)
+);
+
+TopModule top_module1 (
+    .y(y),
+    .w(w),
+    .Y1(Y1_dut),
+    .Y3(Y3_dut),
+    .Y2(Y2_dut),
+    .Y4(Y4_dut)
+);
+```
+
+We also need to define `Y1_ref`, `Y3_ref`, `Y1_dut`, `Y3_dut`, `Y2_dut`, and `Y4_dut` in the testbench:
+
+```verilog
+logic Y1_ref;
+logic Y3_ref;
+logic Y1_dut;
+logic Y3_dut;
+logic Y2_dut;
+logic Y4_dut;
+```
+
+And we need to update the `tb_match` assignment to include `Y1` and `Y3`:
+
+```verilog
+assign tb_match = ( { Y1_ref, Y3_ref } === ( { Y1_ref, Y3_ref } ^ { Y1_dut, Y3_dut } ^ { Y1_ref, Y3_ref } ) );
+```
+
+Additionally, we need to update the error checking logic to include `Y2` and `Y4`:
+
+```verilog
+always @(posedge clk, negedge clk) begin
+    stats1.clocks++;
+    if (!tb_match) begin
+        if (stats1.errors == 0) stats1.errortime = $time;
+        stats1.errors++;
+    end
+    if (Y1_ref !== ( Y1_ref ^ Y1_dut ^ Y1_ref ))
+    begin if (stats1.errors_Y1 == 0) stats1.errortime_Y1 = $time;
+        stats1.errors_Y1 = stats1.errors_Y1+1'b1; end
+    if (Y3_ref !== ( Y3_ref ^ Y3_dut ^ Y3_ref ))
+    begin if (stats1.errors_Y3 == 0) stats1.errortime_Y3 = $time;
+        stats1.errors_Y3 = stats1.errors_Y3+1'b1; end
+    if (Y2_ref !== ( Y2_ref ^ Y2_dut ^ Y2_ref ))
+    begin if (stats1.errors_Y2 == 0) stats1.errortime_Y2 = $time;
+        stats1.errors_Y2 = stats1.errors_Y2+1'b1; end
+    if (Y4_ref !== ( Y4_ref ^ Y4_dut ^ Y4_ref ))
+    begin if (stats1.errors_Y4 == 0) stats1.errortime_Y4 = $time;
+        stats1.errors_Y4 = stats1.errors_Y4+1'b1; end
+end
+```
+
+We also need to define `Y2_ref` and `Y4_ref` in the testbench:
+
+```verilog
+logic Y2_ref;
+logic Y4_ref;
+```
+
+And we need to update the `RefModule` instantiation to include `Y2` and `Y4`:
+
+```verilog
+RefModule good1 (
+    .y(y),
+    .w(w),
+    .Y1(Y1_ref),
+    .Y3(Y3_ref),
+    .Y2(Y2_ref),
+    .Y4(Y4_ref)
+);
+```
+
+Finally, we need to update the `stats1` definition to include `errors_Y1`, `errortime_Y1`, `errors_Y3`, and `errortime_Y3`:
+
+```verilog
+typedef struct packed {
+    int errors;
+    int errortime;
+    int errors_Y1;
+    int errortime_Y1;
+    int errors_Y2;
+    int errortime_Y2;
+    int errors_Y3;
+    int errortime_Y3;
+    int errors_Y4;
+    int errortime_Y4;
+
+    int clocks;
+} stats;
+```

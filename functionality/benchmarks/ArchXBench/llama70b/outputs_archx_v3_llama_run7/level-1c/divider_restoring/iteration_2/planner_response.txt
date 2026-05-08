@@ -1,0 +1,178 @@
+As a planner, I will break down the implementation of the restoring integer divider into the following steps:
+
+**Step 1: Define the module and its parameters**
+
+* Define the module `restoring_div` with the given inputs and outputs.
+* Define the parameter `WIDTH` to represent the bit width of the inputs.
+
+**Step 2: Design the Finite State Machine (FSM) controller**
+
+* Define the states of the FSM: idle, start, divide, and done.
+* Define the state transitions based on the input signals `start`, `valid_in`, and the internal state.
+* Implement the FSM using a `case` statement or a separate `always` block.
+
+**Step 3: Implement the datapath**
+
+* Define the internal registers for the remainder, quotient, and counter.
+* Implement the arithmetic shift and subtraction operations using bitwise operators.
+* Implement the restoration logic based on the result of the subtraction.
+
+**Step 4: Implement the division algorithm**
+
+* Implement the bit-serial division algorithm using a loop that iterates `WIDTH` times.
+* In each iteration, left shift the partial remainder and bring down the next bit of the dividend.
+* Subtract the divisor from the partial remainder and check the result.
+* If the result is negative, restore the previous value and write a quotient bit of `0`; else, keep the result and write a `1`.
+
+**Step 5: Implement the output logic**
+
+* Implement the output logic to generate the quotient, remainder, valid_out, and done signals.
+* Use the internal registers to generate the output signals.
+
+**Step 6: Add the reset and start logic**
+
+* Implement the reset logic to reset the internal registers and the FSM.
+* Implement the start logic to start the division process when the `start` signal is asserted.
+
+**Step 7: Implement the valid_in and valid_out logic**
+
+* Implement the valid_in logic to check if the input is valid.
+* Implement the valid_out logic to indicate when the output is valid.
+
+Here is a more detailed breakdown of the implementation steps:
+
+**Step 1: Define the module and its parameters**
+
+* Define the module `restoring_div` with the given inputs and outputs.
+* Define the parameter `WIDTH` to represent the bit width of the inputs.
+
+```verilog
+module restoring_div #(
+    parameter WIDTH = 16
+) (
+    input clk,
+    input rst,
+    input start,
+    input valid_in,
+    input [WIDTH-1:0] dividend,
+    input [WIDTH-1:0] divisor,
+    output [WIDTH-1:0] quotient,
+    output [WIDTH-1:0] remainder,
+    output valid_out,
+    output done
+);
+```
+
+**Step 2: Design the Finite State Machine (FSM) controller**
+
+* Define the states of the FSM: idle, start, divide, and done.
+* Define the state transitions based on the input signals `start`, `valid_in`, and the internal state.
+* Implement the FSM using a `case` statement or a separate `always` block.
+
+```verilog
+reg [1:0] state;
+always @(*) begin
+    case (state)
+        2'b00: // idle
+            if (start) state = 2'b01; // start
+            else state = 2'b00;
+        2'b01: // start
+            if (valid_in) state = 2'b10; // divide
+            else state = 2'b01;
+        2'b10: // divide
+            if (/* division complete */) state = 2'b11; // done
+            else state = 2'b10;
+        2'b11: // done
+            state = 2'b00; // idle
+    endcase
+end
+```
+
+**Step 3: Implement the datapath**
+
+* Define the internal registers for the remainder, quotient, and counter.
+* Implement the arithmetic shift and subtraction operations using bitwise operators.
+* Implement the restoration logic based on the result of the subtraction.
+
+```verilog
+reg [WIDTH-1:0] remainder_reg;
+reg [WIDTH-1:0] quotient_reg;
+reg [WIDTH-1:0] counter_reg;
+always @(*) begin
+    // arithmetic shift and subtraction
+    remainder_reg = {remainder_reg[WIDTH-2:0], dividend[WIDTH-1]};
+    if (remainder_reg >= divisor) begin
+        remainder_reg = remainder_reg - divisor;
+        quotient_reg = quotient_reg + 1;
+    end else begin
+        // restoration logic
+        remainder_reg = remainder_reg + divisor;
+    end
+end
+```
+
+**Step 4: Implement the division algorithm**
+
+* Implement the bit-serial division algorithm using a loop that iterates `WIDTH` times.
+* In each iteration, left shift the partial remainder and bring down the next bit of the dividend.
+* Subtract the divisor from the partial remainder and check the result.
+* If the result is negative, restore the previous value and write a quotient bit of `0`; else, keep the result and write a `1`.
+
+```verilog
+always @(*) begin
+    for (int i = 0; i < WIDTH; i++) begin
+        // left shift and bring down
+        remainder_reg = {remainder_reg[WIDTH-2:0], dividend[WIDTH-1-i]};
+        // subtract and check
+        if (remainder_reg >= divisor) begin
+            remainder_reg = remainder_reg - divisor;
+            quotient_reg = quotient_reg + 1;
+        end else begin
+            // restoration logic
+            remainder_reg = remainder_reg + divisor;
+        end
+    end
+end
+```
+
+**Step 5: Implement the output logic**
+
+* Implement the output logic to generate the quotient, remainder, valid_out, and done signals.
+* Use the internal registers to generate the output signals.
+
+```verilog
+assign quotient = quotient_reg;
+assign remainder = remainder_reg;
+assign valid_out = (state == 2'b11);
+assign done = (state == 2'b11);
+```
+
+**Step 6: Add the reset and start logic**
+
+* Implement the reset logic to reset the internal registers and the FSM.
+* Implement the start logic to start the division process when the `start` signal is asserted.
+
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        state = 2'b00;
+        remainder_reg = 0;
+        quotient_reg = 0;
+        counter_reg = 0;
+    end else if (start) begin
+        state = 2'b01;
+    end
+end
+```
+
+**Step 7: Implement the valid_in and valid_out logic**
+
+* Implement the valid_in logic to check if the input is valid.
+* Implement the valid_out logic to indicate when the output is valid.
+
+```verilog
+assign valid_in = (state == 2'b01);
+assign valid_out = (state == 2'b11);
+```
+
+Note that this is a high-level overview of the implementation steps, and the actual implementation may vary depending on the specific requirements and constraints of the design.

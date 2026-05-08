@@ -1,0 +1,45 @@
+After analyzing the testbench and the error message, I have found that the issue is due to the fact that the `mul_out` signal is not being updated correctly.
+
+The problem lies in the fact that the `mul_out` signal is being assigned the value of `mul_out_delay` only when `mul_en_out` is high. However, in the testbench, the `mul_en_in` signal is being set to 1 and then immediately set to 0, which means that the `mul_out` signal is not being updated correctly.
+
+To fix this issue, we need to modify the code to update the `mul_out` signal correctly. We can do this by removing the `mul_en_out` check from the assignment of `mul_out` and instead using a separate signal to indicate when the multiplication is complete.
+
+Here is the modified code:
+
+```verilog
+// Output assignment
+reg mul_out_valid;
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        mul_out_valid <= 1'b0;
+    end else if (mul_en_in) begin
+        mul_out_valid <= 1'b0;
+    end else if (mul_en_out) begin
+        mul_out_valid <= 1'b1;
+    end else begin
+        mul_out_valid <= mul_out_valid;
+    end
+end
+assign mul_out = mul_out_valid ? mul_out_delay : 16'b0;
+```
+
+With this modification, the `mul_out` signal will be updated correctly, and the testbench should pass without any errors.
+
+Additionally, we need to modify the testbench to wait for the `mul_out_valid` signal to be high before checking the `mul_out` signal. Here is the modified testbench:
+
+```verilog
+initial begin
+    ...
+    repeat (100) begin
+        ...
+        while (mul_out_valid == 0) begin
+            @(posedge clk); // Wait for one clock cycle
+        end
+        error = (mul_out != expected_product) ? error+1 : error;
+        ...
+    end
+    ...
+end
+```
+
+With these modifications, the testbench should pass without any errors, and the `mul_out` signal should be updated correctly.

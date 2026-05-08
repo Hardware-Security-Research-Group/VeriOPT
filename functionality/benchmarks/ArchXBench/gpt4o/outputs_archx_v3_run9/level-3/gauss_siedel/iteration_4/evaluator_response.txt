@@ -1,0 +1,76 @@
+The error log indicates that the outputs (`x1` and `x2`) are consistently zero across all test cases, suggesting that the iterative computation is not being executed or updated correctly. Let's evaluate potential reasons and propose fixes based on the provided code.
+
+### Potential Issues and Fixes
+
+1. **Fixed-Point Division Precision**:
+   - **Issue**: The division used to compute `inv_a11` and `inv_a22` might not be precise enough, leading to zero results or ineffective scaling.
+   - **Fix**: Ensure that the division for calculating `inv_a11` and `inv_a22` uses sufficient precision. Consider using wider intermediate registers for this calculation.
+
+2. **Arithmetic Operations**:
+   - **Issue**: The arithmetic operations within the Gauss-Seidel calculations might be incorrectly scaled or not executed due to overflow issues.
+   - **Fix**: Ensure that all fixed-point arithmetic operations are correctly scaled, and consider using wider registers for intermediate results to prevent overflow.
+
+3. **FSM State Transition**:
+   - **Issue**: The FSM might not be transitioning correctly, especially from `IDLE` to `CALC`, or the calculations may not be updating the state as expected.
+   - **Fix**: Double-check the FSM transition conditions, ensuring that the `CALC` state is entered as expected and that calculations update `x1_current` and `x2_current`.
+
+4. **Start Signal Handling**:
+   - **Issue**: The `start` signal might not be correctly initializing the computations.
+   - **Fix**: Verify that the `start` signal properly initializes the FSM and latches the input values.
+
+### Suggested Code Modifications
+
+Here's a focused modification to address some of these issues:
+
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        state <= IDLE;
+        iteration_count <= 0;
+        x1_current <= 0;
+        x2_current <= 0;
+        ready <= 0;
+    end else begin
+        case (state)
+            IDLE: begin
+                if (start) begin
+                    x1_current <= x1_init;
+                    x2_current <= x2_init;
+                    iteration_count <= 0;
+                    state <= CALC;
+                end
+                ready <= 0;
+            end
+
+            CALC: begin
+                // Fix: Update next estimates using correct fixed-point scaling
+                x1_next <= ((b1 - (a12 * x2_current)) * inv_a11) >> FRAC; // Ensure correct scaling
+                x2_next <= ((b2 - (a21 * x1_next)) * inv_a22) >> FRAC;    // Ensure correct scaling
+                
+                // Update current estimates
+                x1_current <= x1_next;
+                x2_current <= x2_next;
+                
+                iteration_count <= iteration_count + 1;
+                
+                if (iteration_count >= MAX_ITERATIONS) begin
+                    state <= DONE;
+                end
+            end
+
+            DONE: begin
+                x1 <= x1_current;
+                x2 <= x2_current;
+                ready <= 1;
+            end
+        endcase
+    end
+end
+```
+
+### Additional Considerations
+
+- **Check Start Signal Timing**: Ensure that the `start` signal is correctly timed relative to the clock edge to ensure proper initialization.
+- **Debugging Aids**: Use simulation waveforms or additional debug outputs to verify that the state transitions and arithmetic calculations are occurring as expected.
+
+Make these changes and rerun the simulation to verify if the issues are resolved.

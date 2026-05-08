@@ -1,0 +1,154 @@
+The "Timeout" error suggests that the `ready` signal in the design module is not being asserted, causing the testbench to wait indefinitely at the `wait (ready == 1);` statement. This issue often occurs when the design does not transition out of the `CALC` state due to unmet conditions for convergence or maximum iterations. Let's evaluate the potential causes and suggest fixes:
+
+### Possible Causes of Timeout:
+
+1. **Convergence Condition:**
+   - The convergence condition `(product < (1 << M) && product > -(1 << M))` may not be met due to the scale of `product` in fixed-point arithmetic.
+   - If `product` does not reach a small enough value, the FSM will not transition to the `DONE` state.
+
+2. **Iteration Count Handling:**
+   - The `iter_count` might not be incremented or checked correctly, preventing the FSM from reaching the `DONE` state after `MAX_ITER` iterations.
+
+3. **FSM Transition Logic:**
+   - There might be an issue with the logic that transitions the FSM from `CALC` to `DONE`.
+
+### Suggested Fixes:
+
+1. **Adjust Convergence Condition:**
+   - Use a more appropriate threshold for convergence that accounts for fixed-point scaling. Ensure `product` is compared to a scaled threshold relative to the fixed-point precision.
+
+2. **Ensure Proper Iteration Count Handling:**
+   - Verify that `iter_count` is incremented correctly and that the condition `iter_count >= MAX_ITER` is checked properly to force the transition to `DONE`.
+
+3. **Add Debugging Statements:**
+   - Introduce debugging statements to monitor `iter_count` and `product` during simulation to confirm they are evaluated as expected.
+
+4. **Consider Early Exit Mechanism:**
+   - Implement an early exit in the testbench if `ready` is not asserted within a reasonable number of clock cycles to avoid indefinite waiting.
+
+### Code Adjustments:
+
+Here are the suggested changes to address the issues:
+
+```verilog
+module gradient_descent_poly #(
+    parameter N = 16,   // Bit-width
+    parameter M = 8,    // Fractional bits
+    parameter MAX_ITER = 100
+)(
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] x,
+    input signed [N-1:0] alpha,
+    input signed [N-1:0] a,
+    input signed [N-1:0] b,
+    output reg signed [N-1:0] x_next,
+    output reg ready
+);
+
+    // FSM States
+    typedef enum reg [1:0] {
+        IDLE = 2'b00,
+        CALC = 2'b01,
+        DONE = 2'b10
+    } state_t;
+
+    state_t state, next_state;
+
+    // Intermediate registers and variables
+    reg signed [N+M-1:0] f_prime; // Extended bit-width for fixed-point multiplication
+    reg signed [N+M-1:0] product; // For alpha * f'(x)
+    reg [7:0] iter_count;         // Iteration counter
+
+    // FSM and Output Logic
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset logic
+            state <= IDLE;
+            x_next <= 0;
+            ready <= 0;
+            iter_count <= 0;
+        end else begin
+            state <= next_state;
+
+            // Iteration and calculation logic
+            case (state)
+                IDLE: begin
+                    // Latch inputs and initialize
+                    if (start) begin
+                        x_next <= x;
+                        iter_count <= 0;
+                        ready <= 0; // Reset ready signal
+                    end
+                end
+
+                CALC: begin
+                    // Gradient calculation: f'(x) = ((2 * a * x) >>> M) + b
+                    f_prime <= ((2 * a * x_next) >>> M) + b;
+
+                    // Gradient descent update: x_next = x - alpha * (f'(x))
+                    product <= (alpha * f_prime) >>> M;
+                    x_next <= x_next - product;
+
+                    // Increment iteration count
+                    iter_count <= iter_count + 1;
+
+                    // Debug: Display iteration and product values
+                    $display("Iteration: %d, Product: %d", iter_count, product);
+
+                    // Check for convergence or max iterations
+                    // Adjusted threshold to account for fixed-point scaling
+                    if (iter_count >= MAX_ITER || (product < 2 && product > -2)) begin
+                        next_state <= DONE;
+                    end
+                end
+
+                DONE: begin
+                    // Output is ready
+                    ready <= 1;
+                end
+            endcase
+        end
+    end
+
+    // State Transition Logic
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (start) begin
+                    next_state = CALC;
+                end else begin
+                    next_state = IDLE;
+                end
+            end
+
+            CALC: begin
+                if (iter_count >= MAX_ITER || (product < 2 && product > -2)) begin
+                    next_state = DONE;
+                end else begin
+                    next_state = CALC;
+                end
+            end
+
+            DONE: begin
+                if (rst) begin
+                    next_state = IDLE;
+                end else begin
+                    next_state = DONE;
+                end
+            end
+
+            default: begin
+                next_state = IDLE;
+            end
+        endcase
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+
+- **Convergence Threshold:** Adjusted the convergence threshold to a smaller range `(product < 2 && product > -2)`, which is more suitable for the fixed-point representation's precision.
+- **Debugging Statements:** Added a `$display` statement to monitor `iter_count` and `product` during the simulation, which can aid in diagnosing why convergence might not be occurring as expected.

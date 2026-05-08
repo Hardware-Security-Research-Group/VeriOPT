@@ -1,0 +1,98 @@
+The updated testbench results indicate that there are still 68 mismatches for the `done` signal, with the first mismatch occurring at time 240. This suggests that there is still a discrepancy in the timing or logic of the `done` signal. Let's evaluate the issues and suggest fixes:
+
+### Evaluating the Errors:
+
+1. **FSM Transition Timing:**
+   - The `done` signal is being asserted during the transition from `BYTE2` to `BYTE3`. However, the mismatches suggest that the timing might still be off according to the expected behavior in the `RefModule`.
+
+2. **Message Detection Logic:**
+   - The logic that determines the start of a message (when `in[3] = 1`) and the subsequent handling of the three-byte message might not be perfectly aligned with the expected sequence.
+
+3. **Reset Logic:**
+   - Ensure that the reset logic correctly initializes all states and output signals. Any discrepancy during initialization can lead to mismatched behavior.
+
+### Suggested Fixes:
+
+1. **Adjust `done` Signal Assertion:**
+   - Instead of asserting `done` during the transition from `BYTE2` to `BYTE3`, assert it during the transition from `BYTE3` back to `IDLE`. This ensures that `done` is asserted right after the third byte is processed.
+
+2. **Verify State Transition Logic:**
+   - Double-check the transitions to ensure they align with expected behavior. Specifically, ensure that each state correctly represents the byte currently being processed.
+
+3. **Reset Initialization:**
+   - Ensure that all necessary registers are correctly initialized during a reset to prevent any spurious behaviors.
+
+### Code Fixes:
+
+Let's provide a modified code with the suggested fixes:
+
+```verilog
+module TopModule (
+    input clk,            // Clock signal
+    input reset,          // Synchronous reset (active high)
+    input [7:0] in,       // 8-bit input data stream
+    output reg done       // Output signal indicating message receipt
+);
+
+    // Define state parameters for FSM
+    parameter IDLE = 2'b00;
+    parameter BYTE1 = 2'b01;
+    parameter BYTE2 = 2'b10;
+    parameter BYTE3 = 2'b11;
+
+    // Set up registers to hold the current state and next state
+    reg [1:0] state, next_state;
+
+    // Implement state transition logic with synchronous reset
+    always @(posedge clk) begin
+        if (reset) begin
+            state <= IDLE;  // Reset condition, set the state to IDLE
+        end else begin
+            state <= next_state;  // Update the state to next_state
+        end
+    end
+
+    // Implement next state logic
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (in[3] == 1) begin
+                    next_state = BYTE1; // Transition to BYTE1
+                end else begin
+                    next_state = IDLE; // Remain in IDLE
+                end
+            end
+            BYTE1: begin
+                next_state = BYTE2; // Transition to BYTE2 unconditionally
+            end
+            BYTE2: begin
+                next_state = BYTE3; // Transition to BYTE3 unconditionally
+            end
+            BYTE3: begin
+                next_state = IDLE; // Fix: Transition back to IDLE
+            end
+            default: begin
+                next_state = IDLE;
+            end
+        endcase
+    end
+
+    // Implement output logic for done
+    always @(posedge clk) begin
+        if (reset) begin
+            done <= 0; // Reset condition, done is 0
+        end else if (state == BYTE3 && next_state == IDLE) begin
+            done <= 1; // Fix: Assert done during BYTE3 to IDLE transition
+        end else begin
+            done <= 0; // Deassert done otherwise
+        end
+    end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **`done` Signal Assertion:** Adjusted to assert during the transition from `BYTE3` to `IDLE`, providing output immediately after the third byte is processed.
+- **State Transition Check:** Confirmed that transitions are correctly aligned with message processing stages.
+
+Test this revised code against the testbench to check if the mismatches are resolved.

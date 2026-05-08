@@ -1,0 +1,97 @@
+The error messages indicate that there are syntax errors in the code. Specifically, the errors are reported at lines 47, 53, and 94.
+
+After reviewing the code, I notice that the errors are likely due to the use of the `$signed` function inside the `always` block. The `$signed` function is used to convert an unsigned value to a signed value, but it is not necessary in this case.
+
+To fix the errors, I suggest removing the `$signed` function and instead using the `signed` keyword to declare the variables as signed.
+
+Here is the corrected code:
+```verilog
+//...
+
+// Step 3: Implement the quantization stage
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        A_q <= 0;
+        B_q <= 0;
+    end else begin
+        // Step 3: Implement the quantization stage
+        for (int i = 0; i < VLEN; i++) begin
+            for (int k = 0; k < K; k++) begin
+                // A_q[i][k] = round(A_fp[i][k] / scale_A) + zp_A
+                A_q[i*K*QBW + k*QBW +: QBW] <= (A_fp[i*K*FP_W + k*FP_W +: FP_W] / {{FP_W-SCALE_Q-1{1'b0}}, scale_A_reg}) + zp_A_reg;
+            end
+        end
+        for (int k = 0; k < K; k++) begin
+            for (int j = 0; j < VLEN; j++) begin
+                // B_q[k][j] = round(B_fp[k][j] / scale_B) + zp_B
+                B_q[k*VLEN*QBW + j*QBW +: QBW] <= (B_fp[k*VLEN*FP_W + j*FP_W +: FP_W] / {{FP_W-SCALE_Q-1{1'b0}}, scale_B_reg}) + zp_B_reg;
+            end
+        end
+    end
+end
+
+// Step 4: Implement the quantized GEMM stage
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        C_acc <= 0;
+    end else begin
+        // Step 4: Implement the quantized GEMM stage
+        for (int i = 0; i < VLEN; i++) begin
+            for (int j = 0; j < VLEN; j++) begin
+                // C_acc[i][j] = sum((A_q[i][k] - zp_A) * (B_q[k][j] - zp_B))
+                C_acc[i*VLEN*ACC_W + j*ACC_W +: ACC_W] <= 0;
+                for (int k = 0; k < K; k++) begin
+                    C_acc[i*VLEN*ACC_W + j*ACC_W +: ACC_W] <= C_acc[i*VLEN*ACC_W + j*ACC_W +: ACC_W] + (A_q[i*K*QBW + k*QBW +: QBW] - zp_A_reg) * (B_q[k*VLEN*QBW + j*QBW +: QBW] - zp_B_reg);
+                end
+            end
+        end
+    end
+end
+
+// Step 5: Implement the dequantization stage
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        C_fp_reg <= 0;
+    end else begin
+        // Step 5: Implement the dequantization stage
+        for (int i = 0; i < VLEN; i++) begin
+            for (int j = 0; j < VLEN; j++) begin
+                // C_fp[i][j] = scale_A * scale_B * C_acc[i][j]
+                C_fp_reg[i*VLEN*FP_W + j*FP_W +: FP_W] <= ({{FP_W-SCALE_Q-1{1'b0}}, scale_A_reg) * ({{FP_W-SCALE_Q-1{1'b0}}, scale_B_reg) * C_acc[i*VLEN*ACC_W + j*ACC_W +: ACC_W];
+            end
+        end
+    end
+end
+
+//...
+```
+I also noticed that the `start_reg` signal is not being used correctly. It should be assigned to the `start` input signal.
+
+Here is the corrected code:
+```verilog
+//...
+
+// Input and output assignments
+always @(posedge clk or negedge rst) begin
+    if (~rst) begin
+        A_fp_reg <= 0;
+        B_fp_reg <= 0;
+        scale_A_reg <= 0;
+        scale_B_reg <= 0;
+        zp_A_reg <= 0;
+        zp_B_reg <= 0;
+        start_reg <= 0;
+    end else begin
+        A_fp_reg <= A_fp;
+        B_fp_reg <= B_fp;
+        scale_A_reg <= scale_A;
+        scale_B_reg <= scale_B;
+        zp_A_reg <= zp_A;
+        zp_B_reg <= zp_B;
+        start_reg <= start; // Corrected assignment
+    end
+end
+
+//...
+```
+With these corrections, the code should compile and run correctly.

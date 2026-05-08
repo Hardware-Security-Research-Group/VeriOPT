@@ -1,0 +1,102 @@
+After reviewing the test results, I have identified the following issues:
+
+1. **Test Case 5**: The expected result is `ffff`, but the actual result is `0000`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+2. **Test Case 10**: The expected result is `ffe1`, but the actual result is `ffe2`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+3. **Test Case 28**: The expected result is `ffce`, but the actual result is `ffcf`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+4. **Test Case 29**: The expected result is `ffff`, but the actual result is `0000`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+5. **Test Case 33**: The expected result is `fe67`, but the actual result is `fe68`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+6. **Test Case 39**: The expected result is `ffeb`, but the actual result is `ffec`. This is due to the incorrect implementation of the arithmetic right shift operation.
+
+To fix these issues, we need to modify the implementation of the arithmetic right shift operation. The correct implementation should be:
+
+```verilog
+// For arithmetic right shift, divide the signed number by 2 to the power of shamt
+reg signed [N-1:0] signed_data;
+reg [N-1:0] right_shifted_data;
+always @(*) begin
+    signed_data = $signed(data);
+    if (signed_data < 0) begin
+        right_shifted_data = {N{1'b1}} >> shamt;
+    end
+    else begin
+        right_shifted_data = signed_data >> shamt;
+    end
+end
+```
+
+However, this will still not work correctly because the `>>` operator in Verilog performs a logical right shift, not an arithmetic right shift. To perform an arithmetic right shift, we need to use the following code:
+
+```verilog
+// For arithmetic right shift, divide the signed number by 2 to the power of shamt
+reg signed [N-1:0] signed_data;
+reg [N-1:0] right_shifted_data;
+always @(*) begin
+    signed_data = $signed(data);
+    if (signed_data < 0) begin
+        right_shifted_data = {N{signed_data[N-1]}} >> shamt;
+    end
+    else begin
+        right_shifted_data = signed_data >> shamt;
+    end
+end
+```
+
+This code performs an arithmetic right shift by filling the vacant bits with the sign bit of the signed number. This ensures that the result of the right shift operation is correct for both positive and negative numbers. 
+
+Here is the complete corrected code:
+
+```verilog
+// Step 1: Define Parameters and Ports
+module barrel_shifter #(
+    parameter N = 16,  // Data bit-width
+    parameter M = $clog2(N)  // Shift amount control width
+)(
+    input [N-1:0] data,  // Input data word to be shifted
+    input [M-1:0] shamt,  // Shift amount control signal
+    input dir,  // Direction control signal (0 for left shift, 1 for right shift)
+    input arith,  // (Optional) 1-bit signal indicating whether the right shift should be arithmetic (1) or logical (0)
+    output [N-1:0] out  // Shifted output data
+);
+
+// Step 2: Determine Shift Direction and Type
+reg dir_reg;
+reg arith_reg;
+always @(*) begin
+    // Check the dir signal to determine the shift direction (left or right)
+    dir_reg = dir;
+    // If the dir signal is 1 (right shift), check the arith signal to determine whether the shift should be arithmetic or logical
+    arith_reg = arith;
+end
+
+// Step 3: Calculate Shift Amount
+reg [M-1:0] shamt_reg;
+always @(*) begin
+    // Use the shamt signal to determine the number of bit positions to shift
+    shamt_reg = shamt;
+end
+
+// Step 4: Implement Left Shift Logic
+reg [N-1:0] left_shifted_data;
+always @(*) begin
+    // For a left shift, use a series of multiplexers to select the shifted bits based on the value of shamt
+    if (dir_reg == 0) begin
+        // Fill the vacant positions with zeros
+        left_shifted_data = data << shamt_reg;
+    end
+end
+
+// Step 5: Implement Right Shift Logic
+// FIX: Correctly implement the arithmetic right shift operation
+reg signed [N-1:0] signed_data;
+reg [N-1:0] right_shifted_data;
+always @(*) begin
+    // For a right shift, use a series of multiplexers to select the shifted bits based on the value of shamt
+    if (dir_reg == 1) begin
+        signed_data = $signed(data);
+        if (arith_reg) begin
+            // FIX: For arithmetic right

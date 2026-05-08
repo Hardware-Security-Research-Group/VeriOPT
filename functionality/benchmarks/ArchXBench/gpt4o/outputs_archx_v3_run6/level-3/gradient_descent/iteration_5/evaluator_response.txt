@@ -1,0 +1,122 @@
+The persistent "Timeout" error indicates that the module is not asserting the `ready` signal within the expected time frame, causing the testbench to wait indefinitely. Here are some potential issues and suggested fixes:
+
+### Evaluation of Possible Issues
+
+1. **FSM State Transition Logic:**
+   - **Problem:** The FSM might not be transitioning from CALC to DONE as expected, which could be due to incorrect logic in checking `iteration_count` or issues with the computation logic.
+   - **Solution:** Double-check the logic for incrementing `iteration_count` and ensure that the transition condition to DONE (`iteration_count >= MAX_ITER`) is correctly implemented and that `iteration_count` is being checked properly.
+
+2. **Start Signal Handling:**
+   - **Problem:** The module might not be effectively using the start signal to initiate the computation process.
+   - **Solution:** Ensure the start signal correctly triggers the transition from IDLE to CALC and that any necessary latching of inputs is occurring.
+
+3. **Debugging Insight:**
+   - **Problem:** Lack of sufficient debugging information might be making it difficult to identify where the FSM is failing to transition.
+   - **Solution:** Add more detailed debugging statements to track the evolution of `iteration_count`, the current state of the FSM, and the values of key variables like `x_reg` and `x_next`.
+
+4. **Computation Logic:**
+   - **Problem:** Errors in computing the derivative or updating `x_reg` might affect the convergence of the algorithm.
+   - **Solution:** Verify the correctness of fixed-point arithmetic operations, especially the use of shifts and scaling.
+
+### Suggested Fixes with Additional Debugging:
+
+Here is a code patch to add more detailed debugging information:
+
+```verilog
+module gradient_descent_poly #(
+    parameter N = 16,  // Bit-width for inputs and outputs
+    parameter M = 8,   // Number of fractional bits
+    parameter MAX_ITER = 10 // Maximum number of iterations
+)(
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] x,
+    input signed [N-1:0] alpha,
+    input signed [N-1:0] a,
+    input signed [N-1:0] b,
+    output reg signed [N-1:0] x_next,
+    output reg ready
+);
+
+// FSM State Definitions
+parameter IDLE = 2'd0,
+          CALC = 2'd1,
+          DONE = 2'd2;
+
+// Registers and Wires
+reg signed [N-1:0] x_reg; // Store current x
+reg signed [N+M-1:0] f_x_derivative; // Extended bit-width for derivative
+reg signed [N+M-1:0] alpha_f_x_derivative; // Intermediate product
+reg [1:0] state; // FSM state
+integer iteration_count; // Iteration counter
+
+// Initialization and Reset Logic
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Ensure all registers are reset
+        x_reg <= 0;
+        x_next <= 0;
+        f_x_derivative <= 0;
+        alpha_f_x_derivative <= 0;
+        state <= IDLE;
+        ready <= 0;
+        iteration_count <= 0;
+    end else begin
+        case (state)
+            // IDLE State
+            IDLE: begin
+                ready <= 0;
+                if (start) begin
+                    x_reg <= x; // Latch input x
+                    iteration_count <= 0; // Reset iteration count
+                    state <= CALC;
+                    // Debug: Print transition to CALC
+                    $display("Transition to CALC state, x_reg: %d", x_reg);
+                end
+            end
+
+            // CALC State
+            CALC: begin
+                // Derivative Calculation
+                f_x_derivative <= ((2 * a * x_reg) >>> M) + b;
+
+                // Gradient Descent Update
+                alpha_f_x_derivative <= (alpha * f_x_derivative) >>> M;
+                x_reg <= x_reg - alpha_f_x_derivative; // Update x_reg for next iteration
+                x_next <= x_reg;
+
+                iteration_count <= iteration_count + 1;
+
+                // Debug: Print state, iteration count, and x_next
+                $display("State: CALC, Iteration: %d, x_reg: %d, x_next: %d", iteration_count, x_reg, x_next);
+
+                // Check for convergence or max iterations
+                if (iteration_count >= MAX_ITER) begin
+                    state <= DONE;
+                    // Debug: Print transition to DONE
+                    $display("Transition to DONE state");
+                end
+            end
+
+            // DONE State
+            DONE: begin
+                ready <= 1;
+                // Debug: Print completion
+                $display("State: DONE, x_next: %d", x_next);
+                // Stay in DONE until reset
+            end
+
+            default: state <= IDLE;
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Next Steps:
+
+- **Run the updated simulation** with the enhanced debug messages to gain insights into the FSM's behavior and identify where it might be failing to transition states.
+- **Observe the debug outputs** to ensure that the FSM transitions correctly from CALC to DONE and that `iteration_count` behaves as expected.
+- **Adjust the code** further based on the insights gained from these debug messages to ensure functionality and correctness.

@@ -1,0 +1,132 @@
+The simulation output indicates there are still mismatches in both the `out_byte` and `done` signals. Let's evaluate the potential issues and suggest necessary fixes:
+
+### Evaluation of Errors:
+
+1. **Mismatch in `out_byte`:**
+   - **Possible Causes:**
+     - Incorrect bit alignment or incorrect capturing of data bits due to timing issues.
+     - The data might not be correctly latched into `out_byte` at the right time.
+
+2. **Mismatch in `done`:**
+   - **Possible Causes:**
+     - The `done` signal might be asserted incorrectly due to premature or delayed state transitions.
+     - The signal might be set high without meeting the correct conditions for a valid byte.
+
+### Suggested Fixes:
+
+1. **Data Bit Shifting and Storage:**
+   - Ensure that the bit shifting correctly captures each bit and stores them in the correct order.
+   - Review the timing of data latching to ensure it aligns with the expected clock edges.
+
+2. **Precise Assertion of `done`:**
+   - Double-check the conditions under which `done` is asserted. Ensure it is asserted only when a valid start bit is followed by 8 data bits and a correct stop bit.
+   - Consider adding a delay or latch mechanism to prevent premature assertion of `done`.
+
+3. **State Transition Refinements:**
+   - Revisit the state transition conditions to ensure they accurately reflect the intended behavior, particularly from `DATA` to `VERIFY` and `VERIFY` to `IDLE`.
+   - Ensure that transitions only occur when expected conditions are met to prevent accidental state changes.
+
+4. **Noise and Glitch Handling:**
+   - Add robustness to handle potential noise or glitches in the `in` signal, ensuring stability in state transitions and signal assertions.
+
+5. **Additional Debugging:**
+   - Use `$display` statements within the code to output the state and data values during simulation to identify where the logic might be failing.
+
+### Proposed Code Adjustments:
+
+Let's adjust the code to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input in,
+    input reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+// State Definitions
+parameter IDLE = 2'b00;
+parameter START = 2'b01;
+parameter DATA = 2'b10;
+parameter VERIFY = 2'b11; // State for verifying the stop bit
+
+// Registers and Wires
+reg [1:0] state, next_state;
+reg [7:0] data_reg;      // Register to hold the received byte
+reg [3:0] bit_count;     // Counter to track number of data bits received
+
+// Sequential Logic: State Transition and Output Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset Logic: Set everything to initial values
+        state <= IDLE;
+        data_reg <= 8'b0;
+        bit_count <= 4'b0;
+        out_byte <= 8'b0;
+        done <= 1'b0;
+    end else begin
+        // Update state
+        state <= next_state;
+
+        // State-specific Logic
+        case (state)
+            IDLE: begin
+                // Ensure done is cleared
+                done <= 1'b0;
+                // Wait for the start bit (in == 0)
+                if (in == 1'b0) begin
+                    next_state <= START;
+                end else begin
+                    next_state <= IDLE;
+                end
+            end
+
+            START: begin
+                // Confirm start bit and move to DATA state
+                if (in == 1'b0) begin 
+                    next_state <= DATA;
+                    bit_count <= 4'b0;  // Initialize bit counter
+                end else begin
+                    next_state <= IDLE;
+                end
+            end
+
+            DATA: begin
+                // Shift in the data bits, capturing LSB first
+                data_reg <= {in, data_reg[7:1]};
+                bit_count <= bit_count + 1'b1;
+
+                // Check if 8 bits are received
+                if (bit_count == 4'b1000) begin
+                    next_state <= VERIFY; // Transition to VERIFY state
+                end else begin
+                    next_state <= DATA;
+                end
+            end
+
+            VERIFY: begin
+                // Verify the stop bit (in == 1)
+                if (in == 1'b1) begin
+                    done <= 1'b1;         // Signal that a byte is correctly received
+                    out_byte <= data_reg; // Output the received byte
+                end else begin
+                    done <= 1'b0; // Ensure done is not set if stop bit is wrong
+                end
+                next_state <= IDLE;   // Return to IDLE regardless of stop bit correctness
+            end
+
+            default: begin
+                // Default to IDLE state if any undefined state occurs
+                next_state <= IDLE;
+            end
+        endcase
+    end
+end
+
+endmodule
+```
+
+### Summary:
+
+These adjustments aim to ensure that `done` is asserted only when a valid start bit, 8 data bits, and a correct stop bit are received. The changes should enhance robustness in handling the serial protocol, reducing mismatches by ensuring accurate bit capturing and state transitions.

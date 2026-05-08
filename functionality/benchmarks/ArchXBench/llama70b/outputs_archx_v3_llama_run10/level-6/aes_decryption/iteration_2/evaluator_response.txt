@@ -1,0 +1,55 @@
+The errors are due to the use of non-constant expressions in part select operations. 
+
+The main issue lies in the way the `inv_shiftrows_out` and `inv_mixcolumns_out` are being assigned. The part select operations are using the loop variable `i` which is not a constant.
+
+To fix these errors, we need to re-write the code to avoid using non-constant expressions in part select operations.
+
+Here's a possible fix:
+
+```verilog
+// Step 4: Implement the InvShiftRows stage
+reg [127:0] inv_shiftrows_out;
+
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        inv_shiftrows_out <= 'd0;
+    end else begin
+        // Perform InvShiftRows operation
+        for (int i = 0; i < 16; i++) begin
+            reg [7:0] temp;
+            temp = inv_subbytes_out[8*((i-((i/4)*4))%4)+7:8*((i-((i/4)*4))%4)];
+            inv_shiftrows_out[8*i+7:8*i] <= temp;
+        end
+    end
+end
+
+// Step 5: Implement the InvMixColumns stage
+reg [127:0] inv_mixcolumns_out;
+
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        inv_mixcolumns_out <= 'd0;
+    end else begin
+        // Perform InvMixColumns operation
+        for (int i = 0; i < 16; i++) begin
+            reg [7:0] temp1, temp2, temp3, temp4;
+            temp1 = inv_shiftrows_out[8*i+7:8*i];
+            temp2 = inv_shiftrows_out[8*((i+1)%4)+7:8*((i+1)%4)];
+            temp3 = inv_shiftrows_out[8*((i+2)%4)+7:8*((i+2)%4)];
+            temp4 = inv_shiftrows_out[8*((i+3)%4)+7:8*((i+3)%4)];
+            inv_mixcolumns_out[8*i+7:8*i] <= temp1 ^ temp2 ^ temp3 ^ temp4;
+        end
+    end
+end
+```
+
+This code avoids using non-constant expressions in part select operations by using temporary variables to store the results of the part select operations.
+
+Also, the `inv_subbytes_out` and `inv_shiftrows_out` should be declared as reg instead of wire.
+
+```verilog
+reg [127:0] inv_subbytes_out;
+reg [127:0] inv_shiftrows_out;
+```
+
+With these changes, the code should compile without errors.

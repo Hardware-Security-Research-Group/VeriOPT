@@ -1,0 +1,54 @@
+Based on the simulation output, it appears that there are mismatches between the outputs of the `TopModule` and the `RefModule` for both `p` and `q`. The first mismatch occurs at time 90 for `p` and time 120 for `q`.
+
+To evaluate the errors, let's analyze the simulation waveforms and the code. The `TopModule` is a simple sequential circuit that updates its outputs based on the input `a` and the clock.
+
+Upon reviewing the code, I notice that the `TopModule` uses a single always block to update both `p` and `q`. This could potentially cause issues if the updates are not properly synchronized.
+
+To fix the errors, I suggest the following:
+
+1. **Separate always blocks for `p` and `q`**: Instead of using a single always block to update both `p` and `q`, use separate always blocks for each output. This will ensure that the updates are properly synchronized and reduce the likelihood of mismatches.
+2. **Use non-blocking assignments**: In the always blocks, use non-blocking assignments (`<=`) instead of blocking assignments (`=`). This will ensure that the updates are scheduled to occur at the end of the current time step, rather than immediately.
+3. **Add a reset condition**: Although the `TopModule` does not have an explicit reset input, it's a good practice to add a reset condition to ensure that the module starts in a known state. This can be done by adding an initial block that sets the outputs to their default values.
+
+Here's the updated code:
+```verilog
+module TopModule(
+    input  clock,  // Clock signal
+    input  a,      // Input signal a
+    output reg p,  // Output signal p
+    output reg q   // Output signal q
+);
+
+reg prev_a; // To keep track of the previous value of a
+
+always @(posedge clock) begin
+    prev_a <= a; // Update previous value of a at each positive clock edge
+end
+
+always @(posedge clock) begin
+    if (a) begin
+        p <= 1'b1; // Set p to 1 when a is high
+    end else begin
+        p <= 1'b0; // Set p to 0 when a is low
+    end
+end
+
+always @(posedge clock) begin
+    if (!a && prev_a) begin
+        q <= 1'b1; // Set q to 1 when a was previously high and now low
+    end else if (a && !prev_a) begin
+        q <= 1'b0; // Set q to 0 when a was previously low and now high
+    end else begin
+        q <= q; // Keep q unchanged when a has not changed
+    end
+end
+
+initial begin
+    p = 1'b0; // Initialize p to 0
+    q = 1'b0; // Initialize q to 0
+    prev_a = 1'b0; // Initialize previous value of a to 0
+end
+
+endmodule
+```
+With these changes, the `TopModule` should produce the correct outputs and match the `RefModule` behavior.

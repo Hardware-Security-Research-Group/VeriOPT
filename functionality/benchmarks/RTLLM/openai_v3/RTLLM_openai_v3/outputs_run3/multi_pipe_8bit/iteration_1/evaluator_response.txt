@@ -1,0 +1,52 @@
+The errors reported in the testbench are related to the use of `mul_en_out_reg` in the Verilog code. Specifically, these errors are due to the incorrect use of bit slicing on a scalar value, which is not allowed in Verilog. Let's evaluate the errors and suggest fixes for them:
+
+### Error Analysis
+
+1. **Error Message:**
+   - `error: can not select part of scalar: mul_en_out_reg`
+
+2. **Root Cause:**
+   - `mul_en_out_reg` is declared as a scalar (single-bit) register, but the code attempts to use bit slicing (`mul_en_out_reg[6:0]`). This is invalid because you cannot extract bits from a scalar.
+
+3. **Error Lines:**
+   - The errors occur where bit slicing is attempted on `mul_en_out_reg`.
+
+### Suggested Fixes
+
+1. **Redefine `mul_en_out_reg` as a Wider Register:**
+   - Since the intention appears to be to create a shift register to track the enable status, redefine `mul_en_out_reg` as a multi-bit register. For example, you could use an 8-bit register to achieve this.
+
+2. **Modify Bit Slicing Usage:**
+   - Ensure that `mul_en_out_reg` is properly defined as a multi-bit register, and bit slicing is used appropriately.
+
+3. **Code Fix:**
+
+```verilog
+// Change the declaration of mul_en_out_reg
+reg [7:0] mul_en_out_reg;  // Define as an 8-bit register to track enable status
+
+// Update Input Control Logic
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        mul_en_out_reg <= 8'b0;  // Reset all bits to 0
+    end else begin
+        mul_en_out_reg <= {mul_en_out_reg[6:0], mul_en_in};  // Shift in new enable signal
+    end
+end
+
+// Update Output Assignment Logic
+always @(posedge clk or negedge rst_n) begin
+    if (!rst_n) begin
+        mul_out <= 0;
+        mul_en_out <= 0;
+    end else if (mul_en_out_reg[7]) begin  // Use the MSB of the register
+        mul_out <= mul_out_reg;
+        mul_en_out <= 1;
+    end else begin
+        mul_out <= 0;
+        mul_en_out <= 0;
+    end
+end
+```
+
+By redefining `mul_en_out_reg` as an 8-bit register, you can correctly implement the shift register functionality to track the enable signal across multiple clock cycles. This should resolve the errors and allow the module to function as intended.

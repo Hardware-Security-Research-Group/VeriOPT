@@ -1,0 +1,56 @@
+The simulation output indicates that there are still 93 mismatches between the expected output (`q_ref`) and the output from the `TopModule` (`q_dut`). This suggests that the current implementation does not fully replicate the behavior of a dual-edge triggered flip-flop. Let's evaluate the potential issues and suggest necessary fixes:
+
+### Evaluation of Potential Issues:
+
+1. **Simultaneous Edge Triggering:**
+   - The current implementation uses separate registers for positive and negative edges, and updates the output based on the clock state. This approach might not correctly capture transitions occurring at both edges simultaneously or close in time.
+
+2. **Output Update Logic:**
+   - The use of `q <= clk ? q_neg : q_pos;` in an `always` block sensitive to both edges might not handle transitions properly, especially when the clock edge transitions are close, leading to race conditions.
+
+### Suggested Fixes:
+
+To ensure correct dual-edge behavior, we can adopt a more robust approach:
+
+- **Use Intermediate Latch to Hold Data:**
+  - Introduce an intermediate latch to hold the data temporarily on each edge before updating the output `q`.
+
+- **Revise Output Assignment Logic:**
+  - Ensure the output `q` is updated in a way that reflects the last change, without relying directly on the clock value at edge transitions.
+
+Here is a suggested revised implementation:
+
+```verilog
+module TopModule (
+    input  clk,  // Clock input
+    input  d,    // Data input
+    output reg q // Output (register type to hold state)
+);
+
+    // Intermediate registers to hold data
+    reg d_pos, d_neg;
+
+    // Capture data on positive edge
+    always @(posedge clk) begin
+        d_pos <= d; // Store data on positive edge
+    end
+
+    // Capture data on negative edge
+    always @(negedge clk) begin
+        d_neg <= d; // Store data on negative edge
+    end
+
+    // Update output q on any clock edge
+    always @(posedge clk or negedge clk) begin
+        if (clk) begin
+            q <= d_neg; // Update q with data from negative edge
+        end else begin
+            q <= d_pos; // Update q with data from positive edge
+        end
+    end
+
+endmodule
+```
+
+### Summary:
+The revised approach introduces intermediate registers (`d_pos` and `d_neg`) to capture data on each clock edge, and then updates the output `q` based on these registers. This helps in ensuring that the data captured on each edge is correctly reflected in the output, reducing the likelihood of mismatches due to race conditions or incorrect timing.

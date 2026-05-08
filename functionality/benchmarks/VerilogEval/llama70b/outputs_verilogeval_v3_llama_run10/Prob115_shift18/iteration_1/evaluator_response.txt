@@ -1,0 +1,45 @@
+The errors are occurring due to the usage of an invalid operator `^` in the line where the `tb_match` signal is assigned.
+
+The `^` operator is a bitwise XOR operator, and it cannot be used with the `===` operator, which is a case equality operator.
+
+The `tb_match` signal is used to compare the output of the reference module (`q_ref`) and the output of the design under test (`q_dut`). 
+
+To fix this error, we should replace the line where `tb_match` is assigned with the following code:
+
+```verilog
+assign tb_match = (q_ref == q_dut);
+```
+
+This will correctly compare the two outputs and set `tb_match` to 1 if they are equal and 0 if they are not.
+
+Additionally, the line where the `q_ref` and `q_dut` are compared to update the `errors_q` variable should also be updated to:
+
+```verilog
+if (q_ref !== q_dut)
+```
+
+This will correctly compare the two outputs and update the `errors_q` variable if they are not equal.
+
+So the corrected code should look like this:
+
+```verilog
+// Verification: 
+assign tb_match = (q_ref == q_dut);
+
+// Use explicit sensitivity list here. @(*) causes NetProc::nex_input() to be called when trying to compute
+// the sensitivity list of the @(strobe) process, which isn't implemented.
+always @(posedge clk, negedge clk) begin
+
+    stats1.clocks++;
+    if (!tb_match) begin
+        if (stats1.errors == 0) stats1.errortime = $time;
+        stats1.errors++;
+    end
+    if (q_ref !== q_dut)
+    begin 
+        if (stats1.errors_q == 0) stats1.errortime_q = $time;
+        stats1.errors_q = stats1.errors_q+1'b1; 
+    end
+
+end
+```

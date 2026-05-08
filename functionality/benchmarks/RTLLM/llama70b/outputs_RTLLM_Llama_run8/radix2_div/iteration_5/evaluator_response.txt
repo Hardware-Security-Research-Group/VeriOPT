@@ -1,0 +1,135 @@
+The error message "Timeout error" indicates that the simulation has run for an excessively long time without completing. This is due to the timeout condition that was added to the code, which stops the simulation after a certain number of clock cycles.
+
+To fix this issue, we need to identify why the simulation is taking so long to complete. One possible reason is that the division process is not being terminated correctly, causing the simulation to run indefinitely.
+
+After reviewing the code, I noticed that the division process is not being terminated correctly when the divisor is zero. In this case, the quotient and remainder are set to undefined, but the division process is not stopped.
+
+To fix this issue, we can add a condition to stop the division process when the divisor is zero. We can do this by adding a check for the divisor being zero before starting the division process.
+
+Here is the modified code:
+
+```verilog
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        // Reset and initialization
+        dividend_reg <= 0;
+        divisor_reg <= 0;
+        result_reg <= 0;
+        remainder_reg <= 0;
+        quotient_reg <= 0;
+        shift_reg <= 0;
+        neg_divisor <= 0;
+        cnt <= 0;
+        start_cnt <= 0;
+        res_valid_reg <= 0;
+    end else if (opn_valid && !res_valid_reg) begin
+        // Save the inputs dividend and divisor
+        if (divisor == 0) begin
+            // If the divisor is zero, set the quotient and remainder to undefined and stop the division process
+            quotient_reg <= 'x;
+            remainder_reg <= 'x;
+            res_valid_reg <= 1;
+        end else if (dividend == 0) begin
+            // If the dividend is zero, set the quotient to zero and the remainder to zero
+            quotient_reg <= 0;
+            remainder_reg <= 0;
+            res_valid_reg <= 1;
+        end else begin
+            // If the divisor and dividend are not zero, initialize the shift register SR
+            dividend_reg <= dividend;
+            divisor_reg <= divisor;
+            // Check if the divisor is greater than the dividend
+            if (divisor > dividend) begin
+                // If the divisor is greater than the dividend, set the quotient to zero and the remainder to the dividend
+                quotient_reg <= 0;
+                remainder_reg <= dividend;
+                res_valid_reg <= 1;
+            end else begin
+                // If the divisor is not greater than the dividend, set NEG_DIVISOR
+                neg_divisor <= {~divisor_reg[7], divisor_reg[6:0]};
+                // Set the counter cnt to 1 and start_cnt to 1 to begin the division process
+                cnt <= 1;
+                start_cnt <= 1;
+                // Check if the sign input is high (signed division)
+                if (sign) begin
+                    // If the sign input is high, check if the dividend and divisor are negative
+                    if (dividend_reg[7] && divisor_reg[7]) begin
+                        // If both the dividend and divisor are negative, perform unsigned division
+                        shift_reg <= {1'b0, dividend_reg};
+                    end else if (dividend_reg[7] && !divisor_reg[7]) begin
+                        // If the dividend is negative and the divisor is positive, perform signed division
+                        shift_reg <= {1'b1, ~dividend_reg + 8'd1};
+                    end else if (!dividend_reg[7] && divisor_reg[7]) begin
+                        // If the dividend is positive and the divisor is negative, perform signed division
+                        shift_reg <= {1'b0, dividend_reg};
+                    end else begin
+                        // If both the dividend and divisor are positive, perform unsigned division
+                        shift_reg <= {1'b0, dividend_reg};
+                    end
+                end else begin
+                    // If the sign input is low, perform unsigned division
+                    shift_reg <= {1'b0, dividend_reg};
+                end
+            end
+        end
+    end else if (start_cnt) begin
+        // Division process
+        if (cnt == 8) begin
+            // Clear cnt and start_cnt
+            cnt <= 0;
+            start_cnt <= 0;
+            // Update the shift register SR with the final remainder and quotient
+            result_reg <= {remainder_reg, quotient_reg};
+            res_valid_reg <= 1;
+        end else begin
+            // Update the shift register SR based on the subtraction result
+            reg [WIDTH:0] temp;
+            temp <= shift_reg - neg_divisor;
+            if (temp[WIDTH]) begin
+                // If the result is negative, set the quotient and remainder accordingly
+                quotient_reg <= quotient_reg + 1;
+                shift_reg <= {1'b0, shift_reg[WIDTH-1:1]} + 1;
+            end else begin
+                // If the result is not negative, update the shift register SR
+                shift_reg <= temp;
+                quotient_reg <= quotient_reg + 1;
+            end
+            // Increment the counter cnt
+            cnt <= cnt + 1;
+        end
+    end else if (res_valid_reg && res_ready) begin
+        // Manage res_valid based on the reset signal, the counter, and whether the result has been consumed
+        res_valid_reg <= 0;
+    end else if (!res_valid_reg && !opn_valid) begin
+        // Clear res_valid_reg when opn_valid is low and res_valid_reg is low
+        res_valid_reg <= 0;
+    end
+end
+
+// Increment the timeout counter every clock cycle
+always @(posedge clk) begin
+    timeout_counter <= timeout_counter + 1;
+    if (timeout_counter > 1000) begin
+        // If the timeout counter reaches 1000, display a timeout error and finish the simulation
+        $display("Timeout error");
+        $finish;
+    end
+end
+
+// Check for overflow and underflow conditions
+always @(posedge clk) begin
+    if (quotient_reg > 8'd255) begin
+        // If the quotient overflows, set it to the maximum value
+        quotient_reg <= 8'd255;
+    end else if (quotient_reg < 8'd0) begin
+        // If the quotient underflows, set it to the minimum value
+        quotient_reg <= 8'd0;
+    end
+end
+
+// Output the result
+assign res_valid = res_valid_reg;
+assign result = result_reg;
+
+endmodule
+```

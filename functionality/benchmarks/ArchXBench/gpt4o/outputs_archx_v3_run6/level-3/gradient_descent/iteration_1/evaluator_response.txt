@@ -1,0 +1,105 @@
+The errors reported during the testbench elaboration indicate that the parameters `M`, `MAX_ITER`, and `N` were not found in the `gradient_descent_poly` module. This suggests that there is a mismatch between the parameter names used in the testbench and those defined in the module.
+
+### Evaluation of Errors:
+1. **Parameter `M` Not Found:**
+   - The testbench attempts to pass a parameter named `M` to the module, but the module uses the parameter name `m`.
+
+2. **Parameter `MAX_ITER` Not Found:**
+   - The testbench tries to configure a parameter named `MAX_ITER`, which is not defined in the module. The module should have a mechanism to handle the maximum number of iterations.
+
+3. **Parameter `N` Not Found:**
+   - The testbench uses `N` as a parameter for bit-width, while the module uses `n`.
+
+### Suggested Fixes:
+1. **Update Parameter Names:**
+   - Modify the module to include parameters `N`, `M`, and `MAX_ITER` so the testbench can correctly configure the module. Replacing `n` with `N` and `m` with `M` will align the module with the testbench expectations.
+
+2. **Add Missing Parameter:**
+   - Introduce a parameter `MAX_ITER` in the module to specify the maximum number of iterations allowed.
+
+### Revised Verilog Code:
+Here's the updated `gradient_descent_poly` module with the necessary parameter changes:
+
+```verilog
+module gradient_descent_poly #(
+    parameter N = 16,  // Bit-width
+    parameter M = 8,   // Number of fractional bits
+    parameter MAX_ITER = 10 // Maximum number of iterations
+)(
+    input clk,
+    input rst,
+    input start,
+    input signed [N-1:0] x,
+    input signed [N-1:0] alpha,
+    input signed [N-1:0] a,
+    input signed [N-1:0] b,
+    output reg signed [N-1:0] x_next,
+    output reg ready
+);
+
+// FSM State Definitions
+parameter IDLE = 2'd0,
+          CALC = 2'd1,
+          DONE = 2'd2;
+
+// Registers and Wires
+reg signed [N-1:0] x_reg; // Store current x
+reg signed [N+M-1:0] f_x_derivative; // Extended bit-width for derivative
+reg signed [N+M-1:0] alpha_f_x_derivative; // Intermediate product
+reg [1:0] state; // FSM state
+integer iteration_count; // Iteration counter
+
+// Initialization and Reset Logic
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset all registers
+        x_reg <= 0;
+        x_next <= 0;
+        f_x_derivative <= 0;
+        alpha_f_x_derivative <= 0;
+        state <= IDLE;
+        ready <= 0;
+        iteration_count <= 0;
+    end else begin
+        case (state)
+            // IDLE State
+            IDLE: begin
+                ready <= 0;
+                if (start) begin
+                    x_reg <= x; // Latch input x
+                    state <= CALC;
+                end
+            end
+
+            // CALC State
+            CALC: begin
+                // Step 2: Derivative Calculation
+                f_x_derivative <= ((2 * a * x_reg) >>> M) + b;
+
+                // Step 3: Gradient Descent Update
+                alpha_f_x_derivative <= (alpha * f_x_derivative) >>> M;
+                x_next <= x_reg - alpha_f_x_derivative;
+
+                iteration_count <= iteration_count + 1;
+
+                // Check for convergence or max iterations
+                if (iteration_count >= MAX_ITER) begin
+                    state <= DONE;
+                end
+            end
+
+            // DONE State
+            DONE: begin
+                ready <= 1;
+                // Stay in DONE until reset
+            end
+
+            default: state <= IDLE;
+        endcase
+    end
+end
+
+endmodule
+```
+
+By making these changes, the module should now be compatible with the testbench, and the errors should be resolved.

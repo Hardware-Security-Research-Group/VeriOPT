@@ -1,0 +1,126 @@
+The testbench output indicates that there are mismatches for all three outputs: `shift_ena`, `counting`, and `done`. Let's evaluate the potential causes of these mismatches and suggest necessary fixes for each part:
+
+### Issues Identified:
+
+1. **`shift_ena` Mismatches:**
+   - First mismatch at `time 90`.
+   - This likely indicates that `shift_ena` is not being asserted correctly during the 4-cycle period after the pattern `1101` is detected.
+
+2. **`counting` Mismatches:**
+   - First mismatch at `time 130`.
+   - This suggests that the `counting` signal is not being asserted correctly or is not synchronized properly with the `done_counting` signal.
+
+3. **`done` Mismatches:**
+   - First mismatch at `time 180`.
+   - Indicates that the `done` signal might not be asserted or de-asserted correctly.
+
+### Suggested Fixes:
+
+1. **Fix for `shift_ena`:**
+   - Ensure `shift_ena` is asserted immediately after detecting the `1101` pattern and remains asserted for exactly 4 clock cycles. The logic for incrementing the `shift_counter` might need adjustment to ensure it starts counting immediately after the `PATTERN_DETECTED`.
+
+2. **Fix for `counting`:**
+   - Verify that `counting` is asserted right after the `SHIFTING` state completes and remains asserted until `done_counting` is high. Revisit the state transition logic from `SHIFTING` to `COUNTING` and ensure it is correctly implemented.
+
+3. **Fix for `done`:**
+   - Ensure `done` is asserted immediately after `done_counting` goes high and remains asserted until `ack` is received. Verify the transition from `COUNTING` to `DONE` and ensure `done` is de-asserted properly after `ack`.
+
+### Implementation of Fixes:
+
+Let's adjust the code accordingly:
+
+```verilog
+module TopModule (
+    input  wire clk,
+    input  wire reset,
+    input  wire data,
+    input  wire done_counting,
+    input  wire ack,
+    output reg  shift_ena,
+    output reg  counting,
+    output reg  done
+);
+
+// State declaration
+typedef enum reg [2:0] {
+    IDLE,              // Initial state, searching for 1101
+    PATTERN_DETECTED,  // Pattern 1101 detected
+    SHIFTING,          // Shifting 4 more bits
+    COUNTING,          // Waiting for counters to finish
+    DONE               // Timer done, waiting for ack
+} state_t;
+
+// Registers
+reg [3:0] pattern_reg;      // Shift register for pattern detection
+reg [2:0] shift_counter;    // Counter for shift enable duration
+state_t state, next_state;  // Current and next state
+
+// State Transition Logic
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        state <= IDLE;  // On reset, go to IDLE state
+    end else begin
+        state <= next_state;  // Update state
+    end
+end
+
+// Next State Logic and Output Control
+always @(*) begin
+    // Default values
+    next_state = state;
+    shift_ena = 0;
+    counting = 0;
+    done = 0;
+
+    case (state)
+        // IDLE state: Looking for the 1101 pattern
+        IDLE: begin
+            pattern_reg = {pattern_reg[2:0], data};  // Shift in new data bit
+            if (pattern_reg == 4'b1101) begin
+                next_state = PATTERN_DETECTED;  // Pattern detected
+            end
+        end
+
+        // PATTERN_DETECTED state: Transition to SHIFTING
+        PATTERN_DETECTED: begin
+            next_state = SHIFTING;
+            shift_counter = 0;  // Initialize shift counter
+        end
+
+        // SHIFTING state: Enable shift for 4 cycles
+        SHIFTING: begin
+            shift_ena = 1;
+            if (shift_counter < 4) begin
+                shift_counter = shift_counter + 1;
+            end else begin
+                next_state = COUNTING;  // After 4 shifts, go to COUNTING
+            end
+        end
+
+        // COUNTING state: Wait for done_counting signal
+        COUNTING: begin
+            counting = 1;
+            if (done_counting) begin
+                next_state = DONE;  // When counting is done, go to DONE
+            end
+        end
+
+        // DONE state: Notify user and wait for ack
+        DONE: begin
+            done = 1;
+            if (ack) begin
+                next_state = IDLE;  // On ack, go back to IDLE
+            end
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **`SHIFTING` State Logic:** Modified to ensure `shift_counter` increments correctly and transitions after exactly 4 cycles.
+- **`COUNTING` State Logic:** Confirmed to assert `counting` during the entire wait for `done_counting`.
+- **`DONE` State Logic:** Ensures `done` is asserted immediately after counting is done and waits for `ack`.
+
+These changes should help address the mismatches observed in the testbench. Re-run the testbench after implementing these fixes to verify correctness.

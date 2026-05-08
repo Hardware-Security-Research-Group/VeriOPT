@@ -1,0 +1,121 @@
+Based on the testbench results and the error messages, it appears that the logic for detecting the `disc` and `flag` conditions is not functioning correctly, while the `err` condition is working as expected. Let's evaluate the issues and suggest necessary fixes:
+
+### Issues Identified
+
+1. **`disc` Signal Mismatches:**
+   - The `disc` signal should be asserted when the pattern `0111110` is detected. The FSM logic might be missing the appropriate transition or output assertion for this pattern.
+
+2. **`flag` Signal Mismatches:**
+   - The `flag` signal should be asserted when the pattern `01111110` is detected. The FSM logic may not be correctly asserting this signal when the pattern occurs.
+
+### Suggested Fixes
+
+1. **Correct `disc` Signal Logic:**
+   - Ensure that the FSM transitions to a state where the `disc` signal is asserted after detecting the pattern `0111110`. It appears there is a misunderstanding in the transition from the `SIX_ONES` state when a `0` is detected.
+
+2. **Correct `flag` Signal Logic:**
+   - Verify that the FSM transitions correctly after detecting the pattern `01111110`, ensuring that the `flag` signal is asserted in the correct state.
+
+3. **General FSM Improvements:**
+   - Review the FSM logic to ensure that transitions and outputs are correctly set for each pattern. It might be beneficial to add additional states or logic to differentiate between similar patterns accurately.
+
+### Implementation Changes
+
+Let's make the necessary changes to the FSM logic to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input in,
+    output reg disc,
+    output reg flag,
+    output reg err
+);
+
+// State definitions for the FSM
+parameter IDLE = 3'd0;
+parameter ONE = 3'd1;
+parameter TWO_ONES = 3'd2;
+parameter THREE_ONES = 3'd3;
+parameter FOUR_ONES = 3'd4;
+parameter FIVE_ONES = 3'd5;
+parameter SIX_ONES = 3'd6;
+parameter SEVEN_ONES = 3'd7;
+
+// State register
+reg [2:0] state, next_state;
+
+// Step 3: State Transition Logic
+always @(posedge clk) begin
+    if (reset) begin
+        // Reset state to IDLE on synchronous reset
+        state <= IDLE;
+    end else begin
+        // Update state to next state on each clock edge
+        state <= next_state;
+    end
+end
+
+// Step 4: Next State Logic
+always @(*) begin
+    // Default next state is the current state
+    next_state = state;
+    // Default output values
+    disc = 1'b0;
+    flag = 1'b0;
+    err = 1'b0;
+    
+    case (state)
+        IDLE: begin
+            if (in) next_state = ONE; // Transition to ONE on detecting first '1'
+        end
+        ONE: begin
+            if (in) next_state = TWO_ONES; // Transition to TWO_ONES on detecting second '1'
+            else next_state = IDLE; // Back to IDLE if a '0' is detected
+        end
+        TWO_ONES: begin
+            if (in) next_state = THREE_ONES; // Transition to THREE_ONES on detecting third '1'
+            else next_state = IDLE; // Back to IDLE if a '0' is detected
+        end
+        THREE_ONES: begin
+            if (in) next_state = FOUR_ONES; // Transition to FOUR_ONES on detecting fourth '1'
+            else next_state = IDLE; // Back to IDLE if a '0' is detected
+        end
+        FOUR_ONES: begin
+            if (in) next_state = FIVE_ONES; // Transition to FIVE_ONES on detecting fifth '1'
+            else next_state = IDLE; // Back to IDLE if a '0' is detected
+        end
+        FIVE_ONES: begin
+            if (in) next_state = SIX_ONES; // Transition to SIX_ONES on detecting sixth '1'
+            else next_state = IDLE; // Back to IDLE if a '0' is detected
+        end
+        SIX_ONES: begin
+            if (in) begin
+                next_state = SEVEN_ONES; // Transition to SEVEN_ONES on detecting seventh '1'
+            end else begin
+                next_state = IDLE; // Back to IDLE if a '0' is detected
+                disc = 1'b1; // Assert disc for pattern 0111110
+            end
+        end
+        SEVEN_ONES: begin
+            if (!in) next_state = IDLE; // Back to IDLE if a '0' is detected
+            err = 1'b1; // Assert err for 7 or more consecutive '1's
+        end
+    endcase
+
+    // Adjusting logic for flag assertion
+    if (state == SIX_ONES && in == 0) begin
+        flag = 1'b1; // Assert flag for pattern 01111110
+    end
+end
+
+endmodule
+```
+
+**Summary of Fixes:**
+- Ensure that the `disc` signal is asserted correctly when the `0111110` pattern is detected by properly transitioning from the `SIX_ONES` state.
+- Adjust the logic to assert the `flag` signal when transitioning from `SIX_ONES` to `IDLE` upon detecting the `01111110` pattern.
+- Maintain the error detection for `err` when more than six consecutive `1`s are detected. 
+
+Re-running this code with the testbench should help verify if the modifications resolve the mismatches observed.

@@ -1,0 +1,70 @@
+Given that the `TopModule` is still showing mismatches compared to the reference module, let's re-evaluate the potential issues and suggest corrections.
+
+### Evaluation of Errors:
+
+1. **Transition Detection Logic:**
+   - The current logic iterates over each bit, checking for transitions from 1 to 0. However, it seems to not handle simultaneous transitions and the persistence of the `out_reg` bits correctly.
+
+2. **Persistence of Detected Transitions:**
+   - Once a transition is detected and the corresponding output bit is set, that bit must remain set until a reset occurs. If `out_reg[i]` is being reassigned in each cycle without preserving its state, it could be leading to errors.
+
+3. **Handling Edge Cases:**
+   - Ensure that the logic correctly handles the cases where transitions occur on multiple bits at once.
+
+### Suggested Fixes:
+
+1. **Ensure Correct Detection and Persistence:**
+   - Ensure that once a transition is detected (from 1 to 0), the corresponding `out_reg` bit is set and remains set until a reset.
+
+2. **Refactor Logic to Maintain Output Bit States:**
+   - Ensure that during every clock cycle, if a transition is not detected, the current state of `out_reg[i]` is maintained.
+
+3. **Review Logic for Simultaneous Transitions:**
+   - Make sure the logic correctly handles simultaneous transitions across multiple bits.
+
+Here is a revised version of the `TopModule` with potential fixes:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [31:0] in,
+    output [31:0] out
+);
+
+    // Declare Internal Registers
+    reg [31:0] prev_in;  // Register to hold previous state of input
+    reg [31:0] out_reg;  // Register to hold output
+
+    // Implement the Sequential Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Synchronous Reset Logic
+            out_reg <= 32'b0;  // Reset the output vector synchronously
+            prev_in <= 32'b0;  // Reset prev_in to ensure clean state
+        end else begin
+            // Transition Detection Logic
+            integer i;  // Loop variable for iterating over bits
+            for (i = 0; i < 32; i = i + 1) begin
+                // Detect transition from 1 to 0
+                if (prev_in[i] == 1'b1 && in[i] == 1'b0) begin
+                    out_reg[i] <= 1'b1;  // Capture transition by setting output bit
+                end else begin
+                    out_reg[i] <= out_reg[i];  // Maintain current output value if no transition is detected
+                end
+            end
+            prev_in <= in;  // Update prev_in with the current input
+        end
+    end
+
+    // Assign Output
+    assign out = out_reg;
+
+endmodule
+```
+
+### Key Adjustments:
+- **Preserve Output Bit States:** Ensure that the logic correctly maintains the state of `out_reg` for each bit once it is set, until reset.
+- **Simultaneous Transitions:** The logic should correctly handle and preserve multiple transitions occurring simultaneously across different bits.
+
+After applying these changes, re-run the simulation to verify if the mismatches are resolved.

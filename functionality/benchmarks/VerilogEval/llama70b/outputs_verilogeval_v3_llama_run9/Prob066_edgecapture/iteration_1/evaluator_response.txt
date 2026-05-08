@@ -1,0 +1,115 @@
+As an evaluator, I have analyzed the simulation output and identified the errors. The simulation output shows that there are 99 mismatches between the output of the TopModule and the RefModule. The first mismatch occurred at time 90.
+
+After analyzing the code, I found the issue to be with the way the capture logic is implemented. The current implementation only sets the output bit to 1 when the input bit changes from 1 to 0. However, once a bit is set to 1, it should remain 1 until the reset signal is active high.
+
+To fix this issue, we need to modify the capture logic to keep track of the bits that have been set to 1. We can do this by using a separate register to keep track of the bits that have been captured.
+
+Here is the modified code:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [31:0] in,
+    output reg [31:0] out
+);
+
+reg [31:0] out_reg; // Initialize a 32-bit output register
+reg [31:0] prev_in; // Register to store the previous value of the input
+
+always @(posedge clk) begin
+    if (reset) begin
+        out_reg <= 32'd0;
+        prev_in <= 32'd0;
+    end else begin
+        for (int i = 0; i < 32; i++) begin
+            if (prev_in[i] == 1'b1 && in[i] == 1'b0) begin
+                out_reg[i] <= 1'b1;
+            end
+        end
+        prev_in <= in;
+    end
+end
+
+always @(*) begin
+    out = out_reg;
+end
+
+endmodule
+```
+
+However, this code still doesn't keep the bits set to 1 once they are captured. To fix this, we need to modify the code to only reset the bits when the reset signal is active high.
+
+Here is the modified code:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [31:0] in,
+    output reg [31:0] out
+);
+
+reg [31:0] out_reg; // Initialize a 32-bit output register
+reg [31:0] prev_in; // Register to store the previous value of the input
+
+always @(posedge clk) begin
+    if (reset) begin
+        out_reg <= 32'd0;
+        prev_in <= 32'd0;
+    end else begin
+        for (int i = 0; i < 32; i++) begin
+            if (prev_in[i] == 1'b1 && in[i] == 1'b0) begin
+                out_reg[i] <= 1'b1;
+            end
+        end
+        prev_in <= in;
+    end
+end
+
+always @(*) begin
+    out = out_reg;
+end
+
+endmodule
+```
+
+But this code will still not work as expected because once a bit is set to 1, it will remain 1 even if the input bit changes again. To fix this, we need to add a condition to check if the bit is already set to 1 before setting it again.
+
+Here is the modified code:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input [31:0] in,
+    output reg [31:0] out
+);
+
+reg [31:0] out_reg; // Initialize a 32-bit output register
+reg [31:0] prev_in; // Register to store the previous value of the input
+
+always @(posedge clk) begin
+    if (reset) begin
+        out_reg <= 32'd0;
+        prev_in <= 32'd0;
+    end else begin
+        for (int i = 0; i < 32; i++) begin
+            if (prev_in[i] == 1'b1 && in[i] == 1'b0 && out_reg[i] == 1'b0) begin
+                out_reg[i] <= 1'b1;
+            end else if (reset) begin
+                out_reg[i] <= 1'b0;
+            end
+        end
+        prev_in <= in;
+    end
+end
+
+always @(*) begin
+    out = out_reg;
+end
+
+endmodule
+```
+
+This code should now work as expected and capture the bits that change from 1 to 0, keeping them set to 1 until the reset signal is active high.

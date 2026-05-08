@@ -1,0 +1,80 @@
+Based on the error output, it appears that there are mismatches between the expected and actual outputs of the `walk_left`, `walk_right`, `aaah`, and `digging` signals.
+
+After analyzing the code, I have identified a few potential issues that could be causing these mismatches:
+
+1. The `fall_counter` is not being reset when the Lemming stops falling. This could cause the counter to continue incrementing even after the Lemming has stopped falling, potentially leading to incorrect behavior.
+2. The `digging` state is not being handled correctly. When the Lemming is digging, it should continue digging until it reaches the other side (i.e., until `ground` becomes 0). However, in the current implementation, the Lemming will stop digging as soon as `ground` becomes 0, which is not the correct behavior.
+3. The `SPLATTERED` state is not being handled correctly. When the Lemming is in the `SPLATTERED` state, it should not respond to any input signals, including `areset`. However, in the current implementation, the Lemming will reset to the `WALK_LEFT` state when `areset` is asserted, which is not the correct behavior.
+4. The `aaah` signal is not being handled correctly. When the Lemming is falling, it should assert the `aaah` signal. However, in the current implementation, the `aaah` signal is only asserted when the Lemming is in the `FALLING` state, but not when it is in the `DIGGING` state and `ground` becomes 0.
+
+To fix these issues, I would suggest the following modifications to the code:
+
+1. Add a reset statement for the `fall_counter` when the Lemming stops falling.
+2. Modify the `digging` state to continue digging until `ground` becomes 0.
+3. Modify the `SPLATTERED` state to not respond to any input signals, including `areset`.
+4. Modify the `aaah` signal to be asserted when the Lemming is falling, regardless of whether it is in the `FALLING` or `DIGGING` state.
+
+Here is an updated version of the code that incorporates these modifications:
+```verilog
+// ...
+
+reg [4:0] fall_counter;
+
+// ...
+
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // ...
+        fall_counter <= 5'd0;
+    end else begin
+        // ...
+        if (current_state == FALLING) begin
+            fall_counter <= fall_counter + 1'd1;
+        end else begin
+            fall_counter <= 5'd0;
+        end
+    end
+end
+
+// ...
+
+always @(posedge clk) begin
+    case (current_state)
+        // ...
+        DIGGING: begin
+            if (!ground) begin
+                next_state <= FALLING;
+            end else begin
+                next_state <= DIGGING;
+            end
+        end
+        // ...
+    endcase
+end
+
+// ...
+
+always @(posedge clk) begin
+    if (current_state == SPLATTERED) begin
+        walk_left <= 1'd0;
+        walk_right <= 1'd0;
+        aaah <= 1'd0;
+        digging <= 1'd0;
+    end else begin
+        // ...
+    end
+end
+
+// ...
+
+always @(posedge clk) begin
+    if (current_state == FALLING || (current_state == DIGGING && !ground)) begin
+        aaah <= 1'd1;
+    end else begin
+        aaah <= 1'd0;
+    end
+end
+
+// ...
+```
+Note that these modifications are just suggestions, and may not fix all of the issues present in the code. Further analysis and testing may be necessary to identify and fix all of the problems.

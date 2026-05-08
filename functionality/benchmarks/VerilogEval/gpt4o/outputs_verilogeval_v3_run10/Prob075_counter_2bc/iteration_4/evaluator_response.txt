@@ -1,0 +1,85 @@
+Given the persistent mismatches and the error report, it's clear that the current implementation is not correctly handling the asynchronous reset or the counter logic as expected by the testbench. Let's evaluate the potential issues and suggest necessary fixes:
+
+### Potential Issues
+
+1. **Asynchronous Reset Handling:**
+   - The use of `posedge areset` in conjunction with `posedge clk` in the same `always` block might not be correctly implementing the asynchronous reset. This could cause the reset to not behave as expected.
+
+2. **Synchronous Logic Confusion:**
+   - The logic involving `train_valid` and `train_taken` might not be triggering the counter updates correctly, potentially due to incorrect handling of edge cases.
+
+### Suggested Fixes
+
+1. **Separate Asynchronous Reset Logic:**
+   - Handle the asynchronous reset purely based on `areset` without mixing with `clk`. This ensures that the reset happens immediately when `areset` is high.
+
+2. **Refactor Synchronous Logic:**
+   - Clearly separate the logic that updates the counter based on `train_valid` and `train_taken` within a synchronous `always` block triggered by `clk`.
+
+3. **Ensure Correct State Initialization:**
+   - Ensure that `state` reflects the `counter` value correctly and is initialized properly after reset.
+
+Here is an updated approach to implementing these suggestions:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input train_valid,
+    input train_taken,
+    output reg [1:0] state
+);
+
+// Step 1: Define a register to hold the counter value
+reg [1:0] counter;
+
+// Step 2: Asynchronous Reset Logic
+// Fix: Separate block for handling only asynchronous reset
+always @(posedge areset or negedge areset) begin
+    if (areset) begin
+        // Set counter to weakly not-taken (2'b01) when areset is high
+        counter <= 2'b01;
+    end
+end
+
+// Step 3: Synchronous Counter Logic
+// Fix: Separate block for synchronous logic based on clk
+always @(posedge clk) begin
+    if (!areset) begin
+        if (train_valid) begin
+            if (train_taken) begin
+                // Increment counter if train_taken is high, ensure max is 2'b11
+                if (counter < 2'b11) begin
+                    counter <= counter + 1'b1;
+                end
+            end else begin
+                // Decrement counter if train_taken is low, ensure min is 2'b00
+                if (counter > 2'b00) begin
+                    counter <= counter - 1'b1;
+                end
+            end
+        end
+        // If train_valid is low, do nothing and maintain the current value
+    end
+end
+
+// Step 4: Assign Output
+// Fix: Ensure state is updated correctly
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        state <= 2'b01;
+    end else begin
+        state <= counter;
+    end
+end
+
+endmodule
+```
+
+### Explanation:
+
+- **Asynchronous Reset:** The reset logic is handled in a block that is purely sensitive to `areset`, ensuring that the counter is reset immediately when `areset` is asserted.
+- **Synchronous Logic:** The synchronous counter update logic is handled separately, ensuring clear separation between asynchronous and synchronous operations.
+- **Output Update:** The `state` reflects the correct counter value immediately after reset and during normal operation.
+
+These changes should resolve the mismatches observed in the simulations. Re-run the simulation with these adjustments to verify correctness.

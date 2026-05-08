@@ -1,0 +1,123 @@
+Based on the error messages from the testbench output, it seems there are still some issues with the state transitions and counter logic. Let's evaluate the errors and suggest the necessary fixes.
+
+### Observed Issues:
+
+1. **Incorrect Counter Initialization:**
+   - The initial value of the counter after reset is not set correctly for the red state. The testbench expects the clock to start counting down from the correct value.
+
+2. **Incorrect State Transitions:**
+   - It appears the transitions between states are not occurring as expected, which might be due to incorrect counter values or decrement logic.
+
+3. **Handling of `pass_request`:**
+   - The behavior when `pass_request` is active may not be functioning correctly. The counter should be set to 10 only if the remaining green time is greater than 10.
+
+### Suggested Fixes:
+
+1. **Correct Counter Initialization:**
+   - Ensure that the counter (`cnt`) is initialized correctly for each state. For example, it should be set to 10 for the red state, 60 for the green state, and 5 for the yellow state.
+
+2. **Ensure Proper State Transitions:**
+   - Verify that the state transitions occur exactly when `cnt` reaches zero. This includes ensuring that the decrement logic is functioning correctly.
+
+3. **Fix Handling of `pass_request`:**
+   - Ensure the logic properly checks if `pass_request` should shorten the green time to 10 if the remaining cycles are greater than 10.
+
+Let's focus on correcting these issues in the code:
+
+```verilog
+`timescale 1ns/1ns
+
+module traffic_light (
+    input rst_n,          // Reset signal (active low)
+    input clk,            // Clock signal
+    input pass_request,   // Request signal for allowing vehicles to pass
+    output wire [7:0] clock, // 8-bit output representing the count value of the internal counter
+    output reg red,       // Output signal for red light
+    output reg yellow,    // Output signal for yellow light
+    output reg green      // Output signal for green light
+);
+
+    // Parameter Definitions
+    parameter idle = 2'd0;
+    parameter s1_red = 2'd1;
+    parameter s2_yellow = 2'd2;
+    parameter s3_green = 2'd3;
+
+    // Register and Wire Declarations
+    reg [7:0] cnt;      // 8-bit register for internal counter
+    reg [1:0] state;    // 2-bit register for current state
+    reg p_red, p_yellow, p_green; // 1-bit registers for next signal values
+
+    // Fix: Correct State Transition Logic and Counter Initialization
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            // Reset logic
+            state <= s1_red;  // Start with red
+            p_red <= 1'b1;
+            p_yellow <= 1'b0;
+            p_green <= 1'b0;
+            cnt <= 8'd10;    // Red state duration
+        end else begin
+            case (state)
+                s1_red: begin
+                    p_red <= 1'b1;
+                    p_yellow <= 1'b0;
+                    p_green <= 1'b0;
+                    if (cnt == 0) begin
+                        state <= s3_green; // Transition to s3_green
+                        cnt <= 8'd60;     // Green state duration
+                    end else begin
+                        cnt <= cnt - 1;   // Decrement counter
+                    end
+                end
+                s2_yellow: begin
+                    p_red <= 1'b0;
+                    p_yellow <= 1'b1;
+                    p_green <= 1'b0;
+                    if (cnt == 0) begin
+                        state <= s1_red;  // Transition to s1_red
+                        cnt <= 8'd10;    // Red state duration
+                    end else begin
+                        cnt <= cnt - 1;   // Decrement counter
+                    end
+                end
+                s3_green: begin
+                    p_red <= 1'b0;
+                    p_yellow <= 1'b0;
+                    p_green <= 1'b1;
+                    if (pass_request && cnt > 10) begin
+                        cnt <= 8'd10;     // Fix: Shorten green time
+                    end else if (cnt == 0) begin
+                        state <= s2_yellow; // Transition to s2_yellow
+                        cnt <= 8'd5;      // Yellow state duration
+                    end else begin
+                        cnt <= cnt - 1;   // Decrement counter
+                    end
+                end
+            endcase
+        end
+    end
+
+    // Assign Statement
+    assign clock = cnt; // Connect internal counter to output clock
+
+    // Output Signal Logic
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            red <= 1'b0;
+            yellow <= 1'b0;
+            green <= 1'b0;
+        end else begin
+            red <= p_red;
+            yellow <= p_yellow;
+            green <= p_green;
+        end
+    end
+
+endmodule
+```
+
+### Key Changes:
+- Correctly initialized `cnt` for each state.
+- Added checks to decrement `cnt` correctly in each clock cycle.
+- Improved handling of `pass_request` to ensure it shortens the green light duration appropriately.

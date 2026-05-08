@@ -1,0 +1,51 @@
+Based on the error/simulation output, it appears that the reset logic is not working correctly. The hint message "Hint: Your reset doesn't seem to be working." suggests that the reset signal is not being handled correctly.
+
+After reviewing the code, I noticed that the reset logic is implemented as follows:
+```verilog
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        current_state <= 0;  // Reset to walk_left
+        walk_left <= 1;      // Reset walk_left to 1
+        walk_right <= 0;    // Reset walk_right to 0
+    end else begin
+        current_state <= next_state;  // Update current state
+        case (next_state)
+            0: begin  // walk_left
+                walk_left <= 1;
+                walk_right <= 0;
+            end
+            1: begin  // walk_right
+                walk_left <= 0;
+                walk_right <= 1;
+            end
+        endcase
+    end
+end
+```
+The issue seems to be that the reset logic is not being triggered correctly. The `negedge areset` condition is not sufficient to trigger the reset logic, as it only checks for the negative edge of the `areset` signal.
+
+To fix this issue, we need to modify the reset logic to trigger on both the positive and negative edges of the `areset` signal. We can do this by changing the sensitivity list to `always @(posedge clk or areset)` and modifying the reset logic to check for both the positive and negative edges of the `areset` signal.
+
+Here is the modified code:
+```verilog
+always @(posedge clk or areset) begin
+    if (!areset) begin
+        current_state <= 0;  // Reset to walk_left
+        walk_left <= 1;      // Reset walk_left to 1
+        walk_right <= 0;    // Reset walk_right to 0
+    end else if (areset && (current_state != next_state)) begin
+        current_state <= next_state;  // Update current state
+        case (next_state)
+            0: begin  // walk_left
+                walk_left <= 1;
+                walk_right <= 0;
+            end
+            1: begin  // walk_right
+                walk_left <= 0;
+                walk_right <= 1;
+            end
+        endcase
+    end
+end
+```
+With this modified code, the reset logic should now trigger correctly on both the positive and negative edges of the `areset` signal.

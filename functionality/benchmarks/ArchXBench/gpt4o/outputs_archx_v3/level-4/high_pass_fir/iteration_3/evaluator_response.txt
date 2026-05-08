@@ -1,0 +1,54 @@
+The error message indicates that the testbench has completed successfully and the `$finish` command has been executed. However, there are two instances of "Reset error flags" being printed, which may indicate that the reset logic is not functioning as expected.
+
+After reviewing the code, I notice that the reset logic is implemented as follows:
+
+```verilog
+always @(posedge clk) begin
+    if (rst) begin
+        // Reset error flags
+        $display("Reset error flags");
+    end else if (valid_in) begin
+        // Check if TAP_CNT is a power of 2
+        if (TAP_CNT!= 2**($clog2(TAP_CNT))) begin
+            // Ignore warning
+        end
+    end
+end
+```
+
+The issue here is that the `$display` statement is inside the `always` block, which means it will be executed on every clock cycle. When the reset signal is asserted, the `$display` statement will print "Reset error flags" on every clock cycle, which is not the intended behavior.
+
+To fix this issue, the `$display` statement should be moved outside the `always` block and into the initial block where the reset signal is asserted. Here is the corrected code:
+
+```verilog
+initial begin
+    // Reset
+    rst       = 1;
+    valid_in  = 0;
+    data_in   = 0;
+    #20;
+    $display("Reset error flags");
+    rst   = 0;
+    //... rest of the initial block
+end
+```
+
+Additionally, the reset logic should be modified to properly reset the internal states of the highpass_fir module. This can be done by adding a reset signal to the internal registers and assigning them to their initial values when the reset signal is asserted.
+
+Here is the corrected code:
+
+```verilog
+always @(posedge clk or posedge rst) begin
+    if (rst) begin
+        // Reset internal states
+        shift_reg <= 0;
+        mac_out <= 0;
+        valid_out_reg <= 0;
+        data_out_reg <= 0;
+    end else begin
+        //... rest of the logic
+    end
+end
+```
+
+With these changes, the testbench should run without printing unnecessary "Reset error flags" messages, and the highpass_fir module should function correctly.

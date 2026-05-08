@@ -1,0 +1,97 @@
+The simulation results indicate multiple mismatches in the outputs `pm`, `hh`, `mm`, and `ss` when compared to the reference module. Here's a breakdown of potential reasons and suggested fixes for each mismatch:
+
+### Issues and Suggested Fixes
+
+1. **General Issues:**
+   - The implementation should strictly follow binary-coded decimal (BCD) representation for `hh`, `mm`, and `ss`. This means each nibble (4 bits) should represent a decimal digit (0-9). If any of the nibbles represent a value outside this range, it could cause mismatches.
+
+2. **Seconds (`ss`) Mismatches:**
+   - **Issue:** The seconds counter should roll over from `59` (BCD `01011001`) to `00` (BCD `00000000`).
+   - **Fix:** Ensure that the seconds counter correctly rolls over after `59` and resets properly on `reset`.
+
+3. **Minutes (`mm`) Mismatches:**
+   - **Issue:** Similar to seconds, the minutes counter should roll over from `59` to `00`.
+   - **Fix:** Ensure the minutes counter increments correctly and resets after reaching `59`.
+
+4. **Hours (`hh`) Mismatches:**
+   - **Issue:** The hours should roll over from `12` to `01`. Also, the hours should be in BCD format, which is not correctly handled if it exceeds `12`.
+   - **Fix:** Ensure that the hours counter correctly handles the transition from `12` to `01`.
+
+5. **AM/PM (`pm`) Mismatches:**
+   - **Issue:** The PM indicator should toggle correctly when transitioning from `11:59:59` PM to `12:00:00` AM.
+   - **Fix:** Ensure correct toggling of the `pm` signal when the hour transitions from `11` to `12`.
+
+### Code Fixes
+
+Let's address these issues by revisiting the code:
+
+```verilog
+module TopModule(
+    input clk,
+    input reset,
+    input ena,
+    output reg pm,
+    output reg [7:0] hh,
+    output reg [7:0] mm,
+    output reg [7:0] ss
+);
+
+    // Step 1: Define parameters for maximum values
+    parameter MAX_HOURS = 8'b00010010; // BCD for 12
+    parameter MAX_MINUTES = 8'b01011001; // BCD for 59
+    parameter MAX_SECONDS = 8'b01011001; // BCD for 59
+    parameter MIN_HOURS = 8'b00000001; // BCD for 1
+
+    // Step 2: Implement synchronous reset
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset clock to "12:00:00 AM"
+            hh <= 8'b00010010; // BCD for 12
+            mm <= 8'b00000000; // BCD for 00
+            ss <= 8'b00000000; // BCD for 00
+            pm <= 1'b0; // AM
+        end else if (ena) begin
+            // Step 3: Increment Seconds
+            if (ss[3:0] == 4'd9) begin
+                ss[3:0] <= 4'd0;
+                if (ss[7:4] == 4'd5) begin
+                    ss[7:4] <= 4'd0;
+                    // Step 4: Increment Minutes
+                    if (mm[3:0] == 4'd9) begin
+                        mm[3:0] <= 4'd0;
+                        if (mm[7:4] == 4'd5) begin
+                            mm[7:4] <= 4'd0;
+                            // Step 5: Increment Hours
+                            if (hh == MAX_HOURS) begin
+                                hh <= MIN_HOURS;
+                                // Step 6: Toggle AM/PM
+                                pm <= ~pm;
+                            end else if (hh[3:0] == 4'd9) begin
+                                hh[3:0] <= 4'd0;
+                                hh[7:4] <= hh[7:4] + 4'd1;
+                            end else begin
+                                hh[3:0] <= hh[3:0] + 4'd1;
+                            end
+                        end else begin
+                            mm[7:4] <= mm[7:4] + 4'd1;
+                        end
+                    end else begin
+                        mm[3:0] <= mm[3:0] + 4'd1;
+                    end
+                end else begin
+                    ss[7:4] <= ss[7:4] + 4'd1;
+                end
+            end else begin
+                ss[3:0] <= ss[3:0] + 4'd1;
+            end
+        end
+    end
+endmodule
+```
+
+### Explanation of Fixes:
+- **BCD Increment Logic:** Implemented correct BCD increment logic for seconds, minutes, and hours to ensure they roll over correctly.
+- **AM/PM Logic:** Ensures that `pm` toggles correctly with the correct hour transition.
+- **Reset Logic:** Adjustments ensure that all registers reset to proper initial values on reset.
+
+These changes should address the mismatches and align the `TopModule` outputs with the expected behavior defined in the testbench.

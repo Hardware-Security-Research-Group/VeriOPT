@@ -1,0 +1,102 @@
+The persistent mismatches in the test results indicate there might be subtle issues with the state machine implementation or its interaction with the input conditions. Let's analyze the potential causes and suggest necessary fixes:
+
+### Potential Issues and Fixes
+
+1. **State Transition Logic**:
+   - Ensure that the state transitions occur exactly as specified in the PS/2 protocol. The FSM should transition between states only when the entire byte is processed, not just based on `in[3]`.
+   - **Fix**: Add logic to ensure that transitions occur after each byte is fully processed, possibly using an additional counter or flag to confirm each byte's completion.
+
+2. **Handling of `in[3]` in Subsequent Bytes**:
+   - The FSM currently transitions based only on `in[3]` for the first byte. Ensure that subsequent bytes are counted correctly without re-evaluating `in[3]`.
+   - **Fix**: Use a byte counter to track the number of bytes processed in the current message.
+
+3. **Output Signal Timing**:
+   - The `done` signal should be asserted precisely after the third byte is processed. If there are timing mismatches, the signal might be asserted too early or too late.
+   - **Fix**: Ensure that `done` is only asserted for one clock cycle immediately after the third byte is processed.
+
+4. **Synchronization and Reset Handling**:
+   - Double-check the reset logic to ensure the FSM is correctly initialized and synchronized with the clock.
+   - **Fix**: Verify that all relevant registers are reset properly and synchronized with the clock logic.
+
+### Suggested Code Modifications
+
+To address these issues, I will modify the FSM to incorporate a byte counter and ensure proper state transitions and output signaling:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+// State Definitions
+localparam IDLE  = 2'b00;
+localparam BYTE1 = 2'b01;
+localparam BYTE2 = 2'b10;
+localparam BYTE3 = 2'b11;
+
+// Registers for Current and Next State
+reg [1:0] state, next_state;
+reg [1:0] byte_counter; // Fix: Add a byte counter
+
+// State Transition Logic (Sequential)
+always @(posedge clk or posedge reset) begin
+    if (reset) begin
+        // Fix: Ensure FSM resets to IDLE and counter resets on synchronous reset
+        state <= IDLE;
+        byte_counter <= 2'b00; // Reset byte counter
+        done <= 0; // Ensure done is reset
+    end else begin
+        // Update state and byte counter
+        state <= next_state;
+        if (state != IDLE) byte_counter <= byte_counter + 1;
+    end
+end
+
+// Next State Logic (Combinational)
+always @(*) begin
+    // Default next_state and output
+    next_state = state;
+    done = 0;
+
+    case (state)
+        IDLE: begin
+            if (in[3] == 1'b1) begin
+                // Fix: Transition to BYTE1 when in[3] is 1
+                next_state = BYTE1;
+            end
+        end
+
+        BYTE1: begin
+            if (byte_counter == 2'b01) begin // Fix: Ensure transition only after first byte is processed
+                next_state = BYTE2;
+            end
+        end
+
+        BYTE2: begin
+            if (byte_counter == 2'b10) begin // Fix: Ensure transition only after second byte is processed
+                next_state = BYTE3;
+            end
+        end
+
+        BYTE3: begin
+            if (byte_counter == 2'b11) begin // Fix: Signal done after third byte is processed
+                done = 1;
+                next_state = IDLE; // Transition back to IDLE for the next message
+            end
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **Byte Counter**: Added a counter to track the number of bytes processed within the message to ensure correct state transitions.
+- **State Transition Logic**: Adjusted to ensure transitions occur only after the complete processing of each byte.
+- **Output Signal Timing**: The `done` signal is asserted after the third byte is processed and for one cycle only.
+- **Synchronization and Reset Handling**: Confirmed the FSM resets its state and counter correctly on reset.
+
+These changes should address the mismatches by ensuring accurate message boundary detection and signaling. Retest the updated code to verify improvements.

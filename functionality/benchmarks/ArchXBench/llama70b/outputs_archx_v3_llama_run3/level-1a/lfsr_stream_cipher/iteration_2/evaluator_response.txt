@@ -1,0 +1,28 @@
+The testbench results show that the LFSR Stream Cipher module is not functioning as expected, with all 50 test cycles failing. The errors indicate that the `state` output of the DUT is not updating as expected, and the `lfsr_out` output is always 1.
+
+Upon reviewing the code, I notice that the issue lies in the way the `state_reg` register is being updated. The code currently updates the `state_reg` register every clock cycle, but it does not take into account the `enable` signal.
+
+To fix this issue, I suggest the following changes:
+
+1. Update the `state_reg` register only when the `enable` signal is high.
+2. When the `enable` signal is low, the `state_reg` register should remain unchanged.
+
+Additionally, the code should also check if the seed value is non-zero to avoid lockup.
+
+Here is the corrected code:
+```verilog
+always @(posedge clk or negedge rst) begin
+    if (!rst) begin
+        state_reg <= seed;
+    end else if (enable) begin
+        // Compute the new state by shifting and inserting feedback at MSB
+        bit feedback;
+        for (int i = 0; i < N; i = i + 1) begin
+            if (LFSR_POLY[i])
+                feedback = feedback ^ state_reg[i];
+        end
+        state_reg <= {feedback, state_reg[N-1:1]};
+    end
+end
+```
+With these changes, the LFSR Stream Cipher module should function as expected, and the testbench should pass.

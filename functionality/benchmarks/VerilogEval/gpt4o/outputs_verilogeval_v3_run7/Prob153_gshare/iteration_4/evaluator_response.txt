@@ -1,0 +1,69 @@
+The error message indicates a syntax error at line 49, which is usually caused by incorrect syntax or declarations within the code. Let's closely look at the code around that line to identify the issue and propose necessary fixes.
+
+### Observed Code Issue
+
+1. **Local Variable Declaration in Sequential Block:**
+   - `train_counter` is being declared inside a procedural block. In Verilog, local variables inside procedural blocks may not always work as expected, particularly if not properly scoped or initialized.
+
+2. **Potential Misplacement of Declaration:**
+   - The declaration of `train_counter` as a `reg` within the `always` block is potentially causing this syntax error. It might be placed incorrectly or there's a missing keyword.
+
+### Recommended Fixes
+
+1. **Declare `train_counter` at the Top:**
+   - Move the declaration of `train_counter` outside the `always` block, making it a local variable at the module level. This will ensure proper scope and initialization before use.
+
+2. **Ensure Correct Syntax:**
+   - Double-check all declarations for missing semicolons or typos that may cause syntax issues.
+
+### Revised Code Section
+
+Here is how the code should be adjusted to fix the issue:
+
+```verilog
+// Declare train_counter at the module level to avoid scope issues
+reg [COUNTER_WIDTH-1:0] train_counter;
+
+// Training Logic
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        global_history <= 0;
+        
+        // **Fix**: Explicitly declare integer i with an explicit lifetime for initialization
+        integer i;
+        for (i = 0; i < PHT_SIZE; i = i + 1) begin
+            pht[i] <= 2'b01;
+        end
+    end else begin
+        if (train_valid) begin
+            // Use train_counter declared at the module level
+            train_counter = pht[train_index];
+
+            // Update the counter based on train_taken
+            if (train_taken) begin
+                if (train_counter != 2'b11) begin
+                    pht[train_index] <= train_counter + 1;
+                end
+            end else begin
+                if (train_counter != 2'b00) begin
+                    pht[train_index] <= train_counter - 1;
+                end
+            end
+
+            // Recover global history if mispredicted
+            if (train_mispredicted) begin
+                global_history <= train_history;
+            end else begin
+                global_history <= {global_history[HISTORY_BITS-2:0], train_taken};
+            end
+        end else if (predict_valid) begin
+            // Update global history based on prediction if no training
+            global_history <= {global_history[HISTORY_BITS-2:0], predict_taken};
+        end
+    end
+end
+```
+
+### Suggested Fix
+
+Apply the changes mentioned above to resolve the syntax error. Ensure that all variable declarations are correctly scoped and placed. After making these modifications, re-run the simulation to verify that the issues are resolved and that the module functions correctly.

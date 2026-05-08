@@ -1,0 +1,92 @@
+Based on the error output and the testbench provided, it appears that the `done` signal is not matching the expected behavior of the reference module (`RefModule`). The primary issue seems to be related to the timing of the `done` signal and potentially how states are being handled or transitioned.
+
+### Possible Issues:
+
+1. **State Transition Timing:**
+   - The `done` signal may not be asserted at the correct cycle or may not be de-asserted appropriately after signaling the end of a message.
+
+2. **Incorrect State Handling:**
+   - The state transition between `BYTE_3` and `WAIT_FOR_START` might not properly reset the FSM or may not correctly signal `done`.
+
+3. **Signal `done` Logic:**
+   - The logic to assert `done` might not align with the exact timing requirements dictated by the protocol.
+
+### Suggested Fixes:
+
+1. **Correct the `done` Signal Timing:**
+   - The `done` signal needs to be asserted exactly one cycle after the third byte is received. Ensure that the signal logic only sets `done` for one cycle and then resets in the subsequent cycle.
+
+2. **Review State Transitions:**
+   - Ensure that state transitions occur precisely as expected, especially the transition from `BYTE_3` back to `WAIT_FOR_START`.
+
+3. **Re-evaluate the FSM Logic:**
+   - Double-check that the logic within each state properly manages the byte counting and state changes. 
+
+4. **Reset Logic:**
+   - Ensure that all registers and outputs are correctly reset and initialized.
+
+### Proposed Code Fix:
+
+To address these potential issues, let's make some adjustments to the FSM logic, particularly focusing on the `done` signal.
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+// State definitions using parameters
+parameter WAIT_FOR_START = 2'b00;
+parameter BYTE_1         = 2'b01;
+parameter BYTE_2         = 2'b10;
+parameter BYTE_3         = 2'b11;
+
+// Registers for current state and next state
+reg [1:0] state;
+reg [1:0] next_state;
+
+// Step 2: State Register Initialization
+always @(posedge clk) begin
+    if (reset) begin
+        state <= WAIT_FOR_START; // Initialize state to WAIT_FOR_START on reset
+        done <= 0;               // Initialize done signal to 0
+    end else begin
+        state <= next_state;     // Update state to the next state
+    end
+end
+
+// Step 3: FSM State Transition Logic
+always @(*) begin
+    // Default next state
+    next_state = state;
+    done = 0; // Default done to 0
+    case (state)
+        WAIT_FOR_START: begin
+            if (in[3] == 1'b1) begin
+                next_state = BYTE_1; // Transition to BYTE_1 if in[3] is 1
+            end
+        end
+        BYTE_1: begin
+            next_state = BYTE_2; // Transition to BYTE_2
+        end
+        BYTE_2: begin
+            next_state = BYTE_3; // Transition to BYTE_3
+        end
+        BYTE_3: begin
+            done = 1;            // Signal done
+            next_state = WAIT_FOR_START; // Transition back to WAIT_FOR_START
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **`done` Signal:** The `done` signal is now directly controlled within the state transition logic to ensure it is asserted only in `BYTE_3` and reset immediately afterwards.
+- **State Transition:** The transition to each state is explicitly defined, ensuring clarity in state progression.
+- **Reset and Initialization:** The reset logic is confirmed to initialize the `done` signal and state correctly.
+
+By these adjustments, the FSM should correctly process the byte stream and signal the completion of each message accurately. Please verify the updated code against the testbench to ensure the changes have resolved the issues.

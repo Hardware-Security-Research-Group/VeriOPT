@@ -1,0 +1,93 @@
+The testbench results indicate that the `TopModule` still has 195 mismatches in the output signal `z` compared to the reference module output `z_ref`. This suggests that there are still issues in the implementation of the serial 2's complementer. Let's re-evaluate the code and suggest necessary fixes.
+
+### Error Analysis:
+
+1. **Carry Initialization and Management**:
+   - The carry must be initialized only once when the first 1 is encountered after the reset, and it should be managed properly for each subsequent bit.
+
+2. **State Transition Logic**:
+   - Ensure proper handling of the state transitions, especially managing the carry through the series of input bits.
+
+3. **Output Logic**:
+   - The output `z` might not be correctly reflecting the 2's complement due to incorrect carry logic or state handling.
+
+4. **Handling of Input and Output**:
+   - The module should correctly manage the transition from reset to operation and the subsequent handling of input bits to produce the correct 2's complement.
+
+### Suggested Fixes:
+
+1. **Correct Carry Initialization**:
+   - Initialize the carry to 1 the first time a 0 is transitioned to a 1 (first 1 in the input stream).
+
+2. **State Logic Update**:
+   - Adjust the state logic to ensure that the complement operation continues correctly across multiple input bits.
+
+3. **Correct Output Assignment**:
+   - Ensure that the output `z` is updated based on the current complemented bit and that the XOR operation correctly incorporates the carry.
+
+4. **Validate Transition from Reset**:
+   - Ensure the transition from reset to operation is smooth and correctly initializes all state elements.
+
+Let's modify the code to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input areset,
+    input x,
+    output reg z
+);
+
+// State definitions
+parameter IDLE = 1'b0;
+parameter COMPLEMENT = 1'b1;
+
+// Registers
+reg state;       // Current state
+reg carry;       // Carry bit for 2's complement
+reg z_reg;       // Register to hold the output value
+
+// Asynchronous reset logic and state transition
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Fix: Ensure proper reset of state and carry
+        state <= IDLE;  // Reset to IDLE state
+        carry <= 1'b0;  // Reset carry
+        z_reg <= 1'b0;  // Reset output register
+    end else begin
+        // State Transition Logic
+        case (state)
+            IDLE: begin
+                // Fix: Properly handle transition to COMPLEMENT state
+                if (x == 1'b1) begin
+                    state <= COMPLEMENT;
+                    carry <= 1'b1;  // Initialize carry to 1 for the first 0 to 1 transition
+                end
+            end
+            COMPLEMENT: begin
+                // Fix: Correctly complement input bit and manage carry
+                z_reg <= x ^ carry;  // 2's complement operation on the input bit
+                carry <= carry & ~x; // Update carry based on input and current carry
+            end
+        endcase
+    end
+end
+
+// Output Logic
+always @(posedge clk or posedge areset) begin
+    if (areset) begin
+        // Fix: Reset output on asynchronous reset
+        z <= 1'b0;  // Reset output
+    end else begin
+        z <= z_reg; // Update output with the registered value
+    end
+end
+
+endmodule
+```
+
+### Explanation:
+- **State Transition and Carry Logic**: Updated to ensure carry is initialized only when transitioning from a 0 to 1 the first time, which is crucial for correctly computing the 2's complement.
+- **Output Assignment**: Ensured that the output `z` properly reflects the complemented bit with the current carry in consideration.
+
+Re-run the simulation to check if these changes resolve the mismatches.

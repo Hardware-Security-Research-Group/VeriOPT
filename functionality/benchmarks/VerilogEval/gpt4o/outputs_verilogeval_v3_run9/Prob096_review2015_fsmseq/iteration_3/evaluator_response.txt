@@ -1,0 +1,103 @@
+The test results indicate that there are still mismatches in the output `start_shifting`, which suggests that the FSM may not be correctly detecting the sequence "1101" or setting the output as expected. Let's analyze the issues and suggest the necessary fixes:
+
+### Issues Identified
+
+1. **State Transition Logic:**
+   - The FSM might not be transitioning correctly between states or detecting the sequence "1101" properly. Double-check the transitions, especially the conditions under which they occur.
+
+2. **Output Logic:**
+   - The `start_shifting` signal might not be set correctly when the sequence "1101" is detected, or it might not be latching correctly.
+
+### Suggested Fixes
+
+1. **Verify FSM Logic:**
+   - Ensure that each state transition condition accurately reflects the intended sequence detection logic.
+   - Specifically, make sure that the transition from `S3` to `FOUND` is only triggered when the sequence "1101" is correctly detected.
+
+2. **Latch the Output:**
+   - Once the `FOUND` state is reached, ensure that `start_shifting` remains high until reset.
+
+### Revised Code with Fixes
+
+Let's revise the Verilog code to address these issues:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input data,
+    output reg start_shifting
+);
+
+    // Parameters for state encoding
+    parameter IDLE  = 3'b000;
+    parameter S1    = 3'b001;
+    parameter S2    = 3'b010;
+    parameter S3    = 3'b011;
+    parameter FOUND = 3'b100;
+
+    // State registers
+    reg [2:0] state, next_state;
+
+    // Step 4: State Transition Logic (Combinational Logic)
+    always @(*) begin
+        case (state)
+            IDLE: begin
+                if (data == 1)
+                    next_state = S1;
+                else
+                    next_state = IDLE;
+            end
+            S1: begin
+                if (data == 1)
+                    next_state = S2;
+                else
+                    next_state = IDLE;
+            end
+            S2: begin
+                if (data == 0)
+                    next_state = S3;
+                else
+                    next_state = S1; // Return to S1 if sequence breaks
+            end
+            S3: begin
+                if (data == 1)
+                    next_state = FOUND;
+                else
+                    next_state = IDLE;
+            end
+            FOUND: begin
+                next_state = FOUND; // Remain in FOUND state
+            end
+            default: begin
+                next_state = IDLE;
+            end
+        endcase
+    end
+
+    // Step 5: State Register Update (Sequential Logic)
+    always @(posedge clk) begin
+        if (reset) begin
+            state <= IDLE;
+        end else begin
+            state <= next_state;
+        end
+    end
+
+    // Step 6: Output Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            start_shifting <= 0;
+        end else if (state == FOUND) begin
+            start_shifting <= 1;
+        end
+    end
+
+endmodule
+```
+
+### Key Fixes Made:
+- **State Transition Logic:** Adjusted the transition from `S2` to `S1` if the sequence is broken by a '1' after '01'.
+- **Output Latching:** Ensured the `start_shifting` signal is latched correctly when the `FOUND` state is achieved.
+
+Re-run the simulation with these changes to verify if the issues are resolved.

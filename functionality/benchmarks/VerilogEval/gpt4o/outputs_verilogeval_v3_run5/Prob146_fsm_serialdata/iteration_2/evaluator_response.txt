@@ -1,0 +1,116 @@
+Based on the error report and the testbench, the following issues and potential fixes can be identified:
+
+### Issues Identified:
+
+1. **Timing of the `done` Signal:**
+   - The `done` signal might not be properly aligned with the completion of a valid byte reception, potentially causing mismatches with the reference model.
+   
+2. **Handling of the `STOP` State:**
+   - The transition to the `IDLE` state from the `STOP` state may not handle edge cases where noise or unexpected transitions occur just before or after a stop bit.
+
+3. **Missed Edge Cases:**
+   - The FSM might not fully account for scenarios where the input `in` transitions unexpectedly or where glitches occur that affect the detection of the start, data, or stop bits.
+
+4. **Synchronization of the `in` Signal:**
+   - If the `in` signal is not properly synchronized, it might lead to timing issues and incorrect state transitions.
+
+### Suggested Fixes:
+
+1. **Refine the `STOP` State Logic:**
+   - Ensure that the `done` signal is correctly synchronized with the `STOP` state and that it is de-asserted correctly after a valid byte is processed. It may be beneficial to add a small delay or additional state transition to ensure stable detection of the stop bit.
+
+2. **Ensure Robust Edge Case Handling:**
+   - Add checks or additional logic to handle unexpected transitions or noise, particularly around the start and stop bits. Ensure that the FSM is robust against such issues.
+
+3. **Improve Signal Synchronization:**
+   - Double-check the synchronization of the `in` signal to the clock domain to ensure that no glitches or metastability issues occur that could affect state transitions.
+
+4. **Review State Transition Timing:**
+   - Verify that the timing of state transitions allows for sufficient setup and hold times for signals and that the FSM handles transitions smoothly, particularly between `DATA` and `STOP` states.
+
+### Revised Code with Improved Logic:
+
+```verilog
+module TopModule (
+    input clk,
+    input in,
+    input reset,
+    output reg [7:0] out_byte,
+    output reg done
+);
+
+    // Define State Parameters
+    parameter IDLE = 2'b00,
+              START = 2'b01,
+              DATA = 2'b10,
+              STOP = 2'b11;
+
+    reg [1:0] state; // Current state of the FSM
+    reg [2:0] bit_count; // Counter for data bits
+    reg [7:0] shift_reg; // Register to store incoming byte
+    reg in_sync; // Synchronized input signal
+
+    // Synchronize the Input
+    always @(posedge clk) begin
+        in_sync <= in;
+    end
+
+    // FSM Logic Implementation
+    always @(posedge clk or posedge reset) begin
+        if (reset) begin
+            // Reset Logic
+            state <= IDLE;
+            bit_count <= 3'b000;
+            shift_reg <= 8'b00000000;
+            done <= 1'b0;
+        end else begin
+            case (state)
+                IDLE: begin
+                    // Wait for the start bit
+                    done <= 1'b0; // Ensure done is reset
+                    if (in_sync == 1'b0) begin
+                        state <= START;
+                    end
+                end
+
+                START: begin
+                    // Check for start bit
+                    if (in_sync == 1'b1) begin
+                        state <= IDLE; // False start, return to IDLE
+                    end else begin
+                        state <= DATA;
+                        bit_count <= 3'b000;
+                    end
+                end
+
+                DATA: begin
+                    // Shift in the data bits
+                    shift_reg <= {in_sync, shift_reg[7:1]};
+                    if (bit_count == 3'b111) begin
+                        state <= STOP;
+                    end else begin
+                        bit_count <= bit_count + 1'b1;
+                    end
+                end
+
+                STOP: begin
+                    // Verify the stop bit
+                    if (in_sync == 1'b1) begin
+                        out_byte <= shift_reg;
+                        done <= 1'b1; // Assert done for one clock cycle
+                        state <= IDLE; // Return to IDLE after processing stop bit
+                    end else begin
+                        state <= IDLE; // If stop bit is incorrect, return to IDLE
+                    end
+                end
+
+                default: state <= IDLE; // Default case to catch errors
+            endcase
+        end
+    end
+endmodule
+```
+
+### Additional Considerations:
+- Consider adding a small delay or additional state transitions to ensure stable detection of the stop bit under varying conditions.
+- Ensure that the FSM transitions and signal handling are robust to noise and unexpected transitions in the input signal.

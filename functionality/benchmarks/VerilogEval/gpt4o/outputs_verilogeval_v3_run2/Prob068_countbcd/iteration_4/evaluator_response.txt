@@ -1,0 +1,104 @@
+The persistent mismatches in the outputs `ena` and `q` suggest that the BCD counter logic continues to have issues. Here's a comprehensive evaluation of potential issues and corresponding fixes:
+
+### Potential Issues and Suggested Fixes:
+
+1. **Enable Signal Logic:**
+   - **Issue:** The enable (`ena`) signals might not be toggling correctly in sync with the BCD counting.
+   - **Fix:** Ensure that each enable signal is correctly driven based on the overflow condition of the previous digit and is correctly synchronized with the BCD counter updates.
+
+2. **BCD Counting Logic:**
+   - **Issue:** The logic for incrementing BCD digits might not be correctly synchronized, especially during transitions (e.g., 9 to 0).
+   - **Fix:** Carefully check the state transitions for each BCD digit and ensure that carry propagation is handled accurately and synchronously.
+
+3. **Carry Propagation:**
+   - **Issue:** There might be a problem with how carries are propagated from one digit to the next, leading to incorrect counting.
+   - **Fix:** Review and ensure that the carry from a lower digit correctly triggers the increment of the next higher digit.
+
+4. **Reset Logic:**
+   - **Issue:** If the reset isn't correctly initializing all parts of the counter, it could lead to unexpected behavior.
+   - **Fix:** Ensure that the reset logic initializes all registers to their correct starting state.
+
+### Implementation Changes:
+
+- **Enable Signal Adjustment:** The enable signals should be set and cleared based on precise overflow conditions.
+- **Review Increment Logic:** Ensure that each digit correctly handles its overflow and carries properly to the next higher digit.
+- **Synchronous Operation:** Double-check that all operations (increments, resets) are correctly synchronized with the clock to prevent race conditions.
+
+Let's rewrite the module with these considerations in mind:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    output [2:0] ena,
+    output [15:0] q
+);
+
+    // Register and Wire Declarations
+    reg [15:0] q_reg;  // Register to hold the BCD counter value
+    reg [2:0] ena_reg; // Register to hold the enable signals
+
+    wire [3:0] ones = q_reg[3:0];       // Ones digit
+    wire [3:0] tens = q_reg[7:4];       // Tens digit
+    wire [3:0] hundreds = q_reg[11:8];  // Hundreds digit
+    wire [3:0] thousands = q_reg[15:12];// Thousands digit
+
+    // Synchronous Reset Logic and BCD Counter Logic
+    always @(posedge clk) begin
+        if (reset) begin
+            // Reset all BCD digits and enable signals to 0
+            q_reg <= 16'b0; 
+            ena_reg <= 3'b0;
+        end else begin
+            // Increment ones digit
+            if (ones == 4'b1001) begin // Check if ones digit is 9
+                q_reg[3:0] <= 4'b0;    // Reset ones digit
+                ena_reg[0] <= 1'b1;    // Enable tens digit increment
+            end else begin
+                q_reg[3:0] <= ones + 1; // Increment ones digit
+                ena_reg[0] <= 1'b0;
+            end
+
+            // Increment tens digit if enabled
+            if (ena_reg[0]) begin
+                if (tens == 4'b1001) begin // Check if tens digit is 9
+                    q_reg[7:4] <= 4'b0;    // Reset tens digit
+                    ena_reg[1] <= 1'b1;    // Enable hundreds digit increment
+                end else begin
+                    q_reg[7:4] <= tens + 1; // Increment tens digit
+                    ena_reg[1] <= 1'b0;
+                end
+            end
+
+            // Increment hundreds digit if enabled
+            if (ena_reg[1]) begin
+                if (hundreds == 4'b1001) begin // Check if hundreds digit is 9
+                    q_reg[11:8] <= 4'b0;       // Reset hundreds digit
+                    ena_reg[2] <= 1'b1;        // Enable thousands digit increment
+                end else begin
+                    q_reg[11:8] <= hundreds + 1; // Increment hundreds digit
+                    ena_reg[2] <= 1'b0;
+                end
+            end
+
+            // Increment thousands digit if enabled
+            if (ena_reg[2]) begin
+                if (thousands == 4'b1001) begin // Check if thousands digit is 9
+                    q_reg[15:12] <= 4'b0;       // Reset thousands digit
+                end else begin
+                    q_reg[15:12] <= thousands + 1; // Increment thousands digit
+                end
+            end
+        end
+    end
+
+    // Output Assignment
+    assign q = q_reg;     // Assign the BCD counter value to output q
+    assign ena = ena_reg; // Assign the enable signals to output ena
+
+endmodule
+```
+
+### Explanation of Fixes:
+- **Enable Signal Logic:** Adjusted to ensure the enable signals are set only for one clock cycle during overflow.
+- **BCD Counting Logic:** Simplified and ensured proper synchronization of digit increments and carry propagation.

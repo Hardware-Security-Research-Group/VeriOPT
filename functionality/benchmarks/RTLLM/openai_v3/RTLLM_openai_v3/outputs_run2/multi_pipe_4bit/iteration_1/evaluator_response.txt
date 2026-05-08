@@ -1,0 +1,79 @@
+The test results indicate that the design is failing all test cases. This suggests a fundamental issue in the implementation. Let's evaluate the potential causes and propose fixes:
+
+### Potential Issues:
+1. **Pipeline Timing:**
+   - The current design is not truly pipelined. It calculates the product in one clock cycle instead of using multiple stages for a pipelined approach. This could lead to incorrect results as the output is expected to be delayed due to pipeline stages.
+
+2. **Reset Logic:**
+   - Ensure that the reset logic correctly initializes all registers to zero. The current design seems to handle reset correctly, but it's worth double-checking.
+
+3. **Bit Width and Carry Handling:**
+   - The handling of intermediate sums and partial products needs to ensure that they don't overflow, though this is less likely given the bit width specified.
+
+### Suggested Fixes:
+To implement a true pipelined multiplier, we need to introduce multiple stages and registers for intermediate values:
+
+1. **Introduce Pipeline Stages:**
+   - Use registers to store intermediate results after each stage of computation.
+   - Ensure that the multiplication operation is broken down into smaller steps, with each step being completed in one clock cycle.
+
+2. **Modify the Always Block:**
+   - Implement a multi-stage pipeline where each stage computes part of the multiplication, and results are passed to the next stage using registers.
+
+3. **Delay the Output:**
+   - Ensure the final output (`mul_out`) is computed after all pipeline stages have been completed, introducing appropriate delays.
+
+### Proposed Verilog Code:
+Below is a modified version of the original code to implement a pipelined approach. Note that this is a simple example, and it might need further adjustments depending on the specific requirements of the pipeline stages.
+
+```verilog
+module multi_pipe_4bit #(
+    parameter size = 4
+)(
+    input clk,                      // Clock signal
+    input rst_n,                    // Active-low reset signal
+    input [size-1:0] mul_a,         // Multiplicand input
+    input [size-1:0] mul_b,         // Multiplier input
+    output reg [2*size-1:0] mul_out // Product output
+);
+
+    // Register to store partial products
+    reg [2*size-1:0] partial_product;
+    reg [2*size-1:0] stage1_reg, stage2_reg; // Pipeline registers
+
+    // Generate partial products and accumulate them
+    integer i;
+    always @(posedge clk or negedge rst_n) begin
+        if (!rst_n) begin
+            // Reset condition: Set all registers to 0
+            partial_product <= 0;
+            stage1_reg <= 0;
+            stage2_reg <= 0;
+            mul_out <= 0;
+        end else begin
+            // Initialize partial_product to 0 at every clock cycle
+            partial_product <= 0;
+            // Iterate over each bit of the multiplier
+            for (i = 0; i < size; i = i + 1) begin
+                // Calculate partial products
+                if (mul_b[i])
+                    partial_product = partial_product + (mul_a << i); // Left shift multiplicand by i if bit is 1
+            end
+            // Pipeline stage 1
+            stage1_reg <= partial_product;
+            // Pipeline stage 2
+            stage2_reg <= stage1_reg;
+            // Output the final product after two pipeline stages
+            mul_out <= stage2_reg;
+        end
+    end
+
+endmodule
+```
+
+### Explanation:
+- **Pipeline Stages:** Introduced two pipeline stages (`stage1_reg` and `stage2_reg`) to delay the computation and correctly emulate a pipelined multiplier.
+- **Partial Product Calculation:** Computes partial products in one clock cycle and stores them in `stage1_reg`.
+- **Output Delay:** The final product is outputted after passing through two pipeline registers, ensuring the timing matches the pipeline expectations.
+
+This should address the mismatch between immediate computation and expected pipelined results. Adjust the number of pipeline stages as needed based on the specific requirements and the testbench timing.

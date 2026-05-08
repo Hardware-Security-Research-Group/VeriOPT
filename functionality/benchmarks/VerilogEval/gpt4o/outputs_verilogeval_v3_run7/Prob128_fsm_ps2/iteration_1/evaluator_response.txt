@@ -1,0 +1,94 @@
+The error report indicates that there are mismatches between the expected output (`done_ref`) and the output from `TopModule` (`done_dut`). The mismatches suggest that the FSM is not correctly identifying message boundaries based on the PS/2 protocol as described:
+
+### Potential Issues and Fixes
+
+1. **State Transition Timing**:
+   - The FSM might not be correctly transitioning between states or detecting the byte boundaries accurately. This could be due to incorrect assumptions about when to transition from one state to another.
+   - **Fix**: Re-evaluate the conditions under which state transitions occur. Ensure that the FSM correctly waits for the completion of each byte before transitioning to the next state.
+
+2. **Output Signal Timing**:
+   - The `done` signal should be set precisely one cycle after the third byte is received. Any delay or premature setting of this signal could result in mismatches.
+   - **Fix**: Verify that the `done` signal is being set correctly in the `BYTE3` state and only for one cycle before returning to 0.
+
+3. **Synchronous Reset Handling**:
+   - The testbench uses a synchronous reset. Ensure that the reset logic in the FSM is correctly implemented to reset the state machine and `done` signal.
+   - **Fix**: Double-check that the reset logic resets the FSM state and output appropriately.
+
+4. **Byte Reception Logic**:
+   - Verify that each byte is considered only once, and the message boundary is correctly identified by examining `in[3]` for the first byte.
+   - **Fix**: Ensure the FSM transitions correctly from `IDLE` to `BYTE1` when `in[3]` is 1, and subsequent bytes are counted correctly.
+
+### Suggested Code Modifications
+
+To address these issues, I will modify the state transition and output logic to ensure accurate detection and signaling of message boundaries:
+
+```verilog
+module TopModule (
+    input clk,
+    input reset,
+    input [7:0] in,
+    output reg done
+);
+
+// State Definitions
+localparam IDLE  = 2'b00;
+localparam BYTE1 = 2'b01;
+localparam BYTE2 = 2'b10;
+localparam BYTE3 = 2'b11;
+
+// Registers for Current and Next State
+reg [1:0] state, next_state;
+
+// State Transition Logic (Sequential)
+always @(posedge clk) begin
+    if (reset) begin
+        state <= IDLE;
+    end else begin
+        state <= next_state;
+    end
+end
+
+// Next State Logic (Combinational)
+always @(*) begin
+    // Default next_state and output
+    next_state = state;
+    done = 0;
+
+    case (state)
+        IDLE: begin
+            if (in[3] == 1'b1) begin
+                // Transition to BYTE1 when in[3] is 1
+                next_state = BYTE1;
+            end
+        end
+
+        BYTE1: begin
+            // Transition to BYTE2 after receiving the first byte
+            next_state = BYTE2;
+        end
+
+        BYTE2: begin
+            // Transition to BYTE3 after receiving the second byte
+            next_state = BYTE3;
+        end
+
+        BYTE3: begin
+            // Signal done for one cycle after third byte
+            done = 1;
+            // Transition back to IDLE to detect the next message
+            next_state = IDLE;
+        end
+    endcase
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- **State Transition Timing**: Ensured that state transitions occur correctly after each byte.
+- **Output Signal Timing**: The `done` signal is set specifically in the `BYTE3` state, ensuring it is asserted only after the third byte is processed.
+- **Synchronous Reset Handling**: Confirmed that the reset logic correctly initializes the FSM to the IDLE state.
+- **Byte Reception Logic**: Adjusted logic to ensure proper detection of message start when `in[3]` is 1 and correct byte counting.
+
+These changes should reduce mismatches by ensuring the correct implementation of the FSM according to the specified protocol. Test the updated code with the testbench to verify the improvements.

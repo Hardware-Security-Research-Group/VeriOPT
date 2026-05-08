@@ -1,0 +1,105 @@
+Based on the testbench output and the identified mismatches, it appears that there may be issues with the state transitions or the reset logic in the `TopModule`. Let's evaluate the potential causes and propose fixes.
+
+### Issues and Proposed Fixes
+
+1. **Reset Logic**:
+   - The reset signal is active high and needs to be synchronous. The current code should handle reset correctly as synchronous, but we should double-check that the reset logic correctly initializes all necessary states and outputs.
+
+2. **State Transition Logic**:
+   - The FSM logic may not be correctly setting the `start_shifting` signal to 1 at the right time. Specifically, the transition from `S110` to `S1101` and the setting of `start_shifting` might not be properly handled.
+
+3. **Output Logic**:
+   - The `start_shifting` signal should be set to 1 once the sequence "1101" is detected and remain 1 until a reset occurs. Ensure that `start_shifting` is correctly set in the state transition to `S1101`.
+
+### Suggested Code Fixes
+
+1. **Check State Transition to S1101**:
+   - Ensure the transition from `S110` to `S1101` is correctly handled when `data` is 1.
+
+2. **Ensure start_shifting is Latch-Free**:
+   - The `start_shifting` signal should be a registered output updated only on the clock edge, and it should remain high after setting.
+
+3. **Review Reset Logic**:
+   - Ensure all state and output registers are correctly initialized on reset.
+
+Here's a refined version of the FSM logic addressing these concerns:
+
+```verilog
+module TopModule (
+    input wire clk,
+    input wire reset,
+    input wire data,
+    output reg start_shifting
+);
+
+// Step 2: Define state encoding using parameters
+parameter IDLE = 3'b000;
+parameter S1 = 3'b001;
+parameter S11 = 3'b010;
+parameter S110 = 3'b011;
+parameter S1101 = 3'b100;
+
+// Step 3: Declare registers for current and next state
+reg [2:0] state, next_state;
+
+// Step 4: Implement synchronous reset and state transition logic
+always @(posedge clk) begin
+    if (reset)
+        state <= IDLE;  // Reset sets the state to IDLE
+    else
+        state <= next_state;  // Update state with next_state
+end
+
+// Step 5: Implement combinational logic for determining next_state
+always @(*) begin
+    next_state = state;  // Default to stay in the current state
+    case (state)
+        IDLE: begin
+            if (data == 1)
+                next_state = S1;
+        end
+
+        S1: begin
+            if (data == 1)
+                next_state = S11;
+            else
+                next_state = IDLE;
+        end
+
+        S11: begin
+            if (data == 0)
+                next_state = S110;
+            else
+                next_state = S1;
+        end
+
+        S110: begin
+            if (data == 1)
+                next_state = S1101;
+            else
+                next_state = IDLE;
+        end
+
+        S1101: begin
+            // Stay in S1101 once reached
+        end
+
+        default: next_state = IDLE;
+    endcase
+end
+
+// Step 6: Implement output logic for start_shifting
+always @(posedge clk) begin
+    if (reset)
+        start_shifting <= 0;  // Reset clears start_shifting
+    else if (state == S1101)
+        start_shifting <= 1;  // Set start_shifting when in S1101 state
+end
+
+endmodule
+```
+
+### Notes
+- Ensure the reset logic is correctly resetting both `state` and `start_shifting`.
+- Verify the testbench is correctly implementing the sequence and reset conditions.
+- Re-run the simulation after making these adjustments to confirm if the mismatches are resolved.

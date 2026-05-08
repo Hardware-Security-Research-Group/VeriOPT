@@ -1,0 +1,57 @@
+The error message indicates that there is a mismatch in the output `Q` from the `TopModule` compared to the expected output from the reference module (`RefModule`). The mismatch occurred at time 5ps in the simulation. Let's evaluate the potential causes and suggest fixes.
+
+### Possible Causes of the Mismatch:
+
+1. **Initial Value of the Flip-Flop:**
+   - The flip-flop (`Q_reg`) might not be initialized correctly. In the absence of an explicit initial value, `Q_reg` could start with an undefined state (`X`), leading to a mismatch when compared against a reference.
+
+2. **Sensitivity to Reset or Initial State:**
+   - If the reference module assumes a specific initial state for `Q` (e.g., `0` or `1`), this should be mirrored in the `TopModule` as well.
+
+### Suggested Fixes:
+
+1. **Initialize the Flip-Flop:**
+   - Ensure that the flip-flop is initialized to a known state. This can be done within an initial block or by changing the default behavior of the module.
+
+2. **Verify Initial Conditions:**
+   - Confirm that the initial conditions assumed by the reference model are the same as those in the `TopModule`. If the reference model initializes `Q` to `0`, make sure `TopModule` does the same.
+
+Here's how you can fix these issues in the code:
+
+```verilog
+// TopModule implements a single bit of the functionality of full_module
+module TopModule (
+    input clk,     // Clock signal
+    input L,       // Load signal
+    input q_in,    // Input connected to the current state of q
+    input r_in,    // Input connected to the value of r
+    output Q       // Output of the flip-flop
+);
+
+    // Internal wire to connect multiplexer to flip-flop
+    wire mux_out;
+
+    // Step 2: Implement 2:1 Multiplexer
+    // The multiplexer chooses between r_in and q_in based on the value of L
+    assign mux_out = L ? r_in : q_in; // If L is high, choose r_in, else choose q_in
+
+    // Step 3: Implement Flip-Flop
+    // Positive-edge triggered flip-flop to capture the mux output
+    reg Q_reg;
+    always @(posedge clk) begin
+        Q_reg <= mux_out; // Capture the output of the multiplexer at every positive edge of the clock
+    end
+
+    // Initialize the flip-flop to a known state
+    initial begin
+        Q_reg = 0; // Initialize Q_reg to 0 to match reference model conditions
+    end
+
+    // Step 5: Final output
+    // Connect the flip-flop output to the module's output
+    assign Q = Q_reg; // Output of the flip-flop is assigned to Q
+
+endmodule
+```
+
+By initializing `Q_reg` to `0`, we ensure that the `TopModule` behaves consistently from the start, which should help align its output with the reference module's expected behavior. This should resolve the mismatch error observed in the simulation.

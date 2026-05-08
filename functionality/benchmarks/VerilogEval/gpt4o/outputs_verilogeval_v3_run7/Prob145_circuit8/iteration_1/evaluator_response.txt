@@ -1,0 +1,65 @@
+The testbench output indicates a significant number of mismatches for both `p` and `q`. The first mismatch for `p` occurs at time 90, and for `q` at time 60. Let's evaluate the potential issues and suggest necessary fixes:
+
+### Analysis of Issues:
+
+1. **Incorrect Timing for Signal p:**
+   - The logic for setting `p` is incorrect based on the testbench results. The current condition for `p` being set to 1 is when `a` is high, but it seems that `p` should be set in response to specific patterns of `a` and `clock`.
+
+2. **Logic for Signal q:**
+   - The output `q` is supposed to follow `p` with a delay, but the timing and conditions are not properly set to reflect this in the current implementation.
+
+### Suggested Fixes:
+
+1. **Update Logic for p:**
+   - Based on the waveforms, `p` is set to 1 at specific intervals when `clock` is high and `a` transitions from low to high. We need to implement an edge detection mechanism for `a`.
+
+2. **Adjust Logic for q:**
+   - Ensure `q` reflects the value of `p` with a delay of one clock cycle. This requires ensuring `q` is updated in sync with `p` on the rising edge of `clock`.
+
+### Implementation of Fixes:
+
+Here's how we can adjust the code to fix these issues:
+
+```verilog
+module TopModule(
+    input clock,
+    input a,
+    output reg p,
+    output reg q
+);
+
+// Internal registers
+reg p_reg; // Register to hold the value of p
+reg q_reg; // Register to hold the value of q
+reg a_prev; // Register to hold the previous value of a for edge detection
+
+// Sequential logic for `p`
+always @(posedge clock) begin
+    // Edge detection: Check if `a` transitions from 0 to 1
+    if (~a_prev && a) begin
+        p_reg <= 1'b1;
+    end else begin
+        p_reg <= 1'b0;
+    end
+    a_prev <= a; // Update the previous value of `a`
+end
+
+// Sequential logic for `q`
+always @(posedge clock) begin
+    // q follows the value of p_reg with a delay
+    q_reg <= p_reg;
+end
+
+// Assign registers to outputs
+assign p = p_reg;
+assign q = q_reg;
+
+endmodule
+```
+
+### Explanation of Changes:
+
+- **Edge Detection for `p`:** Added a previous value register `a_prev` to detect the rising edge of `a`. This ensures `p` is set to 1 only when `a` transitions from 0 to 1.
+- **Delay for `q`:** Ensured `q_reg` is updated with `p_reg` on every positive edge of `clock`, introducing the necessary delay.
+
+These changes should align the behavior of `TopModule` with the expected results from the testbench.

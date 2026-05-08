@@ -1,0 +1,15 @@
+module TopModule (
+    input        clk,       // Clock signal for synchronization
+    input        sel,       // Select signal
+    input  [7:0] a,         // 8-bit input a
+    input  [7:0] b,         // 8-bit input b
+    output reg [7:0] out    // 8-bit output to match inputs a and b
+);
+
+    // Fix: Synchronize the mux logic with the clock to ensure stable and expected behavior
+    always @(posedge clk) begin
+        // Implement mux logic: select between 'a' and 'b' based on 'sel'
+        out <= sel ? b : a;
+    end
+
+endmodule

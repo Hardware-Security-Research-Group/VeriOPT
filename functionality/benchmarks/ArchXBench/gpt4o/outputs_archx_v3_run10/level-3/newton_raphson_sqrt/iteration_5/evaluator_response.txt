@@ -1,0 +1,57 @@
+The test results indicate that the computed square root values are consistently incorrect, suggesting a fundamental issue with the implementation. The errors are large and consistent across various inputs. Let's evaluate potential issues and propose fixes.
+
+### Error Evaluation:
+
+1. **Initial Approximation:**
+   - The dynamic initial guess is not providing an effective starting point for the algorithm, particularly for smaller values of `X`.
+
+2. **Fixed-Point Arithmetic:**
+   - The scaling and arithmetic operations might not be handling fixed-point calculations correctly, especially in the division and multiplication steps. The operation `(X_reg << M) / y_n` might not be scaling appropriately for all inputs, leading to significant precision loss.
+
+3. **Convergence Condition:**
+   - The convergence condition might not be effectively terminating the iteration process correctly, leading to inaccurate results or premature completion.
+
+4. **Iteration Limit:**
+   - Although increased, the iteration limit might continue to be insufficient for achieving convergence for all inputs, especially with a suboptimal initial guess.
+
+### Suggested Fixes:
+
+1. **Improve Initial Approximation:**
+   - Use a more suitable initial guess for `y_n`, such as a constant value like `X >> 1`, but ensure it's scaled correctly for fixed-point representation.
+
+2. **Revise Fixed-Point Arithmetic:**
+   - Ensure that the scaling factors are correctly applied in the calculations. Use larger intermediate bit-widths to prevent overflow or precision loss during division and multiplication.
+
+3. **Enhance Convergence Check:**
+   - Use a more robust method for checking convergence, such as checking the absolute change between iterations or using a threshold based on the input magnitude.
+
+4. **Verify Division Handling:**
+   - Make sure division by zero is prevented and that division operations are correctly implemented in fixed-point format.
+
+### Revised Code Suggestions:
+
+- **Improved Initial Approximation and Fixed-Point Arithmetic:**
+
+```verilog
+// In the INIT state, set a more suitable initial guess for y_n
+y_n <= X >> 1;  // Using a fixed initial guess
+
+// Ensure correct scaling in the division operation
+if (y_n != 0) begin
+    next_y_n <= ((y_n << M) + (X_reg << M) / y_n) >> 1;
+end
+```
+
+- **Enhanced Convergence Check:**
+
+```verilog
+// Modify the convergence check in the CALC state
+if (y_n == next_y_n || iteration_count >= ITER_MAX || ((y_n - next_y_n) < (1 << (M-4)))) begin
+    state <= DONE;
+end else begin
+    y_n <= next_y_n;
+    iteration_count <= iteration_count + 1;
+end
+```
+
+By applying these fixes, the accuracy of the square root computation using Newton-Raphson's method in fixed-point arithmetic should improve. Re-run the testbench after implementing these changes to confirm the corrections.

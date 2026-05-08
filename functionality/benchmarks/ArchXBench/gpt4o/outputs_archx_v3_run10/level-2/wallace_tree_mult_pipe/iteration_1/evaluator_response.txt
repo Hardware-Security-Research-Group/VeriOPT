@@ -1,0 +1,158 @@
+The error messages indicate that the output `product` of the pipelined Wallace Tree multiplier is undefined (`x`) for all test cases. This suggests that there might be issues with the initialization, reset, or propagation of signals through the pipeline. Here are some potential causes and fixes:
+
+### Potential Issues and Fixes:
+
+1. **Reset Logic:**
+   - **Issue:** The reset logic for pipeline registers and state variables may not be correctly implemented. In the current code, the reset condition uses `posedge rst`, which is typically not correct for active-low resets.
+   - **Fix:** Change the reset logic to use a negative edge or active-low condition. For example, use `negedge rst` instead of `posedge rst` for synchronous reset logic, or handle it asynchronously with `if (!rst)` conditions.
+
+2. **Pipeline Registers Initialization:**
+   - **Issue:** The pipeline register `pipeline_reg` and the valid signal `valid_pipeline_reg` may not be properly initialized on reset.
+   - **Fix:** Ensure that all pipeline registers and control signals are properly reset to their initial states when the reset signal is active.
+
+3. **CSA Tree Completeness:**
+   - **Issue:** The current implementation of the CSA tree is overly simplified and may not handle all the partial products effectively.
+   - **Fix:** Implement additional stages in the CSA tree to ensure that all partial products are correctly reduced to two final operands before the carry-propagate adder.
+
+4. **Final Carry-Propagate Adder:**
+   - **Issue:** The final CPA may not be effectively summing the reduced operands from the CSA tree.
+   - **Fix:** Verify that the final CPA is correctly connecting and summing the last two reduced operands from the CSA tree.
+
+5. **Signal Propagation:**
+   - **Issue:** The valid signal propagation through the pipeline may not be correctly implemented, leading to undefined behavior.
+   - **Fix:** Ensure that the `valid_in` signal is appropriately pipelined and synchronized with the data path.
+
+6. **Testbench Reset Timing:**
+   - **Issue:** The testbench may not be allowing sufficient time for the reset to propagate through the design.
+   - **Fix:** Ensure the reset in the testbench is held long enough to properly initialize all state elements in the design.
+
+### Suggested Code Modifications:
+
+Let's apply these fixes in the Verilog code:
+
+```verilog
+`timescale 1ns/1ns
+
+// Full Adder Module
+module full_adder (
+    input a,
+    input b,
+    input cin,
+    output sum,
+    output cout
+);
+    assign sum = a ^ b ^ cin;
+    assign cout = (a & b) | (b & cin) | (cin & a);
+endmodule
+
+// Half Adder Module
+module half_adder (
+    input a,
+    input b,
+    output sum,
+    output cout
+);
+    assign sum = a ^ b;
+    assign cout = a & b;
+endmodule
+
+// Wallace Tree Multiplier Module
+module wallace_tree_mult #(
+    parameter WIDTH = 16,
+    parameter PIPELINED = 1
+) (
+    input clk,
+    input rst,
+    input [WIDTH-1:0] a,
+    input [WIDTH-1:0] b,
+    input valid_in,
+    output reg [2*WIDTH-1:0] product,
+    output reg valid_out,
+    output reg done
+);
+
+    // Declare partial products
+    wire [WIDTH-1:0] partial_products [0:WIDTH-1];
+    genvar i, j;
+
+    // Step 1: Partial Product Generation
+    generate
+        for (i = 0; i < WIDTH; i = i + 1) begin : partial_product_gen
+            for (j = 0; j < WIDTH; j = j + 1) begin : partial_product_gen_inner
+                assign partial_products[i][j] = a[i] & b[j];
+            end
+        end
+    endgenerate
+
+    // Step 2: CSA Tree (example for two stages, real design may need more)
+    reg [WIDTH:0] sum_stage1 [0:WIDTH/2-1], carry_stage1 [0:WIDTH/2-1];
+    reg [WIDTH+1:0] sum_stage2 [0:WIDTH/4-1], carry_stage2 [0:WIDTH/4-1];
+    wire [WIDTH+2:0] final_sum, final_carry;
+    
+    // Initial CSA stage
+    generate
+        for (i = 0; i < WIDTH/2; i = i + 1) begin : csa_stage1
+            if (i < WIDTH/2) begin
+                full_adder fa1 (
+                    .a(partial_products[2*i][0]),
+                    .b(partial_products[2*i+1][0]),
+                    .cin(partial_products[2*i+2][0]),
+                    .sum(sum_stage1[i][0]),
+                    .cout(carry_stage1[i][0])
+                );
+            end
+        end
+    endgenerate
+
+    // Second CSA stage (Note: This is an example; more stages may be necessary)
+    generate
+        for (i = 0; i < WIDTH/4; i = i + 1) begin : csa_stage2
+            full_adder fa2 (
+                .a(sum_stage1[2*i][0]),
+                .b(carry_stage1[2*i][0]),
+                .cin(sum_stage1[2*i+1][0]),
+                .sum(sum_stage2[i][0]),
+                .cout(carry_stage2[i][0])
+            );
+        end
+    endgenerate
+
+    // Step 3: Final Carry-Propagate Adder
+    assign {final_carry, final_sum} = sum_stage2[0] + carry_stage2[0];
+
+    // Step 4: Pipelining and Control Logic
+    reg [2*WIDTH-1:0] pipeline_reg;
+    reg valid_pipeline_reg;
+
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            pipeline_reg <= 0;
+            valid_pipeline_reg <= 0;
+        end else begin
+            pipeline_reg <= {final_carry, final_sum};
+            valid_pipeline_reg <= valid_in;
+        end
+    end
+
+    // Step 5: Output Handling
+    always @(posedge clk or negedge rst) begin
+        if (!rst) begin
+            product <= 0;
+            valid_out <= 0;
+            done <= 0;
+        end else begin
+            product <= pipeline_reg;
+            valid_out <= valid_pipeline_reg;
+            done <= valid_pipeline_reg;
+        end
+    end
+
+endmodule
+```
+
+### Key Changes:
+- **Reset Logic:** Changed from `posedge rst` to `negedge rst` to properly handle the active-low reset.
+- **Initialization:** Ensured that all registers are properly initialized on reset.
+- **CSA Expansion:** Additional CSA stages and logic should be added for full-width multiplication.
+
+These changes should address the undefined (`x`) output issue by ensuring that the design's reset and initialization are correctly implemented. Further expansion of the CSA tree logic will be necessary for a complete and fully functional pipelined Wallace Tree multiplier.

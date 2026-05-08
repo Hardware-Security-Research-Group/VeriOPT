@@ -1,0 +1,106 @@
+The errors reported during the synthesis of the testbench indicate that the parameters `N`, `M`, and `ITER_MAX` have not been correctly defined in the `sqrt_newton_raphson_fixedpoint` module. Let's address each error:
+
+### Error Evaluation:
+
+1. **Parameter `N` not found:**
+   - The testbench attempts to instantiate the module with the parameter `N`, but the module is defined with a parameter `n` (lowercase). Verilog is case-sensitive, so these are treated as different parameters.
+
+2. **Parameter `M` not found:**
+   - Similar to the above, the testbench uses `M`, but the module uses `m`.
+
+3. **Parameter `ITER_MAX` not found:**
+   - The testbench passes `ITER_MAX` as a parameter, but this parameter is not defined in the module. This is leading to the error.
+
+### Suggested Fixes:
+
+1. **Parameter Naming Consistency:**
+   - Ensure that the module parameters match those expected by the testbench. If the testbench uses `N` and `M`, update the module to use these names instead of `n` and `m`.
+
+2. **Define `ITER_MAX` Parameter:**
+   - Add an `ITER_MAX` parameter to the module to specify the maximum number of iterations for the Newton-Raphson computation. Update the module to use this parameter to limit the iteration count.
+
+3. **Correct the Module Parameter Declaration:**
+   - Update the parameter declaration in the module to include `N`, `M`, and `ITER_MAX`. Ensure that the testbench and module parameter names are consistent.
+
+Here is the revised module with the necessary changes:
+
+```verilog
+module sqrt_newton_raphson_fixedpoint #(
+    parameter N = 16,   // Total bit-width
+    parameter M = 8,    // Number of fractional bits
+    parameter ITER_MAX = 16  // Maximum number of iterations
+)(
+    input clk,           // Clock signal
+    input rst,           // Reset signal
+    input start,         // Start signal
+    input [N-1:0] X,     // Input for square root calculation
+    output reg [N-1:0] sqrt_result, // Output of calculated square root
+    output reg ready     // Ready signal
+);
+
+    // FSM State Definitions
+    parameter IDLE = 2'b00, INIT = 2'b01, CALC = 2'b10, DONE = 2'b11;
+    
+    // Internal Registers
+    reg [N-1:0] X_reg;       // Register to store input X
+    reg [N-1:0] y_n;         // Current approximation of the square root
+    reg [N-1:0] next_y_n;    // Next approximation of the square root
+    reg [1:0] state;         // Current state of the FSM
+    reg [3:0] iteration_count; // Counter for iterations
+
+    // Input Latching and Iterative Calculation
+    always @(posedge clk or posedge rst) begin
+        if (rst) begin
+            // Reset Logic
+            state <= IDLE;
+            ready <= 0;
+            sqrt_result <= 0;
+            X_reg <= 0;
+            y_n <= 0;
+            next_y_n <= 0;
+            iteration_count <= 0;
+        end else begin
+            case (state)
+                // FSM Design - IDLE State
+                IDLE: begin
+                    ready <= 0;
+                    if (start) begin
+                        state <= INIT;
+                    end
+                end
+
+                // FSM Design - INIT State
+                INIT: begin
+                    X_reg <= X;
+                    y_n <= X >> 1; // Initial approximation (can be optimized)
+                    iteration_count <= 0;
+                    state <= CALC;
+                end
+
+                // FSM Design - CALC State
+                CALC: begin
+                    // Newton-Raphson iteration: yₙ₊₁ = (yₙ + (X / yₙ)) / 2
+                    next_y_n <= (y_n + ((X_reg << M) / y_n)) >> 1;
+                    
+                    // Check for convergence
+                    if (y_n == next_y_n || iteration_count >= ITER_MAX) begin
+                        state <= DONE;
+                    end else begin
+                        y_n <= next_y_n;
+                        iteration_count <= iteration_count + 1;
+                    end
+                end
+
+                // FSM Design - DONE State
+                DONE: begin
+                    sqrt_result <= y_n;
+                    ready <= 1;
+                    // Remain in DONE state until reset
+                end
+            endcase
+        end
+    end
+endmodule
+```
+
+Ensure that the testbench uses consistent parameter names and values with the module. This should resolve the parameter-related errors.

@@ -1,0 +1,63 @@
+Upon reviewing the testbench and error messages, the issues primarily arise from the fact that the serial output (`sout`) is expected to be provided in a specific order (Most Significant Bit (MSB) first). However, the current implementation shifts the `shift_reg` to the right, which results in outputting the Least Significant Bit (LSB) first.
+
+### Evaluation and Identified Issue:
+
+1. **Shift Direction:** 
+   - The testbench expects the data to be shifted out starting from the MSB of the `pin` (parallel input). The current implementation is shifting the register to the right, which outputs the LSB first.
+
+### Suggested Fixes:
+
+To correct the implementation:
+
+1. **Modify Shift Logic:**
+   - Change the shift direction to start shifting from the MSB instead of the LSB.
+
+2. **Serial Output Assignment:**
+   - Adjust the logic so that the most significant bit of the `shift_reg` is assigned to `sout`.
+
+### Updated Implementation:
+
+Here's how you can modify the code to address these issues:
+
+```verilog
+module piso_8bit(
+    input clk,          // Clock input
+    input rst,          // Synchronous reset (active high)
+    input load,         // Load enable signal (active high)
+    input [7:0] pin,    // Parallel input
+    output reg sout     // Serial output
+);
+
+// Step 2: Register Declaration
+reg [7:0] shift_reg;   // 8-bit register to hold and shift data
+
+// Step 3: Always Block for Synchronous Operations
+always @(posedge clk) begin
+    // Step 4: Synchronous Reset Logic
+    if (rst) begin
+        shift_reg <= 8'b0; // Clear the shift register
+    end
+    // Step 5: Load Logic
+    else if (load) begin
+        shift_reg <= pin;  // Load parallel input into shift register
+    end
+    // Step 6: Shift Logic
+    else begin
+        shift_reg <= {shift_reg[6:0], 1'b0}; // Shift left by one
+    end
+end
+
+// Step 7: Serial Output Assignment
+always @(posedge clk) begin
+    sout <= shift_reg[7]; // Assign MSB of shift_reg to sout
+end
+
+endmodule
+```
+
+### Explanation of Changes:
+
+- **Shift Logic:** The shift operation now shifts the `shift_reg` to the left, ensuring that the MSB is shifted out first.
+- **Serial Output Assignment:** The MSB of `shift_reg` is assigned to `sout`, aligning with the testbench's expectations.
+
+These modifications should resolve the errors and align the design's behavior with the expected output of the testbench.

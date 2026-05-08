@@ -1,0 +1,48 @@
+The error/simulation output indicates that there are 904 mismatches between the `done` output of the `TopModule` and the `RefModule`. This suggests that the `TopModule` is not functioning correctly.
+
+Upon reviewing the code, it appears that the issue may be due to the way the `done` signal is being handled. In the `TopModule`, the `done` signal is being set to 1 when the state is `STOP_BIT` and the input `in` is 1. However, the `done` signal is then immediately reset to 0 in the same clock cycle.
+
+To fix this issue, the `done` signal should be set to 1 for at least one clock cycle. This can be achieved by using a separate register to hold the value of `done`, and then assigning that register to the output `done` signal.
+
+Here's an example of how the `done` signal could be implemented:
+
+```verilog
+reg done_reg;
+always @(posedge clk or negedge reset) begin
+    if (!reset) begin
+        done_reg <= 1'd0;
+    end else if (state == STOP_BIT && in) begin
+        done_reg <= 1'd1;
+    end else begin
+        done_reg <= 1'd0;
+    end
+end
+assign done = done_reg;
+```
+
+However, this implementation still resets the `done` signal to 0 in the same clock cycle. To fix this, we need to add a delay of one clock cycle before resetting the `done` signal to 0.
+
+Here's an updated implementation:
+
+```verilog
+reg done_reg;
+reg done_delay;
+always @(posedge clk or negedge reset) begin
+    if (!reset) begin
+        done_reg <= 1'd0;
+        done_delay <= 1'd0;
+    end else if (state == STOP_BIT && in) begin
+        done_reg <= 1'd1;
+        done_delay <= 1'd0;
+    end else if (done_reg) begin
+        done_delay <= 1'd1;
+        done_reg <= 1'd0;
+    end else begin
+        done_reg <= 1'd0;
+        done_delay <= 1'd0;
+    end
+end
+assign done = done_reg || done_delay;
+```
+
+In this implementation, the `done` signal is set to 1 for at least one clock cycle, and then reset to 0 after a delay of one clock cycle. This should fix the issue with the `done` signal not being set correctly.

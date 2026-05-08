@@ -1,0 +1,49 @@
+The error message indicates that the reset functionality of the TopModule is not working correctly. This is confirmed by the testbench output, which states "Hint: Your reset doesn't seem to be working." 
+
+The issue lies in the fact that the reset is not properly asynchronous. The testbench checks for asynchronous reset by setting the reset low for a few clock cycles and then checking the output of the module at the next clock cycle. However, the current implementation of the TopModule only resets the output at the next clock cycle, which is not asynchronous.
+
+To fix this issue, we need to make the reset asynchronous. We can do this by adding an `areset` check to the `always` block that updates the `q_reg` register. Here's the updated code:
+
+```verilog
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        q_reg <= 8'd0;
+    end else begin
+        q_reg <= d;
+    end
+end
+```
+
+With this change, the reset will be properly asynchronous, and the testbench should pass.
+
+However, there's another issue with the code. The testbench also reports mismatches in the output `q`. This is because the current implementation of the TopModule does not handle the case where the input `d` changes on the same clock cycle as the reset is released. To fix this issue, we need to add a check to ensure that the output `q` is only updated when the reset is not active.
+
+Here's the updated code:
+
+```verilog
+always @(posedge clk or negedge areset) begin
+    if (!areset) begin
+        q_reg <= 8'd0;
+    end else if (d !== q_reg) begin
+        q_reg <= d;
+    end
+end
+```
+
+With these changes, the TopModule should pass the testbench without any errors. 
+
+However, in Verilog, the `always` block should be sensitive to either the positive edge or the negative edge of the clock, but not both. In this case, we want the reset to be asynchronous, so we should use a separate `always` block to handle the reset.
+
+Here's the updated code:
+
+```verilog
+always @(negedge areset) begin
+    q_reg <= 8'd0;
+end
+
+always @(posedge clk) begin
+    q_reg <= d;
+end
+```
+
+This code will ensure that the reset is properly asynchronous and that the output `q` is updated correctly.

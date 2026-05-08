@@ -1,0 +1,56 @@
+The error output indicates that there are 312 mismatches out of 346 samples, with the first mismatch occurring at time 110 ps. This suggests that the `TopModule` is not correctly calculating the position of the first high bit in the input vector, leading to discrepancies between the expected and actual outputs.
+
+### Evaluation of Potential Issues
+
+1. **Initialization Logic:**
+   - Although the `initial` block sets `pos` to zero, it is not synthesized and does not affect the behavior in hardware. The logic in the `always` block should be sufficient to initialize `pos` correctly.
+
+2. **Priority Encoding Logic:**
+   - The `casez` statement is intended to evaluate from the least significant to the most significant bit. However, depending on the synthesis tool or simulator, there might be a need to explicitly control the priority or order of evaluation.
+
+3. **Logic for Determining the Position:**
+   - The current implementation might not correctly handle all possible inputs, especially edge cases where multiple bits are set. It's crucial to ensure the priority is correctly enforced in all scenarios.
+
+### Suggested Fixes
+
+1. **Review and Adjust the Priority Logic:**
+   - Ensure the priority logic in the `casez` statement correctly identifies the first high bit by explicitly checking each bit position from least significant to most significant. 
+
+2. **Explicitly Handle All Possible Input States:**
+   - Cross-verify that each possible input state is handled explicitly and that the least significant bit is prioritized.
+
+3. **Remove `initial` Block:**
+   - Remove the `initial` block as it serves no practical purpose in synthesis and is handled by the logic in the `always` block.
+
+Here is an updated version of the implementation that addresses these issues:
+
+```verilog
+module TopModule (
+    input [7:0] in,     // 8-bit input vector
+    output reg [2:0] pos // 3-bit output indicating the position of the first high bit
+);
+
+// Priority encoding logic
+always @(*) begin
+    // Default to zero in case no bits are high
+    pos = 3'd0;
+    
+    // Priority logic checks from least significant to most significant
+    if (in[0]) pos = 3'd0;
+    else if (in[1]) pos = 3'd1;
+    else if (in[2]) pos = 3'd2;
+    else if (in[3]) pos = 3'd3;
+    else if (in[4]) pos = 3'd4;
+    else if (in[5]) pos = 3'd5;
+    else if (in[6]) pos = 3'd6;
+    else if (in[7]) pos = 3'd7;
+end
+
+endmodule
+```
+
+### Explanation of Fixes
+
+- The `always @(*)` block now initializes `pos` to zero at the start of each evaluation, ensuring that `pos` defaults to zero when no bits are high.
+- The logic now explicitly checks each bit from `in[0]` to `in[7]` in sequence, ensuring the correct prioritization.
+- The removal of the `initial` block aligns the code more closely with synthesizable Verilog practices.

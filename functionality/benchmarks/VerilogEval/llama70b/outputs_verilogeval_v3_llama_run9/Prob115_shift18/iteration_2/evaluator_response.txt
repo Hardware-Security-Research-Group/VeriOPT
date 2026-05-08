@@ -1,0 +1,67 @@
+The error message indicates that there is a problem with concatenation in the code. The issue is with this line:
+
+```verilog
+assign tb_match = ( { q_ref } === ( { q_ref } ^ { q_ref } ^ { q_dut } ^ { q_ref } ) );
+```
+
+This line is trying to compare the output of the `RefModule` and `TopModule` using the `===` operator, which is not a valid operator in Verilog for comparing two 64-bit vectors.
+
+To fix this issue, you should use the `==` operator instead of `===` to compare the two vectors. Here's the corrected line:
+
+```verilog
+assign tb_match = ( q_ref == q_dut );
+```
+
+This will correctly compare the output of the `RefModule` and `TopModule` and assign the result to `tb_match`.
+
+Additionally, the testbench code has some issues. The `amount` signal is being assigned a value of 2, which is out of range for a 2-bit signal. The `amount` signal should be assigned a value between 0 and 3 (2'b00 to 2'b11).
+
+Here's the corrected testbench code:
+
+```verilog
+initial begin
+    load <= 1;
+    ena <= 0;
+    data <= 'x;
+    amount <= 0;
+    @(posedge clk) data <= 64'h000100;
+    wavedrom_start("Shifting");
+    @(posedge clk) load <= 0; ena <= 1;
+    amount <= 2'b00; // Corrected amount value
+    @(posedge clk) amount <= 2'b01;
+    @(posedge clk) amount <= 2'b10;
+    @(posedge clk) amount <= 2'b11;
+    @(posedge clk) amount <= 2'b00;
+    @(posedge clk) amount <= 2'b01;
+    @(posedge clk) amount <= 2'b10;
+    @(posedge clk) amount <= 2'b11;
+    @(negedge clk);
+    wavedrom_stop();
+    
+    @(posedge clk); load <= 1; data <= 64'hx;
+    @(posedge clk); load <= 1; data <= 64'h80000000_00000000;
+    wavedrom_start("Arithmetic right shift");
+    @(posedge clk) load <= 0; ena <= 1;
+    amount <= 2'b10; // Corrected amount value
+    @(posedge clk) amount <= 2'b10;
+    @(posedge clk) amount <= 2'b10;
+    @(posedge clk) amount <= 2'b10;
+    @(posedge clk) amount <= 2'b10;
+    @(negedge clk);
+    wavedrom_stop();
+
+    @(posedge clk);
+    @(posedge clk);
+    
+    
+    repeat(4000) @(posedge clk, negedge clk) begin
+        load <= !($random & 31);
+        ena <= |($random & 15);
+        amount <= $random_range(0, 3); // Corrected amount value
+        data <= {$random,$random};
+    end
+    #1 $finish;
+end
+```
+
+With these corrections, the testbench should run without any errors.

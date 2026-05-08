@@ -1,0 +1,87 @@
+Based on the error report, it seems that there are significant mismatches in the `walk_left` and `walk_right` signals, while the `aaah` and `digging` signals appear to be functioning correctly. Let's analyze potential reasons and suggest fixes:
+
+### Evaluation of Errors
+
+1. **Walk Left and Walk Right Mismatches:**
+   - The mismatches in `walk_left` and `walk_right` suggest there might be issues with the transition logic between walking states, particularly when handling bumps and direction changes.
+   - The first mismatch for `walk_left` occurs at time 120 and for `walk_right` at time 500, indicating that the state transitions aren't correctly handling all input scenarios.
+
+### Potential Causes
+
+- **Incorrect Handling of Bumps:** The FSM might not be correctly switching directions immediately when a bump occurs.
+- **Precedence of Conditions:** The precedence of state transitions (falling, digging, bumping) might not be implemented correctly.
+- **State Transition Logic:** There might be logical errors in the way states transition under specific conditions, particularly for transitions involving bumps.
+
+### Suggested Fixes
+
+1. **Review and Correct Bump Handling:**
+   - Ensure that the FSM transitions immediately to the opposite walking state when a bump is detected. This must be done even if the ground is present, as bumping has lower precedence than falling but should immediately affect direction when not falling.
+
+2. **Verify Precedence in State Transitions:**
+   - Confirm that the precedence of falling > digging > bumping is correctly implemented. If the ground disappears, the Lemming should fall regardless of bump or dig signals.
+   - Ensure that the FSM transitions to the digging state only when `dig` is asserted and the Lemming is on the ground, without overriding fall conditions.
+
+3. **Adjust Next State Logic:**
+   - Specifically address conditions where both bump signals might be asserted. Ensure that the logic handles simultaneous bumps correctly, as per the requirements.
+   - Check if the state transitions are evaluated correctly when `ground` toggles, especially when transitioning between walking and falling.
+
+### Implementation Adjustments
+
+Here’s an updated section of the logic that addresses these issues:
+
+```verilog
+always @(*) begin
+    case (current_state)
+        WALK_LEFT: begin
+            if (!ground)
+                next_state = FALL_LEFT; // Start falling
+            else if (dig && ground)
+                next_state = DIG_LEFT; // Start digging
+            else if (bump_left || bump_right) // Handle bumps
+                next_state = WALK_RIGHT; // Change direction if bumped
+            else
+                next_state = WALK_LEFT; // Continue walking left
+        end
+        WALK_RIGHT: begin
+            if (!ground)
+                next_state = FALL_RIGHT; // Start falling
+            else if (dig && ground)
+                next_state = DIG_RIGHT; // Start digging
+            else if (bump_right || bump_left) // Handle bumps
+                next_state = WALK_LEFT; // Change direction if bumped
+            else
+                next_state = WALK_RIGHT; // Continue walking right
+        end
+        // No changes needed for FALL_LEFT, FALL_RIGHT, DIG_LEFT, DIG_RIGHT as they are performing correctly.
+        FALL_LEFT: begin
+            if (ground)
+                next_state = WALK_LEFT; // Resume walking left
+            else
+                next_state = FALL_LEFT; // Continue falling
+        end
+        FALL_RIGHT: begin
+            if (ground)
+                next_state = WALK_RIGHT; // Resume walking right
+            else
+                next_state = FALL_RIGHT; // Continue falling
+        end
+        DIG_LEFT: begin
+            if (!ground)
+                next_state = FALL_LEFT; // Start falling
+            else
+                next_state = DIG_LEFT; // Continue digging
+        end
+        DIG_RIGHT: begin
+            if (!ground)
+                next_state = FALL_RIGHT; // Start falling
+            else
+                next_state = DIG_RIGHT; // Continue digging
+        end
+        default: next_state = WALK_LEFT; // Default state
+    endcase
+end
+```
+
+### Conclusion
+
+Implement these changes and re-test the design. This should address the issues with the walking state transitions and ensure they are compliant with the problem requirements.

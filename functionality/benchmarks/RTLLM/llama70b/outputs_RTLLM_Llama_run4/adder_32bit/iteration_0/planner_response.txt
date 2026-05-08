@@ -1,0 +1,115 @@
+As a planner, I will break down the implementation of the 32-bit carry-lookahead adder into the following steps:
+
+**Step 1: Define the 16-bit Carry-Lookahead Adder (CLA) block**
+
+* Define a module for the 16-bit CLA block that takes two 16-bit inputs, A and B, and produces a 16-bit sum output, S, and a carry-out output, C.
+* The 16-bit CLA block will use the carry-lookahead architecture to generate the sum and carry-out signals.
+
+**Step 2: Define the top-level 32-bit adder module**
+
+* Define the top-level module, adder_32bit, that takes two 32-bit inputs, A and B, and produces a 32-bit sum output, S, and a carry-out output, C32.
+* The top-level module will consist of two instances of the 16-bit CLA block, one for the lower 16 bits and one for the upper 16 bits.
+
+**Step 3: Implement the 16-bit CLA block**
+
+* The 16-bit CLA block will use the following equations to generate the sum and carry-out signals:
+	+ G[i] = A[i] * B[i]
+	+ P[i] = A[i] + B[i]
+	+ C[i] = G[i] + P[i-1] * C[i-1]
+	+ S[i] = P[i] XOR C[i-1]
+* The 16-bit CLA block will use these equations to generate the sum and carry-out signals for each bit position.
+
+**Step 4: Implement the top-level 32-bit adder module**
+
+* The top-level module will use two instances of the 16-bit CLA block, one for the lower 16 bits and one for the upper 16 bits.
+* The carry-out signal from the lower 16-bit CLA block will be used as the carry-in signal for the upper 16-bit CLA block.
+* The sum output from the top-level module will be the concatenation of the sum outputs from the two 16-bit CLA blocks.
+
+**Step 5: Define the ports and connections**
+
+* Define the ports for the top-level module, adder_32bit, as specified in the problem statement.
+* Connect the inputs and outputs of the 16-bit CLA blocks to the corresponding ports of the top-level module.
+
+Here is the complete code:
+```verilog
+module adder_16bit (
+    input [15:0] A,
+    input [15:0] B,
+    output [15:0] S,
+    output C
+);
+
+    wire [15:0] G;
+    wire [15:0] P;
+    wire [15:0] C_int;
+
+    // Generate G and P signals
+    for (genvar i = 0; i < 16; i++) begin
+        assign G[i] = A[i] & B[i];
+        assign P[i] = A[i] ^ B[i];
+    end
+
+    // Generate C signal
+    assign C_int[0] = G[0];
+    for (genvar i = 1; i < 16; i++) begin
+        assign C_int[i] = G[i] | (P[i-1] & C_int[i-1]);
+    end
+    assign C = C_int[15];
+
+    // Generate S signal
+    for (genvar i = 0; i < 16; i++) begin
+        assign S[i] = P[i] ^ C_int[i];
+    end
+
+endmodule
+
+module adder_32bit (
+    input [31:1] A,
+    input [31:1] B,
+    output [31:1] S,
+    output C32
+);
+
+    wire [15:0] A_lo;
+    wire [15:0] B_lo;
+    wire [15:0] A_hi;
+    wire [15:0] B_hi;
+    wire [15:0] S_lo;
+    wire [15:0] S_hi;
+    wire C_lo;
+    wire C_hi;
+
+    // Split inputs into lower and upper 16 bits
+    assign A_lo = A[15:1];
+    assign B_lo = B[15:1];
+    assign A_hi = A[31:16];
+    assign B_hi = B[31:16];
+
+    // Instantiate 16-bit CLA blocks
+    adder_16bit uut_lo (
+        .A(A_lo),
+        .B(B_lo),
+        .S(S_lo),
+        .C(C_lo)
+    );
+
+    adder_16bit uut_hi (
+        .A(A_hi),
+        .B(B_hi),
+        .S(S_hi),
+        .C(C_hi)
+    );
+
+    // Connect carry-out signal from lower 16-bit CLA block to upper 16-bit CLA block
+    assign uut_hi.C = C_lo;
+
+    // Generate sum output
+    assign S[15:1] = S_lo;
+    assign S[31:16] = S_hi;
+
+    // Generate carry-out output
+    assign C32 = C_hi;
+
+endmodule
+```
+Note that this implementation assumes that the inputs A and B are 32 bits wide, and the output S is also 32 bits wide. The carry-out output C32 is a single bit.
